@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/big"
 	"math/bits"
+	"time"
 
 	"github.com/consensys/gnark-crypto/ecc"
 	"github.com/consensys/gnark-crypto/ecc/bn254"
@@ -220,13 +221,17 @@ func (p basis) open(context transcript, commitment point, a []scalar, claims []c
 	if !value.Equal(&actual) {
 		return ipaProof{}, fmt.Errorf("opening claims do not match the witness")
 	}
-	return p.proveLinear(t, a, b), nil
+	return p.proveLinear(t, a, b, nil), nil
 }
 
 // The caller must bind the commitment, public vector and evaluation to t.
-func (p basis) proveLinear(t transcript, a, b []scalar) ipaProof {
+func (p basis) proveLinear(t transcript, a, b []scalar, profile *OpeningProfile) ipaProof {
 	g := p.g[:len(a)]
 	proof := ipaProof{}
+	var start time.Time
+	if profile != nil {
+		start = time.Now()
+	}
 	for len(a) > 1 {
 		half := len(a) / 2
 		al, ar := a[:half], a[half:]
@@ -235,11 +240,20 @@ func (p basis) proveLinear(t transcript, a, b []scalar) ipaProof {
 			addPoint(msm(g[half:], al), scalePoint(p.q, inner(al, br))),
 			addPoint(msm(g[:half], ar), scalePoint(p.q, inner(ar, bl))),
 		}
+		if profile != nil {
+			lap(&start, &profile.IPACrossTerms)
+		}
 		proof.rounds = append(proof.rounds, round)
 		x, inverse := ipaChallenge(&t, round)
 		a = foldScalars(a, x, inverse)
 		b = foldScalars(b, inverse, x)
+		if profile != nil {
+			lap(&start, &profile.IPAScalarFold)
+		}
 		g = foldPoints(g, inverse, x)
+		if profile != nil {
+			lap(&start, &profile.IPAGeneratorFold)
+		}
 	}
 	proof.final = a[0]
 	return proof

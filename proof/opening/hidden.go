@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math/bits"
+	"time"
 
 	"github.com/consensys/gnark-crypto/ecc/bn254"
 	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
@@ -105,7 +106,11 @@ type hiddenReduction struct {
 	valueCommitment point
 }
 
-func (p HiddenParameters) reduce(statement HiddenStatement) (hiddenReduction, error) {
+func (p HiddenParameters) reduce(statement HiddenStatement, profile *OpeningProfile) (hiddenReduction, error) {
+	var start time.Time
+	if profile != nil {
+		start = time.Now()
+	}
 	size := len(p.basis.g)
 	queryCount := len(statement.Claims)
 	if size == 0 || queryCount == 0 || queryCount > maxHiddenClaims || !validPoint(statement.Tensor) {
@@ -126,6 +131,9 @@ func (p HiddenParameters) reduce(statement HiddenStatement) (hiddenReduction, er
 		t.group("value-commitment", query.Commitment)
 	}
 	rho := t.challenge("batch")
+	if profile != nil {
+		lap(&start, &profile.Statement)
+	}
 	b := make([]scalar, size)
 	commitments := make([]point, queryCount)
 	coefficients := make([]scalar, queryCount)
@@ -138,7 +146,14 @@ func (p HiddenParameters) reduce(statement HiddenStatement) (hiddenReduction, er
 		}
 		coefficient.Mul(&coefficient, &rho)
 	}
-	return hiddenReduction{t, b, rho, msm(commitments, coefficients)}, nil
+	if profile != nil {
+		lap(&start, &profile.MLE)
+	}
+	valueCommitment := msm(commitments, coefficients)
+	if profile != nil {
+		lap(&start, &profile.EvaluationMSM)
+	}
+	return hiddenReduction{t, b, rho, valueCommitment}, nil
 }
 
 type hiddenProof struct {
@@ -164,9 +179,17 @@ func (p hiddenProof) innerContext(t transcript, vector point) transcript {
 // Prove returns a masked proof for the shared tensor and committed evaluations.
 // The unmasked evaluations, tensor entries and blindings are witness data.
 func (p HiddenParameters) Prove(statement HiddenStatement, witness HiddenWitness) ([]byte, error) {
-	reduction, err := p.reduce(statement)
+	return p.prove(statement, witness, nil)
+}
+
+func (p HiddenParameters) prove(statement HiddenStatement, witness HiddenWitness, profile *OpeningProfile) ([]byte, error) {
+	reduction, err := p.reduce(statement, profile)
 	if err != nil {
 		return nil, err
+	}
+	var start time.Time
+	if profile != nil {
+		start = time.Now()
 	}
 	if len(witness.Values) != len(reduction.b) || len(witness.EvaluationBlinds) != len(statement.Claims) {
 		return nil, fmt.Errorf("witness shape does not match hidden opening statement")
@@ -185,6 +208,9 @@ func (p HiddenParameters) Prove(statement HiddenStatement, witness HiddenWitness
 		}
 		combinedBlind.Add(&combinedBlind, product.Mul(&blind, &coefficient))
 		coefficient.Mul(&coefficient, &reduction.rho)
+	}
+	if profile != nil {
+		lap(&start, &profile.WitnessChecks)
 	}
 	mask := make([]scalar, len(reduction.b))
 	for i := range mask {
@@ -211,8 +237,19 @@ func (p HiddenParameters) Prove(statement HiddenStatement, witness HiddenWitness
 	proof.evalResponse.Mul(&e, &combinedBlind).Add(&proof.evalResponse, &evalMaskBlind)
 	proof.evaluation = inner(response, reduction.b)
 	vector := msm(p.basis.g, response)
-	proof.inner = p.basis.proveLinear(proof.innerContext(reduction.t, vector), response, reduction.b)
-	return proof.encode(), nil
+	context := proof.innerContext(reduction.t, vector)
+	if profile != nil {
+		lap(&start, &profile.MaskAndResponse)
+	}
+	proof.inner = p.basis.proveLinear(context, response, reduction.b, profile)
+	if profile != nil {
+		start = time.Now()
+	}
+	encoded := proof.encode()
+	if profile != nil {
+		lap(&start, &profile.Encoding)
+	}
+	return encoded, nil
 }
 
 // Verify takes public commitments and encoded proof bytes. Its size and claim
@@ -225,7 +262,7 @@ func (p HiddenParameters) Verify(statement HiddenStatement, encoded []byte) bool
 	if !ok {
 		return false
 	}
-	reduction, err := p.reduce(statement)
+	reduction, err := p.reduce(statement, nil)
 	if err != nil {
 		return false
 	}

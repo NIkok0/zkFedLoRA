@@ -86,19 +86,28 @@ func prove(directory, statementPath, witnessPath, proofPath string) error {
 }
 
 func proveGroth16(directory string, assignment frontend.Circuit) (groth16.Proof, error) {
+	return proveGroth16Profiled(directory, assignment, nil)
+}
+
+func proveGroth16Profiled(directory string, assignment frontend.Circuit, profile *decoderProfile) (groth16.Proof, error) {
 	witness, err := frontend.NewWitness(assignment, curve.ScalarField())
 	if err != nil {
 		return nil, err
 	}
+	profile.lap("groth16_witness_ms")
 	cs := groth16.NewCS(curve)
 	if err := load(filepath.Join(directory, "circuit.bin"), cs); err != nil {
 		return nil, err
 	}
+	profile.lap("circuit_load_ms")
 	pk := groth16.NewProvingKey(curve)
 	if err := load(filepath.Join(directory, "pk.bin"), pk); err != nil {
 		return nil, err
 	}
-	return groth16.Prove(cs, pk, witness)
+	profile.lap("proving_key_load_ms")
+	proof, err := groth16.Prove(cs, pk, witness)
+	profile.lap("groth16_prove_ms")
+	return proof, err
 }
 
 func verify(keyPath, statementPath, proofPath string) error {

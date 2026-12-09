@@ -215,10 +215,10 @@ func openingStatement(t transcript, name string, tensor point, queries []pending
 }
 
 func (p *MatrixProofSystem) prove(statement MatrixStatement, witness map[string]matrix, blinds []scalar) ([]byte, error) {
-	return p.provePhases(statement, witness, blinds, nil)
+	return p.provePhases(statement, witness, blinds, nil, nil)
 }
 
-func (p *MatrixProofSystem) provePhases(statement MatrixStatement, witness map[string]matrix, blinds []scalar, beforeOpenings func()) ([]byte, error) {
+func (p *MatrixProofSystem) provePhases(statement MatrixStatement, witness map[string]matrix, blinds []scalar, beforeOpenings func(), profile *OpeningProfile) ([]byte, error) {
 	t, ok := p.transcript(statement)
 	if !ok {
 		return nil, fmt.Errorf("invalid matrix statement")
@@ -251,7 +251,7 @@ func (p *MatrixProofSystem) provePhases(statement MatrixStatement, witness map[s
 			for j, query := range group {
 				openingWitness.EvaluationBlinds[j] = query.blind
 			}
-			proof, err := p.tensorParameters(name).Prove(opening, openingWitness)
+			proof, err := p.tensorParameters(name).prove(opening, openingWitness, profile)
 			if err != nil {
 				return nil, fmt.Errorf("%s opening: %w", name, err)
 			}

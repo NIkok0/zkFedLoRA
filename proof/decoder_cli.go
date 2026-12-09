@@ -8,6 +8,7 @@ import (
 )
 
 func proveDecoder(keys, statementPath, witnessPath, membershipPath, bundlePath string) error {
+	profile := startDecoderProfile()
 	statement, err := readDecoderStatement(statementPath)
 	if err != nil {
 		return err
@@ -35,7 +36,8 @@ func proveDecoder(keys, statementPath, witnessPath, membershipPath, bundlePath s
 	if err != nil {
 		return err
 	}
-	bundle, linked, err := linkedWitness(statement.bytes(), step, system)
+	profile.lap("decoder_witness_and_parameters_ms")
+	bundle, linked, err := linkedWitnessProfiled(statement.bytes(), step, system, profile)
 	if err != nil {
 		return err
 	}
@@ -51,7 +53,11 @@ func proveDecoder(keys, statementPath, witnessPath, membershipPath, bundlePath s
 		}
 		assignment.Siblings[i] = sibling
 	}
-	return writeLinked(keys, bundlePath, &bundle, &assignment)
+	profile.lap("bridge_and_decoder_assignment_ms")
+	if err := writeLinkedProfiled(keys, bundlePath, &bundle, &assignment, profile); err != nil {
+		return err
+	}
+	return profile.report()
 }
 
 func verifyDecoder(key, planPath, statementPath, bundlePath string) error {

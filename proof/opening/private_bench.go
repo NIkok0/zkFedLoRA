@@ -19,6 +19,7 @@ type PrivateTrial struct {
 	Trial                                                          int
 	ProveRelations, ProveOpenings, VerifyRelations, VerifyOpenings time.Duration
 	OutputDigest                                                   [32]byte
+	OpeningProfile                                                 OpeningProfile
 }
 
 func privateFixture(n, d, r int) ProjectionInputs {
@@ -42,6 +43,15 @@ func privateOutputDigest(witness map[string]matrix) [32]byte {
 
 // BenchmarkPrivateSamples returns every measured trial after one warmup of the same variant.
 func BenchmarkPrivateSamples(config MatrixConfig, repetitions int) ([]PrivateTrial, error) {
+	return benchmarkPrivateSamples(config, repetitions, false)
+}
+
+// ProfilePrivateSamples records the duration of each hidden opening stage.
+func ProfilePrivateSamples(config MatrixConfig, repetitions int) ([]PrivateTrial, error) {
+	return benchmarkPrivateSamples(config, repetitions, true)
+}
+
+func benchmarkPrivateSamples(config MatrixConfig, repetitions int, profileOpenings bool) ([]PrivateTrial, error) {
 	n, d, r := config.Tokens, config.Width, config.Rank
 	if err := checkBenchmark(n, d, r, repetitions); err != nil {
 		return nil, err
@@ -79,7 +89,11 @@ func BenchmarkPrivateSamples(config MatrixConfig, repetitions int) ([]PrivateTri
 		}
 
 		start = time.Now()
-		proof, err := p.provePhases(statement, witness, blinds, func() { row.ProveRelations = time.Since(start) })
+		var profile *OpeningProfile
+		if profileOpenings {
+			profile = &row.OpeningProfile
+		}
+		proof, err := p.provePhases(statement, witness, blinds, func() { row.ProveRelations = time.Since(start) }, profile)
 		row.Prove = time.Since(start)
 		row.ProveOpenings = row.Prove - row.ProveRelations
 		if err != nil {

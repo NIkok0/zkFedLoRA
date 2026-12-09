@@ -155,6 +155,10 @@ func (b *linkedBundle) public(step projectionCircuit, rho, e fr.Element) linkedC
 }
 
 func linkedWitness(statement []byte, step projectionCircuit, system *opening.MatrixProofSystem) (linkedBundle, linkedCircuit, error) {
+	return linkedWitnessProfiled(statement, step, system, nil)
+}
+
+func linkedWitnessProfiled(statement []byte, step projectionCircuit, system *opening.MatrixProofSystem, profile *decoderProfile) (linkedBundle, linkedCircuit, error) {
 	var b linkedBundle
 	c := linkedCircuit{Step: step}
 	indices, err := bridgeIndices(system.TensorNames())
@@ -169,6 +173,7 @@ func linkedWitness(statement []byte, step projectionCircuit, system *opening.Mat
 	if err != nil {
 		return b, c, err
 	}
+	profile.lap("matrix_proof_ms")
 	copy(b.Commitments[:], matrix.TensorCommitments)
 	b.MatrixProof = proof
 	raw := [4][]frontend.Variable{c.DeltaY[:], c.RawGradA[:], c.RawGradB[:], c.DeltaX[:]}
@@ -278,7 +283,11 @@ func proveLinked(directory, statementPath, witnessPath, proofPath string) error 
 }
 
 func writeLinked(directory, proofPath string, bundle *linkedBundle, assignment frontend.Circuit) error {
-	proof, err := proveGroth16(directory, assignment)
+	return writeLinkedProfiled(directory, proofPath, bundle, assignment, nil)
+}
+
+func writeLinkedProfiled(directory, proofPath string, bundle *linkedBundle, assignment frontend.Circuit, profile *decoderProfile) error {
+	proof, err := proveGroth16Profiled(directory, assignment, profile)
 	if err != nil {
 		return err
 	}
@@ -287,7 +296,9 @@ func writeLinked(directory, proofPath string, bundle *linkedBundle, assignment f
 		return err
 	}
 	bundle.ArithmeticProof = encoded.Bytes()
-	return save(proofPath, bytes.NewReader(bundle.encode()))
+	err = save(proofPath, bytes.NewReader(bundle.encode()))
+	profile.lap("bundle_write_ms")
+	return err
 }
 
 func verifyLinked(keyPath, statementPath, bundlePath string) error {

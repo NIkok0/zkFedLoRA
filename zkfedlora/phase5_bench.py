@@ -24,6 +24,10 @@ BYTE_FIELDS = ("relation_bytes", "opening_bytes", "statement_bytes")
 DECODER_VERIFICATION = re.compile(
     r"ACCEPT DECODER ([0-9a-f]{64}) \(matrix=(\d+) bytes, arithmetic=(\d+) bytes, bundle=(\d+) bytes\)"
 )
+DECODER_STAGE_FIELDS = (
+    "decoder_witness_and_parameters_ms", "matrix_proof_ms", "bridge_and_decoder_assignment_ms",
+    "groth16_witness_ms", "circuit_load_ms", "proving_key_load_ms", "groth16_prove_ms", "bundle_write_ms",
+)
 
 
 def profiled_child(arguments: list[str], env: dict[str, str]) -> tuple[str, float, str]:
@@ -52,13 +56,13 @@ def append_csv(path: Path, rows: list[dict]) -> None:
 
 
 def matrix_case(executable: Path, shape: tuple[int, int, int], variant: str, repeats: int,
-                env: dict[str, str]) -> list[dict]:
+                env: dict[str, str], *, opening_profile: bool = False) -> list[dict]:
     n, d, r = shape
-    output, wall_ms, _ = profiled_child(
-        [str(executable), "-private-graph", "-variant", variant,
-         "-n", str(n), "-d", str(d), "-r", str(r), "-repeats", str(repeats)],
-        env,
-    )
+    command = [str(executable), "-private-graph", "-variant", variant,
+               "-n", str(n), "-d", str(d), "-r", str(r), "-repeats", str(repeats)]
+    if opening_profile:
+        command.append("-opening-profile")
+    output, wall_ms, _ = profiled_child(command, env)
     rows = list(csv.DictReader(output.splitlines()))
     if [row["trial"] for row in rows] != [str(trial) for trial in range(1, repeats + 1)]:
         raise RuntimeError(f"unexpected trials for {shape} {variant}")
@@ -103,7 +107,8 @@ def run_matrix(executable: Path, repeats: int, output: Path, env: dict[str, str]
         print(f"Verified all three matrix variants at n={shape[0]}, d={shape[1]}, r={shape[2]}", flush=True)
 
 
-def run_decoder(executable: Path, keys: Path, repeats: int, output: Path, env: dict[str, str]) -> None:
+def run_decoder(executable: Path, keys: Path, repeats: int, output: Path, env: dict[str, str],
+                *, stage_profile: bool = False) -> None:
     with TemporaryDirectory(prefix="zkfed-phase5-") as directory:
         work = Path(directory)
         fixture, verifier = work / "fixture", work / "verifier"
@@ -115,6 +120,8 @@ def run_decoder(executable: Path, keys: Path, repeats: int, output: Path, env: d
         samples = []
         verified_digest = None
         measured_env = {**env, "ZKFED_PROFILE_RSS": "1"}
+        if stage_profile:
+            measured_env["ZKFED_PROFILE_DECODER"] = "1"
         for trial in range(repeats + 1):
             proof = verifier / f"decoder-{trial}.bin"
             _, prove_ms, prove_log = profiled_child(
@@ -144,6 +151,15 @@ def run_decoder(executable: Path, keys: Path, repeats: int, output: Path, env: d
                     "arithmetic_bytes": int(match[3]),
                     "bundle_bytes": int(match[4]),
                 }
+                if stage_profile:
+                    match = re.search(r"^ZKFED_DECODER_STAGES_MS=(.+)$", prove_log, re.MULTILINE)
+                    stages = json.loads(match[1]) if match else {}
+                    if (set(stages) != set(DECODER_STAGE_FIELDS) or
+                            any(not 0 <= stage <= prove_ms for stage in stages.values()) or
+                            sum(stages.values()) > prove_ms):
+                        raise RuntimeError("decoder did not report consistent stage timings")
+                    row.update({name: f"{stages[name]:.6f}" for name in DECODER_STAGE_FIELDS})
+                    row["outside_stages_ms"] = f"{prove_ms - sum(stages.values()):.6f}"
                 samples.append(row)
                 append_csv(output / "decoder_trials.csv", [row])
                 print(f"Verified decoder training bundle, trial {trial}/{repeats}", flush=True)
