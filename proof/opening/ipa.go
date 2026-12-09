@@ -220,6 +220,11 @@ func (p basis) open(context transcript, commitment point, a []scalar, claims []c
 	if !value.Equal(&actual) {
 		return ipaProof{}, fmt.Errorf("opening claims do not match the witness")
 	}
+	return p.proveLinear(t, a, b), nil
+}
+
+// The caller must bind the commitment, public vector and evaluation to t.
+func (p basis) proveLinear(t transcript, a, b []scalar) ipaProof {
 	g := p.g[:len(a)]
 	proof := ipaProof{}
 	for len(a) > 1 {
@@ -237,15 +242,20 @@ func (p basis) open(context transcript, commitment point, a []scalar, claims []c
 		g = foldPoints(g, inverse, x)
 	}
 	proof.final = a[0]
-	return proof, nil
+	return proof
 }
 
 func (p basis) verify(context transcript, commitment point, size int, claims []claim, proof ipaProof) bool {
-	if len(proof.rounds) != bits.Len(uint(size))-1 || !validPoint(commitment) {
-		return false
-	}
 	t, b, value, err := reduceOpenings(context, commitment, size, claims)
 	if err != nil {
+		return false
+	}
+	return p.verifyLinear(t, commitment, b, value, proof)
+}
+
+func (p basis) verifyLinear(t transcript, commitment point, b []scalar, value scalar, proof ipaProof) bool {
+	size := len(b)
+	if len(proof.rounds) != bits.Len(uint(size))-1 || !validPoint(commitment) {
 		return false
 	}
 	acc := addPoint(commitment, scalePoint(p.q, value))

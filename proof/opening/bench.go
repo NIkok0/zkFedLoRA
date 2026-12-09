@@ -44,15 +44,22 @@ func median(samples []time.Duration) time.Duration {
 	return (samples[(len(samples)-1)/2] + samples[middle]) / 2
 }
 
-// Benchmark compares two arithmetic schedules and two opening strategies.
-func Benchmark(n, d, r, repetitions int) ([]Measurement, error) {
+func checkBenchmark(n, d, r, repetitions int) error {
 	for _, value := range []int{n, d, r} {
 		if value <= 0 || value > 64 || value&(value-1) != 0 {
-			return nil, fmt.Errorf("dimensions must be powers of two in [1,64]")
+			return fmt.Errorf("dimensions must be powers of two in [1,64]")
 		}
 	}
 	if r > d || repetitions < 1 || repetitions > 20 {
-		return nil, fmt.Errorf("require rank <= width and 1 to 20 samples")
+		return fmt.Errorf("require rank <= width and 1 to 20 samples")
+	}
+	return nil
+}
+
+// Benchmark compares two arithmetic schedules and two opening strategies.
+func Benchmark(n, d, r, repetitions int) ([]Measurement, error) {
+	if err := checkBenchmark(n, d, r, repetitions); err != nil {
+		return nil, err
 	}
 	keys, err := newBasis(max(n*d, d*d))
 	if err != nil {
