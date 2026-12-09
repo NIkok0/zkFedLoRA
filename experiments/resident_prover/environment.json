@@ -1,0 +1,16 @@
+{
+  "kernel": "6.18.64",
+  "machine": "x86_64",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "available_logical_cpus": 9,
+  "gomaxprocs": 4,
+  "sessions": 3,
+  "requests_per_resident_session": 3,
+  "fresh_process_warmups": 1,
+  "sha256": {
+    "decoder": "2917df9f7ef3881bc8052b2cf91dde9343e5baa4a1a74f9dbc874327ca8dd533",
+    "circuit": "71cd1d4c2fbb419fb4ecb6aefa42d15f2624c65a91473284036ac6098c37d5c4",
+    "pk": "db92f41f13e1815ec4da2ff9fc8d625339f20ad151abc3be50d6ee353c681b4e",
+    "vk": "3afa598896f2d5969c7e676d426ad930357d40bb9b0ebab8a0d2dfe72b24c63e"
+  }
+}

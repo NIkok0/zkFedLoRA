@@ -11,17 +11,23 @@ from .decoder_smoke import DECODER_PREFIX, STEP_PREFIX
 from .decoder_round_smoke import write_json
 from .linked_smoke import flip
 from .proof_smoke import run
+from .resident_prover import ResidentDecoderProver
 
 
-def submit_clients(executable: Path, keys: Path, fixture: Path, submissions: Path) -> None:
+def submit_clients(executable: Path, keys: Path, fixture: Path, submissions: Path, *,
+                   workers: dict[int, ResidentDecoderProver] | None = None) -> None:
     def submit(client_id: int) -> None:
         client = fixture / "clients" / f"client-{client_id}"
         public = submissions / f"client-{client_id}"
         public.mkdir(parents=True)
         for name in ("statement.bin", "adapter.json"):
             shutil.copy2(client / name, public / name)
-        run(executable, client, "prove-decoder", keys, client / "statement.bin",
-            client / "witness.json", client / "membership.json", public / "decoder.bin", accept=True)
+        paths = (client / "statement.bin", client / "witness.json", client / "membership.json",
+                 public / "decoder.bin")
+        if workers is None:
+            run(executable, client, "prove-decoder", keys, *paths, accept=True)
+        else:
+            workers[client_id].prove(*paths)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(submit, (7, 9)))

@@ -5,9 +5,19 @@ import (
 	"fmt"
 
 	"github.com/consensys/gnark/backend/groth16"
+	"github.com/consensys/gnark/frontend"
 )
 
 func proveDecoder(keys, statementPath, witnessPath, membershipPath, bundlePath string) error {
+	return proveDecoderWith(statementPath, witnessPath, membershipPath, bundlePath,
+		func(assignment frontend.Circuit, profile *decoderProfile) (groth16.Proof, error) {
+			return proveGroth16Profiled(keys, assignment, profile)
+		})
+}
+
+type proveDecoderArithmetic func(frontend.Circuit, *decoderProfile) (groth16.Proof, error)
+
+func proveDecoderWith(statementPath, witnessPath, membershipPath, bundlePath string, prove proveDecoderArithmetic) error {
 	profile := startDecoderProfile()
 	statement, err := readDecoderStatement(statementPath)
 	if err != nil {
@@ -54,9 +64,14 @@ func proveDecoder(keys, statementPath, witnessPath, membershipPath, bundlePath s
 		assignment.Siblings[i] = sibling
 	}
 	profile.lap("bridge_and_decoder_assignment_ms")
-	if err := writeLinkedProfiled(keys, bundlePath, &bundle, &assignment, profile); err != nil {
+	proof, err := prove(&assignment, profile)
+	if err != nil {
 		return err
 	}
+	if err := saveLinkedProof(bundlePath, &bundle, proof); err != nil {
+		return err
+	}
+	profile.lap("bundle_write_ms")
 	return profile.report()
 }
 

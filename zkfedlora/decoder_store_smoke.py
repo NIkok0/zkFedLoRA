@@ -5,12 +5,15 @@ import json
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .decoder_chain_smoke import submit_clients
 from .decoder_round_smoke import write_json
+from .linked_smoke import flip
 from .proof_smoke import run
+from .resident_prover import DecoderProverRejected, ResidentDecoderProver, resident_decoder_prover
 
 
 def race(executable: Path, workspace: Path, *args: Path | str) -> None:
@@ -34,10 +37,25 @@ def race(executable: Path, workspace: Path, *args: Path | str) -> None:
     print(f"Concurrent attempt rejected: {failed[0].stderr.strip()}")
 
 
-def main(executable: Path, keys: Path) -> None:
+def check_resident_rejection(worker: ResidentDecoderProver, client: Path, directory: Path) -> None:
+    membership = json.loads((client / "membership.json").read_text(encoding="utf-8"))
+    membership["siblings"][0] = flip(bytes.fromhex(membership["siblings"][0]), -1).hex()
+    altered, rejected = directory / "wrong-membership.json", directory / "rejected.bin"
+    write_json(altered, membership)
+    try:
+        worker.prove(client / "statement.bin", client / "witness.json", altered, rejected)
+    except DecoderProverRejected as err:
+        if "constraint" not in str(err) or rejected.exists():
+            raise RuntimeError("unexpected rejection or unexpected decoder bundle") from err
+    else:
+        raise RuntimeError("resident prover accepted a wrong Merkle path")
+    print("Resident prover rejected a wrong Merkle path and kept its worker available")
+
+
+def main(executable: Path, keys: Path, *, resident: bool = False) -> None:
     executable, keys = executable.resolve(), keys.resolve()
     vk = keys / "vk.bin"
-    with TemporaryDirectory(prefix="zkfed-store-") as directory:
+    with TemporaryDirectory(prefix="zkfed-store-") as directory, ExitStack() as requests:
         work = Path(directory)
         fixture1, fixture2 = work / "fixture-1", work / "fixture-2"
         incoming1, incoming2 = work / "incoming-1", work / "incoming-2"
@@ -62,8 +80,13 @@ def main(executable: Path, keys: Path) -> None:
             raise RuntimeError("a below-threshold finalization mutated the store")
         print("Below-threshold finalization left the prior revision intact")
 
+        workers = None
+        if resident:
+            workers = {client: requests.enter_context(resident_decoder_prover(executable, keys))
+                       for client in (7, 9)}
+            check_resident_rejection(workers[7], fixture1 / "clients" / "client-7", work)
         incoming1.mkdir()
-        submit_clients(executable, keys, fixture1, incoming1)
+        submit_clients(executable, keys, fixture1, incoming1, workers=workers)
         race(executable, work, "finalize-decoder-store-round", store, "1", incoming1)
         first = status()
         if first["revision"] != 2 or first["active"] is not None or len(first["history"]) != 1:
@@ -92,7 +115,7 @@ def main(executable: Path, keys: Path) -> None:
             accept=False, diagnostic="round 1 is not active")
 
         incoming2.mkdir()
-        submit_clients(executable, keys, fixture2, incoming2)
+        submit_clients(executable, keys, fixture2, incoming2, workers=workers)
         output = run(executable, work, "finalize-decoder-store-round", store, "2", incoming2, accept=True)
         print(output.strip().splitlines()[-1])
         final = status()
@@ -123,6 +146,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("keys", type=Path)
+    parser.add_argument("--resident", action="store_true", help="keep one local prover per client across rounds")
     args = parser.parse_args()
-    main(args.executable, args.keys)
+    main(args.executable, args.keys, resident=args.resident)
 

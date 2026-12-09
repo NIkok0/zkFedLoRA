@@ -35,6 +35,8 @@ python3 -m zkfedlora.decoder_smoke "$demo/zkfed-proof" "$demo/keys"
 
 验收脚本使用与证明端分开的目录。除合法 proof 外，测试还替换公开根、slot、轮次和私有 Merkle 路径，并用另一个 $G$ 重新生成合法与旧单层投影相符的梯度、adapter 与摘要，检查 decoder 仍然拒绝该训练轨迹。
 
+同一客户端连续生成多步或多轮证明时，可以运行 `serve-decoder-prover KEYS`。进程在启动时加载约束系统和 proving key，并通过本地管道接收请求。生成的联合证明可直接交给上面的验证命令。 [请求格式和运行示例](../experiments/resident_prover/README.md)
+
 固定样例的 decoder 电路有 **802,774 条约束**。矩阵 proof 为 **7,404 B**，Groth16 proof 为 **196 B**，联合 bundle 为 **8,316 B**。公开语句、授权计划与验证密钥另计。
 
 模型参考 [Attention Is All You Need](https://arxiv.org/abs/1706.03762) 的因果注意力与位置前馈层。这里的离散算术、冻结矩阵和固定数据计划定义了本原型的公开语句。

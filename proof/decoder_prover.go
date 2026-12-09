@@ -1,0 +1,60 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"os"
+
+	"github.com/consensys/gnark/logger"
+)
+
+type decoderProverRequest struct {
+	Statement  string `json:"statement"`
+	Witness    string `json:"witness"`
+	Membership string `json:"membership"`
+	Bundle     string `json:"bundle"`
+}
+
+type decoderProverResponse struct {
+	Ready bool   `json:"ready,omitempty"`
+	OK    bool   `json:"ok,omitempty"`
+	Error string `json:"error,omitempty"`
+}
+
+// serveDecoderProver owns one proving key and processes requests serially over
+// private pipes inherited from the local client.
+func serveDecoderProver(keys string) error {
+	logger.SetOutput(os.Stderr)
+	prover, err := loadGroth16Prover(keys, nil)
+	if err != nil {
+		return err
+	}
+	output := json.NewEncoder(os.Stdout)
+	if err := output.Encode(decoderProverResponse{Ready: true}); err != nil {
+		return err
+	}
+	input := bufio.NewScanner(os.Stdin)
+	for input.Scan() {
+		err := handleDecoderProverRequest(input.Bytes(), prover.proveAssignment)
+		response := decoderProverResponse{OK: err == nil}
+		if err != nil {
+			response.Error = err.Error()
+		}
+		if err := output.Encode(response); err != nil {
+			return err
+		}
+	}
+	return input.Err()
+}
+
+func handleDecoderProverRequest(line []byte, prove proveDecoderArithmetic) error {
+	var req decoderProverRequest
+	if err := decodeRoundJSON(line, &req); err != nil {
+		return err
+	}
+	if req.Statement == "" || req.Witness == "" || req.Membership == "" || req.Bundle == "" {
+		return errors.New("decoder request requires statement, witness, membership and bundle paths")
+	}
+	return proveDecoderWith(req.Statement, req.Witness, req.Membership, req.Bundle, prove)
+}

@@ -10,6 +10,7 @@ import (
 	"github.com/consensys/gnark-crypto/ecc/bn254"
 	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
 	nativePoseidon "github.com/consensys/gnark-crypto/ecc/bn254/fr/poseidon2"
+	"github.com/consensys/gnark/backend/groth16"
 	"github.com/consensys/gnark/frontend"
 
 	"zkfedlora/proof/opening"
@@ -283,22 +284,20 @@ func proveLinked(directory, statementPath, witnessPath, proofPath string) error 
 }
 
 func writeLinked(directory, proofPath string, bundle *linkedBundle, assignment frontend.Circuit) error {
-	return writeLinkedProfiled(directory, proofPath, bundle, assignment, nil)
-}
-
-func writeLinkedProfiled(directory, proofPath string, bundle *linkedBundle, assignment frontend.Circuit, profile *decoderProfile) error {
-	proof, err := proveGroth16Profiled(directory, assignment, profile)
+	proof, err := proveGroth16(directory, assignment)
 	if err != nil {
 		return err
 	}
+	return saveLinkedProof(proofPath, bundle, proof)
+}
+
+func saveLinkedProof(proofPath string, bundle *linkedBundle, proof groth16.Proof) error {
 	var encoded bytes.Buffer
 	if _, err := proof.WriteTo(&encoded); err != nil {
 		return err
 	}
 	bundle.ArithmeticProof = encoded.Bytes()
-	err = save(proofPath, bytes.NewReader(bundle.encode()))
-	profile.lap("bundle_write_ms")
-	return err
+	return save(proofPath, bytes.NewReader(bundle.encode()))
 }
 
 func verifyLinked(keyPath, statementPath, bundlePath string) error {

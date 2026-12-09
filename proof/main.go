@@ -13,6 +13,8 @@ import (
 	curveEncoding "github.com/consensys/gnark-crypto/ecc/bn254"
 	"github.com/consensys/gnark/backend/groth16"
 	bn254Groth16 "github.com/consensys/gnark/backend/groth16/bn254"
+	"github.com/consensys/gnark/backend/witness"
+	"github.com/consensys/gnark/constraint"
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/frontend/cs/r1cs"
 
@@ -90,24 +92,54 @@ func proveGroth16(directory string, assignment frontend.Circuit) (groth16.Proof,
 }
 
 func proveGroth16Profiled(directory string, assignment frontend.Circuit, profile *decoderProfile) (groth16.Proof, error) {
-	witness, err := frontend.NewWitness(assignment, curve.ScalarField())
+	full, err := groth16Witness(assignment, profile)
 	if err != nil {
 		return nil, err
 	}
+	prover, err := loadGroth16Prover(directory, profile)
+	if err != nil {
+		return nil, err
+	}
+	return prover.prove(full, profile)
+}
+
+func groth16Witness(assignment frontend.Circuit, profile *decoderProfile) (witness.Witness, error) {
+	full, err := frontend.NewWitness(assignment, curve.ScalarField())
 	profile.lap("groth16_witness_ms")
+	return full, err
+}
+
+type groth16Prover struct {
+	cs constraint.ConstraintSystem
+	pk groth16.ProvingKey
+}
+
+func loadGroth16Prover(directory string, profile *decoderProfile) (groth16Prover, error) {
 	cs := groth16.NewCS(curve)
 	if err := load(filepath.Join(directory, "circuit.bin"), cs); err != nil {
-		return nil, err
+		return groth16Prover{}, fmt.Errorf("load constraint system: %w", err)
 	}
 	profile.lap("circuit_load_ms")
 	pk := groth16.NewProvingKey(curve)
 	if err := load(filepath.Join(directory, "pk.bin"), pk); err != nil {
-		return nil, err
+		return groth16Prover{}, fmt.Errorf("load proving key: %w", err)
 	}
 	profile.lap("proving_key_load_ms")
-	proof, err := groth16.Prove(cs, pk, witness)
+	return groth16Prover{cs: cs, pk: pk}, nil
+}
+
+func (p groth16Prover) prove(full witness.Witness, profile *decoderProfile) (groth16.Proof, error) {
+	proof, err := groth16.Prove(p.cs, p.pk, full)
 	profile.lap("groth16_prove_ms")
 	return proof, err
+}
+
+func (p groth16Prover) proveAssignment(assignment frontend.Circuit, profile *decoderProfile) (groth16.Proof, error) {
+	full, err := groth16Witness(assignment, profile)
+	if err != nil {
+		return nil, err
+	}
+	return p.prove(full, profile)
 }
 
 func verify(keyPath, statementPath, proofPath string) error {
@@ -236,6 +268,9 @@ func run(args []string) error {
 	if len(args) == 6 && args[0] == "prove-decoder" {
 		return proveDecoder(args[1], args[2], args[3], args[4], args[5])
 	}
+	if len(args) == 2 && args[0] == "serve-decoder-prover" {
+		return serveDecoderProver(args[1])
+	}
 	if len(args) == 5 && args[0] == "verify-decoder" {
 		return verifyDecoder(args[1], args[2], args[3], args[4])
 	}
@@ -260,7 +295,7 @@ func run(args []string) error {
 	if len(args) == 4 && args[0] == "verify" {
 		return verify(args[1], args[2], args[3])
 	}
-	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | verify-decoder VK PLAN STATEMENT BUNDLE | decoder-round-fixture DIR | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR | init-decoder-store VK PLAN STORE | decoder-store-status STORE | decoder-store-plan STORE | open-decoder-store-round STORE SCHEDULE | finalize-decoder-store-round STORE ROUND SUBMISSIONS | audit-decoder-store VK GENESIS CHAIN_SCHEDULE STORE")
+	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | serve-decoder-prover KEYS | verify-decoder VK PLAN STATEMENT BUNDLE | decoder-round-fixture DIR | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR | init-decoder-store VK PLAN STORE | decoder-store-status STORE | decoder-store-plan STORE | open-decoder-store-round STORE SCHEDULE | finalize-decoder-store-round STORE ROUND SUBMISSIONS | audit-decoder-store VK GENESIS CHAIN_SCHEDULE STORE")
 }
 
 func main() {
