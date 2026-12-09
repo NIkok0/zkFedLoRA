@@ -252,10 +252,14 @@ func (p hiddenProof) encode() []byte {
 	return append(result, final[:]...)
 }
 
+func hiddenProofSize(rounds int) int {
+	const pointSize = bn254.SizeOfG1AffineCompressed
+	return len(hiddenMagic) + (2+2*rounds)*pointSize + 4*fr.Bytes
+}
+
 func decodeHidden(encoded []byte, rounds int) (hiddenProof, bool) {
 	const pointSize = bn254.SizeOfG1AffineCompressed
-	size := len(hiddenMagic) + (2+2*rounds)*pointSize + 4*fr.Bytes
-	if len(encoded) != size || !bytes.HasPrefix(encoded, []byte(hiddenMagic)) {
+	if len(encoded) != hiddenProofSize(rounds) || !bytes.HasPrefix(encoded, []byte(hiddenMagic)) {
 		return hiddenProof{}, false
 	}
 	remaining := encoded[len(hiddenMagic):]

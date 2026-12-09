@@ -51,12 +51,15 @@ func (r ref) matrix(witness map[string]matrix) matrix {
 	return m
 }
 
-func (r ref) query(row, col []scalar, result scalar) claim {
+func (r ref) coordinates(row, col []scalar) []scalar {
 	if r.transpose {
 		row, col = col, row
 	}
-	at := append(append(make([]scalar, 0, len(row)+len(col)), col...), row...)
-	return claim{at, result}
+	return append(append(make([]scalar, 0, len(row)+len(col)), col...), row...)
+}
+
+func (r ref) query(row, col []scalar, result scalar) claim {
+	return claim{r.coordinates(row, col), result}
 }
 
 type multiplication struct {

@@ -1,6 +1,6 @@
 # zkFedLoRA
 
-zkFedLoRA 研究联邦 LoRA 微调的零知识验证。当前实现包含同一整数语义下的 **CPU 训练参考层、单层 Groth16 dense 与低秩基线，以及 LoRA 矩阵关系的 Sumcheck 与 IPA 开口实验**。单层 Groth16 证明将前向、梯度、舍入与一次 SGD 绑定到同一格式的公开训练语句和最终 adapter 摘要。共享低秩张量另有一组隐藏张量与求值的批量开口实验。
+zkFedLoRA 研究联邦 LoRA 微调的零知识验证。当前实现包含同一整数语义下的 **CPU 训练参考层、单层 Groth16 dense 与低秩基线，以及 LoRA 矩阵关系的 Sumcheck 与 IPA 开口实验**。单层 Groth16 证明将前向、梯度、舍入与一次 SGD 绑定到同一格式的公开训练语句和最终 adapter 摘要。矩阵图实验将承诺式 Sumcheck 和隐藏批量开口组成一份可独立验证的证明。
 
 ## 运行
 
@@ -15,7 +15,7 @@ python3 -m unittest discover -s tests -v
 
 单层 proof 的生成、独立验证和篡改测试见 [proof/README.md](proof/README.md)。
 
-矩阵关系实验比较 dense 与低秩图，并对每种图分别运行逐点 IPA 开口和同张量多点批量开口。详见 [矩阵实验](proof/opening/README.md)。VeriLoRA 对照的 CPU 脚本和 CUDA 微基准见 [baselines/verilora](baselines/verilora/)。
+矩阵关系实验比较 dense 与低秩图，并分别运行逐点和同张量多点批量开口。见 [承诺式矩阵图实验](proof/opening/PRIVATE_GRAPH.md) 和 [透明矩阵图基线](proof/opening/README.md)。VeriLoRA 对照的 CPU 脚本和 CUDA 微基准见 [baselines/verilora](baselines/verilora/)。
 
 ## 模块和缺口
 
@@ -26,7 +26,7 @@ python3 -m unittest discover -s tests -v
 | zkfedlora/layer.py | Dense 和低秩实算，暴露共享的 U、V 与舍入前输出 | 与训练框架对齐张量和定点边界 |
 | zkfedlora/statement.py | 版本化语句编码；Groth16 电路验证完全相同的摘要 | 绑定真实数据登记与 batch 路径 |
 | proof/ | 固定形状的 dense、低秩 Groth16 电路，支持序列化、独立 prove / verify | 扩展模型、加入真实数据绑定 |
-| proof/opening/ | 透明矩阵关系证明，以及使用隐藏承诺、掩码和独立字节验证的逐点或批量开口 | 将隐藏开口接入零知识 Sumcheck 和定点训练语句 |
+| proof/opening/ | 透明矩阵证明基线，以及承诺式 Sumcheck 与隐藏开口组成的字节证明 | 将矩阵证明与定点范围、舍入及训练语句绑定 |
 | Transformer | 待实现 | 小型 decoder、token/标签/掩码、loss 与反传，端到端产出并约束 X、G |
 | FL | 待实现 | 服务端计划、验证准入、快照一致、去重、等权因子聚合与轮次状态链 |
 | 扩展和实验 | CPU 正确性、矩阵证明大小与分项计时 | 独立 ZK prover 对照、CUDA 性能、通信量和训练质量 |
