@@ -163,6 +163,18 @@ func validProofFrame(encoded []byte, commitments int) bool {
 }
 
 func run(args []string) error {
+	if len(args) == 2 && args[0] == "decoder-fixture" {
+		return decoderFixture(args[1])
+	}
+	if len(args) == 2 && args[0] == "setup-decoder" {
+		return setup(args[1], &decoderCircuit{})
+	}
+	if len(args) == 6 && args[0] == "prove-decoder" {
+		return proveDecoder(args[1], args[2], args[3], args[4], args[5])
+	}
+	if len(args) == 5 && args[0] == "verify-decoder" {
+		return verifyDecoder(args[1], args[2], args[3], args[4])
+	}
 	if len(args) == 2 && args[0] == "setup" {
 		return setup(args[1], &projectionCircuit{})
 	}
@@ -184,7 +196,7 @@ func run(args []string) error {
 	if len(args) == 4 && args[0] == "verify" {
 		return verify(args[1], args[2], args[3])
 	}
-	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE")
+	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | verify-decoder VK PLAN STATEMENT BUNDLE")
 }
 
 func main() {

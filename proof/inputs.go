@@ -49,15 +49,19 @@ func readStatement(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return data, validateStatement(data)
+}
+
+func validateStatement(data []byte) error {
 	if len(data) != statementSize || !bytes.HasPrefix(data, []byte(statementPrefix)) {
-		return nil, fmt.Errorf("incompatible step statement")
+		return fmt.Errorf("incompatible step statement")
 	}
 	configHash := hashNative("unit-scale-centered-sgd", configEncoding())
 	start := len(statementPrefix) + contextSize
 	if !bytes.Equal(data[start:start+32], configHash[:]) {
-		return nil, fmt.Errorf("statement uses a different arithmetic configuration")
+		return fmt.Errorf("statement uses a different arithmetic configuration")
 	}
-	return data, nil
+	return nil
 }
 
 func privateAssignment(statement []byte, witnessPath string) (projectionCircuit, error) {

@@ -13,7 +13,7 @@ python3 -m unittest discover -s tests -v
 
 演示使用固定合成样例。测试覆盖 48 组随机矩形尺寸、负数舍入、形状和范围错误、旧轮次及工件替换。明文 replay 需要完整输入与承诺开口，作为证明电路的调试参考。
 
-单层矩阵与 Q16 更新的联合证明见 [联合验证](proof/LINKED_TRAINING.md)。独立 Groth16 对照见 [proof/README.md](proof/README.md)。
+从预登记 token 窗口到因果 decoder 的 LoRA 更新见 [decoder 端到端证明](proof/DECODER_TRAINING.md)。另有 [联合验证](proof/LINKED_TRAINING.md) 和 [独立 Groth16 对照](proof/README.md)。
 
 矩阵关系实验比较 dense 与低秩图，并分别运行逐点和同张量多点批量开口。见 [承诺式矩阵图实验](proof/opening/PRIVATE_GRAPH.md) 和 [透明矩阵图基线](proof/opening/README.md)。VeriLoRA 对照的 CPU 脚本和 CUDA 微基准见 [baselines/verilora](baselines/verilora/)。
 
@@ -25,15 +25,15 @@ python3 -m unittest discover -s tests -v
 | zkfedlora/arithmetic.py | 精确整数、带符号范围、商余数规则，固定电路已引入对应约束 | 扩展模型配置和整数上界 |
 | zkfedlora/layer.py | Dense 和低秩实算，暴露共享的 U、V 与舍入前输出 | 与训练框架对齐张量和定点边界 |
 | zkfedlora/statement.py | 版本化语句编码；Groth16 电路验证完全相同的摘要 | 绑定真实数据登记与 batch 路径 |
-| proof/ | 固定形状的 dense、低秩 Groth16 电路，以及矩阵图与 Q16 更新的联合验证 | 扩展模型、加入真实数据绑定 |
+| proof/ | 固定形状的 Groth16 对照、矩阵与 Q16 联合证明、带数据路径的 decoder 训练证明 | 扩展模型和数据登记容量 |
 | proof/opening/ | 透明和隐藏矩阵图；联合模式复用隐藏批量开口绑定定点训练语句 | 增加形状和联合证明的正式安全分析 |
-| Transformer | 待实现 | 小型 decoder、token/标签/掩码、loss 与反传，端到端产出并约束 X、G |
+| Transformer | 单层双位置因果 decoder、登记窗口、平方 loss 和反传绑定 X、G | 扩展序列、批次、层数和 loss 算子 |
 | FL | 待实现 | 服务端计划、验证准入、快照一致、去重、等权因子聚合与轮次状态链 |
 | 扩展和实验 | CPU 正确性、矩阵证明大小与分项计时 | 独立 ZK prover 对照、CUDA 性能、通信量和训练质量 |
 
 ## 本版算术约定
 
-- 行向量布局，冻结基座为 W₀，LoRA 为 B·A，缩放 α/r 固定为 1。从外部提供上游损失梯度 G。
+- 行向量布局，冻结基座为 W₀，LoRA 为 B·A，缩放 α/r 固定为 1。独立投影基线接收外部梯度，decoder 模式在电路内推导上游梯度 G。
 - 输入和参数按 S=2^f 编码，默认 f=16。低秩中间量 U=XB 和 V=GAᵀ 以 S² 保存，常规和低秩路径都将前向与三组梯度累加至 S³ 再按 S² 舍入回 S。冻结基座项以 S 对齐。SGD 在学习率乘梯度后按 S 舍入。
 - 除数 D 的商余数满足 z=Dq+r，且 -⌊D/2⌋ ≤ r < D-⌊D/2⌋。一半时向正方向舍入。固定边界用于保留乘法重排的语义；原公开实现的其他算子边界需要单独复核。
 - 参考层以相同的保守上界限制 dense 与低秩临时量，拒绝越界。在密码学后端需用公开上界或约束证明这些范围，保证嵌入目标域时整数语义成立。

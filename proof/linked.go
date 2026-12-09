@@ -274,7 +274,11 @@ func proveLinked(directory, statementPath, witnessPath, proofPath string) error 
 	if err != nil {
 		return err
 	}
-	proof, err := proveGroth16(directory, &assignment)
+	return writeLinked(directory, proofPath, &bundle, &assignment)
+}
+
+func writeLinked(directory, proofPath string, bundle *linkedBundle, assignment frontend.Circuit) error {
+	proof, err := proveGroth16(directory, assignment)
 	if err != nil {
 		return err
 	}
@@ -299,22 +303,10 @@ func verifyLinked(keyPath, statementPath, bundlePath string) error {
 	if err != nil {
 		return err
 	}
-	system, err := linkedMatrixSystem()
+	public, err := b.checkedPublic(statement, statement)
 	if err != nil {
 		return err
 	}
-	rho, e, err := b.challenges(statement)
-	if err != nil {
-		return err
-	}
-	if !b.verifyLink(system, rho, e) {
-		return fmt.Errorf("invalid linked tensor opening")
-	}
-	matrix := opening.MatrixStatement{Context: matrixStepContext(statement), TensorCommitments: b.Commitments[:]}
-	if !system.Verify(matrix, b.MatrixProof) {
-		return fmt.Errorf("invalid LoRA matrix proof")
-	}
-	public := b.public(publicAssignment(statement), rho, e)
 	if err := verifyGroth16(keyPath, &public, b.ArithmeticProof); err != nil {
 		return fmt.Errorf("invalid linked Q16 proof: %w", err)
 	}
@@ -322,4 +314,23 @@ func verifyLinked(keyPath, statementPath, bundlePath string) error {
 	fmt.Printf("ACCEPT LINKED %x (matrix=%d bytes, arithmetic=%d bytes, bundle=%d bytes)\n",
 		digest, len(b.MatrixProof), len(b.ArithmeticProof), len(raw))
 	return nil
+}
+
+func (b *linkedBundle) checkedPublic(statement, step []byte) (linkedCircuit, error) {
+	system, err := linkedMatrixSystem()
+	if err != nil {
+		return linkedCircuit{}, err
+	}
+	rho, e, err := b.challenges(statement)
+	if err != nil {
+		return linkedCircuit{}, err
+	}
+	if !b.verifyLink(system, rho, e) {
+		return linkedCircuit{}, fmt.Errorf("invalid linked tensor opening")
+	}
+	matrix := opening.MatrixStatement{Context: matrixStepContext(statement), TensorCommitments: b.Commitments[:]}
+	if !system.Verify(matrix, b.MatrixProof) {
+		return linkedCircuit{}, fmt.Errorf("invalid LoRA matrix proof")
+	}
+	return b.public(publicAssignment(step), rho, e), nil
 }

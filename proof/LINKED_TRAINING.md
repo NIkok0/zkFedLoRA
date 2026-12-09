@@ -38,5 +38,5 @@ python3 -m zkfedlora.linked_smoke "$demo/zkfed-proof" "$demo/keys"
 
 端到端验收覆盖轮次、最终 adapter 摘要、轨迹与掩码摘要、掩码响应、两个子证明的替换，以及使用新语句摘要提交错误 SGD 输出。Go 电路测试还构造了一个具有有效矩阵证明和有效群响应的对抗性用例，其 Groth16 轨迹使用不同的梯度，电路拒绝了该组合。
 
-本版的 X 与 G 仍来自外部见证。后续需要从已登记 token batch 的 Transformer 前后向与 loss 推导并约束 X、G。
+此处的投影基线从外部取得 X、G。[decoder 端到端证明](DECODER_TRAINING.md) 从已登记的 token 窗口及因果 decoder 的前后向推导并约束 X、G。
 
