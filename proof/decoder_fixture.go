@@ -6,8 +6,11 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
 )
 
 // The fixture operands are small Q16 values. These exact int64 products stay
@@ -83,11 +86,29 @@ func encodeFixtureStep(context []byte, input privateInputs, salt []byte) []byte 
 	return result
 }
 
-func deriveDecoderFixture(tokens []int) (privateInputs, error) {
+func demoBase() []int64 {
+	return []int64{28000, -5000, 31000, 1200, 12000, 1500, -19000, 8000, 18000, 2000, 4000, -10000}
+}
+
+func demoInitialAdapter() roundAdapter {
+	return roundAdapter{A: []int64{27000, 20000, -19000, 8000}, B: []int64{16000, -21000, 27000}}
+}
+
+func deriveDecoderFixture(tokens []int, base []int64, initial roundAdapter) (privateInputs, error) {
 	input := privateInputs{
-		Base: []int64{28000, -5000, 31000, 1200, 12000, 1500, -19000, 8000, 18000, 2000, 4000, -10000},
-		A:    []int64{27000, 20000, -19000, 8000}, B: []int64{16000, -21000, 27000},
+		Base: base,
+		A:    initial.A, B: initial.B,
 		X: decoderInput(tokens),
+	}
+	if len(base) != inputWidth*outputWidth || !initial.valid() {
+		return input, fmt.Errorf("invalid decoder fixture model shape")
+	}
+	for _, values := range [][]int64{base, initial.A, initial.B} {
+		for _, value := range values {
+			if value < -4*scale || value > 4*scale {
+				return input, fmt.Errorf("decoder fixture model exceeds its bounded int64 arithmetic")
+			}
+		}
 	}
 	u := fixtureMultiply(input.X, input.B, batch, inputWidth, rank)
 	input.Y = fixtureScaledAdd(fixtureMultiply(input.X, input.Base, batch, inputWidth, outputWidth),
@@ -126,12 +147,18 @@ type decoderFixtureArtifacts struct {
 }
 
 func writeDecoderFixture(directory string, corpus [decoderSlots][decoderTokens]int, slot int, context []byte) (decoderFixtureArtifacts, error) {
-	var result decoderFixtureArtifacts
 	root, membership, err := registerDecoder(corpus, slot)
 	if err != nil {
-		return result, err
+		return decoderFixtureArtifacts{}, err
 	}
-	input, err := deriveDecoderFixture(membership.Tokens)
+	return writeDecoderStepFixture(directory, root, membership, slot, context, demoBase(), demoInitialAdapter())
+}
+
+func writeDecoderStepFixture(directory string, root fr.Element, membership decoderMembership, slot int, context []byte,
+	base []int64, initial roundAdapter,
+) (decoderFixtureArtifacts, error) {
+	var result decoderFixtureArtifacts
+	input, err := deriveDecoderFixture(membership.Tokens, base, initial)
 	if err != nil {
 		return result, err
 	}

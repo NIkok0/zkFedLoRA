@@ -175,6 +175,15 @@ func validProofFrame(encoded []byte, commitments int) bool {
 }
 
 func run(args []string) error {
+	if len(args) == 7 && args[0] == "plan-next-decoder-round" {
+		return planNextDecoderRound(args[1], args[2], args[3], args[4], args[5], args[6])
+	}
+	if len(args) == 5 && args[0] == "verify-decoder-chain" {
+		return verifyDecoderChain(args[1], args[2], args[3], args[4])
+	}
+	if len(args) == 4 && args[0] == "decoder-next-fixture" {
+		return decoderNextFixture(args[1], args[2], args[3])
+	}
 	if len(args) == 2 && args[0] == "decoder-round-fixture" {
 		return decoderRoundFixture(args[1])
 	}
@@ -217,7 +226,7 @@ func run(args []string) error {
 	if len(args) == 4 && args[0] == "verify" {
 		return verify(args[1], args[2], args[3])
 	}
-	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | verify-decoder VK PLAN STATEMENT BUNDLE | decoder-round-fixture DIR | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT")
+	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | verify-decoder VK PLAN STATEMENT BUNDLE | decoder-round-fixture DIR | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR")
 }
 
 func main() {

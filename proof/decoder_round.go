@@ -234,22 +234,29 @@ func averageAdapters(adapters []roundAdapter) roundAdapter {
 	return output
 }
 
-func collectRound(keyPath, planPath, submissions string) (roundResult, error) {
-	var result roundResult
+func readRoundAuthorization(planPath string) (roundAuthorization, error) {
 	var plan roundPlan
 	if err := readRoundJSON(planPath, maxRoundJSON, &plan); err != nil {
-		return result, err
+		return roundAuthorization{}, err
 	}
-	authorized, err := authorizeRound(plan)
+	return authorizeRound(plan)
+}
+
+func collectRound(keyPath, planPath, submissions string) (roundResult, error) {
+	authorized, err := readRoundAuthorization(planPath)
 	if err != nil {
-		return result, err
+		return roundResult{}, err
 	}
 	vk, err := loadGroth16Key(keyPath)
 	if err != nil {
-		return result, err
+		return roundResult{}, err
 	}
+	return collectAuthorizedRound(vk, authorized, submissions)
+}
 
-	result = roundResult{
+func collectAuthorizedRound(vk groth16.VerifyingKey, authorized roundAuthorization, submissions string) (roundResult, error) {
+	plan := authorized.plan
+	result := roundResult{
 		Version: decoderRoundVersion, PlanDigest: hexDigest(authorized.digest), RunID: plan.RunID,
 		Round: plan.Round, ParentState: plan.ParentState,
 		Accepted: make([]acceptedClient, 0, len(plan.Clients)), Rejected: make([]rejectedClient, 0, len(plan.Clients)),
@@ -297,25 +304,41 @@ func aggregateDecoderRound(keyPath, planPath, submissions, output string) error 
 }
 
 func verifyDecoderRound(keyPath, planPath, submissions, output string) error {
-	var claimed roundResult
-	if err := readRoundJSON(output, maxRoundJSON, &claimed); err != nil {
-		return err
-	}
-	expected, err := collectRound(keyPath, planPath, submissions)
+	authorized, err := readRoundAuthorization(planPath)
 	if err != nil {
 		return err
 	}
-	actualBytes, err := json.Marshal(claimed)
+	vk, err := loadGroth16Key(keyPath)
 	if err != nil {
 		return err
 	}
-	expectedBytes, err := json.Marshal(expected)
+	expected, err := checkRoundResult(vk, authorized, submissions, output)
 	if err != nil {
 		return err
-	}
-	if !bytes.Equal(actualBytes, expectedBytes) {
-		return fmt.Errorf("round result differs from verified submissions")
 	}
 	fmt.Printf("ACCEPT ROUND %d %s\n", expected.Round, expected.StateDigest)
 	return nil
+}
+
+func checkRoundResult(vk groth16.VerifyingKey, authorized roundAuthorization, submissions, output string) (roundResult, error) {
+	var claimed roundResult
+	if err := readRoundJSON(output, maxRoundJSON, &claimed); err != nil {
+		return roundResult{}, err
+	}
+	expected, err := collectAuthorizedRound(vk, authorized, submissions)
+	if err != nil {
+		return roundResult{}, err
+	}
+	actualBytes, err := json.Marshal(claimed)
+	if err != nil {
+		return roundResult{}, err
+	}
+	expectedBytes, err := json.Marshal(expected)
+	if err != nil {
+		return roundResult{}, err
+	}
+	if !bytes.Equal(actualBytes, expectedBytes) {
+		return roundResult{}, fmt.Errorf("round result differs from verified submissions")
+	}
+	return expected, nil
 }
