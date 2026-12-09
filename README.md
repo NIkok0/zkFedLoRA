@@ -18,6 +18,7 @@ python3 -m unittest discover -s tests -v
 矩阵关系实验比较 dense 与低秩图，并分别运行逐点和同张量多点批量开口。见 [承诺式矩阵图实验](proof/opening/PRIVATE_GRAPH.md) 和 [透明矩阵图基线](proof/opening/README.md)。VeriLoRA 对照的 CPU 脚本和 CUDA 微基准见 [baselines/verilora](baselines/verilora/)。
 
 [Phase 5 单机 CPU 消融](experiments/phase5_cpu/README.md) 提供矩阵维度扫描、分阶段数据及独立的 decoder 联合证明测量。
+[Phase 5 证明器剖析](experiments/phase5_profile/README.md) 拆解隐藏开口和完整 decoder 的耗时，提供 IPA 生成元折叠优化的同机前后对照。
 
 ## 模块和缺口
 

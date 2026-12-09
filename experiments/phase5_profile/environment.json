@@ -1,0 +1,18 @@
+{
+  "platform": "Linux",
+  "kernel": "6.18.64",
+  "machine": "x86_64",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "available_logical_cpus": 9,
+  "gomaxprocs": 4,
+  "warmups_per_configuration": 1,
+  "matrix_samples": 3,
+  "decoder_samples": 3,
+  "sha256": {
+    "separate": "a465558f5a8c45085b372c0a8519788e6e6297017e05e12a79436e886914b4f5",
+    "joint": "9cbc905dd403bdb03f20bf3d69d95667b81d4ed772f4529c48db9a980644e228",
+    "decoder": "9d12edd220bce16bd037c5becebcb8643f8771f0058d690aff891c3cea21f3b7",
+    "decoder_pk": "db92f41f13e1815ec4da2ff9fc8d625339f20ad151abc3be50d6ee353c681b4e",
+    "decoder_vk": "3afa598896f2d5969c7e676d426ad930357d40bb9b0ebab8a0d2dfe72b24c63e"
+  }
+}

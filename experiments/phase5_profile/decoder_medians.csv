@@ -1,0 +1,2 @@
+samples,prove_wall_ms,verify_wall_ms,prove_peak_rss_kib,verify_peak_rss_kib,matrix_bytes,arithmetic_bytes,bundle_bytes,decoder_witness_and_parameters_ms,matrix_proof_ms,bridge_and_decoder_assignment_ms,groth16_witness_ms,circuit_load_ms,proving_key_load_ms,groth16_prove_ms,bundle_write_ms,outside_stages_ms
+3,32179.184,49.664,1664220.0,13260.0,7404.0,196.0,8316.0,0.7843,81.866315,1.689975,0.205202,178.320337,24267.275852,8266.282768,0.683298,67.6744
