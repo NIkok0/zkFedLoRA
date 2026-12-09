@@ -4,6 +4,7 @@ import argparse
 import json
 import shutil
 import struct
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -11,7 +12,7 @@ from .arithmetic import Matrix, StepConfig
 from .layer import Adapter, low_rank_step
 from .linked_smoke import flip
 from .proof_smoke import run
-from .statement import StepContext, describe_step
+from .statement import StepContext, _hash, describe_step
 
 DECODER_PREFIX = b"zkfedlora/decoder-sgd/v1\x00"
 STEP_PREFIX = b"zkfedlora/projection-sgd/v1\x00"
@@ -33,13 +34,23 @@ def altered_gradient(statement: bytes, witness: dict) -> tuple[bytes, dict]:
         statement[start + 56:start + 88],
     )
     config = StepConfig()
+    rank = len(witness["a"]) // 4
     base = matrix(witness["base"], 4)
-    adapter = Adapter(matrix(witness["a"], 4), matrix(witness["b"], 1))
+    adapter = Adapter(matrix(witness["a"], 4), matrix(witness["b"], rank))
     x = matrix(witness["x"], 3)
     g = matrix(witness["g"], 4)
     salt = bytes.fromhex(witness["salt"])
-    submit = Adapter(matrix(witness["final_a"], 4), matrix(witness["final_b"], 1))
-    expected = describe_step(context, config, base, adapter, x, g, salt, submit).to_bytes()
+    submit = Adapter(matrix(witness["final_a"], 4), matrix(witness["final_b"], rank))
+
+    def statement_for(gradient: Matrix, updated: Adapter) -> bytes:
+        step = describe_step(context, config, base, adapter, x, gradient, salt, updated)
+        if rank != 1:
+            encoded = struct.pack("<BBBQQ", config.fraction_bits, config.value_bits,
+                                  config.accumulator_bits, config.learning_rate_q, rank)
+            step = replace(step, config_digest=_hash(b"unit-scale-centered-sgd", encoded))
+        return step.to_bytes()
+
+    expected = statement_for(g, submit)
     if expected != statement[len(DECODER_PREFIX):-33]:
         raise RuntimeError("Go decoder fixture disagrees with the v1 statement encoding")
     if low_rank_step(config, base, adapter, x, g).result.updated != submit:
@@ -59,7 +70,7 @@ def altered_gradient(statement: bytes, witness: dict) -> tuple[bytes, dict]:
         "final_a": flatten(result.updated.a),
         "final_b": flatten(result.updated.b),
     }
-    forged_step = describe_step(context, config, base, adapter, x, changed, salt, result.updated).to_bytes()
+    forged_step = statement_for(changed, result.updated)
     return DECODER_PREFIX + forged_step + statement[-33:], changed_witness
 
 

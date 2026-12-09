@@ -1,0 +1,20 @@
+{
+  "kernel": "6.18.64",
+  "machine": "x86_64",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "available_logical_cpus": 9,
+  "gomaxprocs": 4,
+  "samples": 3,
+  "warmups_per_configuration": 1,
+  "sha256": {
+    "matrixbench": "5dae44279525e96ece9ab26453f893bb76cb41b6dc4a848bad152a3570dafb5d",
+    "rank1": "3106a40e6d437f670aacbe73583241a010ed264aed78ce7ac0718c23914fe5fb",
+    "rank2": "0f5e8761bfdf34f763db36aea10d48ebd9f963b858caa206b8fb08a1f5966a10",
+    "rank1_circuit": "71cd1d4c2fbb419fb4ecb6aefa42d15f2624c65a91473284036ac6098c37d5c4",
+    "rank1_pk": "db92f41f13e1815ec4da2ff9fc8d625339f20ad151abc3be50d6ee353c681b4e",
+    "rank1_vk": "3afa598896f2d5969c7e676d426ad930357d40bb9b0ebab8a0d2dfe72b24c63e",
+    "rank2_circuit": "32411c6f90c705d1c950abb9bc3a779c9eef0bc47ea9083c94d198c3b72be3f0",
+    "rank2_pk": "17917d5d8fbc2bf73ffc4eeb17230505d5b04288bd91695bbdf353c3bb762645",
+    "rank2_vk": "6e6206201fb52bf05ea0518474ca8bf1e4d3cfd46180dcdd626053562a98a89b"
+  }
+}

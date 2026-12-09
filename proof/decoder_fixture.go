@@ -91,6 +91,12 @@ func demoBase() []int64 {
 }
 
 func demoInitialAdapter() roundAdapter {
+	if rank == 2 {
+		return roundAdapter{
+			A: []int64{27000, 20000, -19000, 8000, -6200, 4200, 2100, 3700},
+			B: []int64{16000, -4400, -21000, 8200, 27000, 5100},
+		}
+	}
 	return roundAdapter{A: []int64{27000, 20000, -19000, 8000}, B: []int64{16000, -21000, 27000}}
 }
 

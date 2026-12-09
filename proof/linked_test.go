@@ -30,8 +30,13 @@ func bridgeFixture() projectionCircuit {
 	}
 	step.X = [batch * inputWidth]frontend.Variable{1, 2, 3, -4, 5, 6}
 	step.G = [batch * outputWidth]frontend.Variable{-2, 3, 4, 5, 6, -7, 8, 9}
-	step.A = [rank * outputWidth]frontend.Variable{7, 8, -9, 10}
-	step.B = [inputWidth * rank]frontend.Variable{11, 12, -13}
+	initial := demoInitialAdapter()
+	for i, value := range initial.A {
+		step.A[i] = value
+	}
+	for i, value := range initial.B {
+		step.B[i] = value
+	}
 	return step
 }
 

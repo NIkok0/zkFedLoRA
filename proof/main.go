@@ -265,6 +265,14 @@ func run(args []string) error {
 	if len(args) == 2 && args[0] == "setup-decoder" {
 		return setup(args[1], &decoderCircuit{})
 	}
+	if len(args) == 2 && args[0] == "decoder-constraints" {
+		cs := groth16.NewCS(curve)
+		if err := load(filepath.Join(args[1], "circuit.bin"), cs); err != nil {
+			return err
+		}
+		fmt.Printf("Decoder rank=%d constraints=%d\n", rank, cs.GetNbConstraints())
+		return nil
+	}
 	if len(args) == 6 && args[0] == "prove-decoder" {
 		return proveDecoder(args[1], args[2], args[3], args[4], args[5])
 	}
@@ -295,7 +303,7 @@ func run(args []string) error {
 	if len(args) == 4 && args[0] == "verify" {
 		return verify(args[1], args[2], args[3])
 	}
-	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | serve-decoder-prover KEYS | verify-decoder VK PLAN STATEMENT BUNDLE | decoder-round-fixture DIR | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR | init-decoder-store VK PLAN STORE | decoder-store-status STORE | decoder-store-plan STORE | open-decoder-store-round STORE SCHEDULE | finalize-decoder-store-round STORE ROUND SUBMISSIONS | audit-decoder-store VK GENESIS CHAIN_SCHEDULE STORE")
+	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS | decoder-constraints KEYS | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | serve-decoder-prover KEYS | verify-decoder VK PLAN STATEMENT BUNDLE | decoder-round-fixture DIR | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR | init-decoder-store VK PLAN STORE | decoder-store-status STORE | decoder-store-plan STORE | open-decoder-store-round STORE SCHEDULE | finalize-decoder-store-round STORE ROUND SUBMISSIONS | audit-decoder-store VK GENESIS CHAIN_SCHEDULE STORE")
 }
 
 func main() {

@@ -84,15 +84,9 @@ func main() {
 func ms(duration time.Duration) float64 { return float64(duration) / float64(time.Millisecond) }
 
 func printPrivateTrials(n, d, r, repetitions int, variant string, profile bool) error {
-	config := opening.MatrixConfig{Tokens: n, Width: d, Rank: r}
-	switch variant {
-	case "dense-per-point":
-		config.Dense = true
-	case "low-rank-per-point":
-	case "low-rank-batched":
-		config.BatchOpenings = true
-	default:
-		return fmt.Errorf("unknown private matrix variant %q", variant)
+	config, err := opening.MatrixConfigForVariant(n, d, r, variant)
+	if err != nil {
+		return err
 	}
 	run := opening.BenchmarkPrivateSamples
 	if profile {

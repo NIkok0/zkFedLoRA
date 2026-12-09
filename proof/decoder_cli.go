@@ -3,10 +3,25 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"os"
 
 	"github.com/consensys/gnark/backend/groth16"
 	"github.com/consensys/gnark/frontend"
+
+	"zkfedlora/proof/opening"
 )
+
+func decoderMatrixSystem() (*opening.MatrixProofSystem, error) {
+	variant := os.Getenv("ZKFED_DECODER_MATRIX")
+	if variant == "" {
+		variant = "low-rank-batched"
+	}
+	config, err := opening.MatrixConfigForVariant(batch, bridgeWidth, rank, variant)
+	if err != nil {
+		return nil, err
+	}
+	return opening.NewMatrixProofSystem(config)
+}
 
 func proveDecoder(keys, statementPath, witnessPath, membershipPath, bundlePath string) error {
 	return proveDecoderWith(statementPath, witnessPath, membershipPath, bundlePath,
@@ -42,7 +57,7 @@ func proveDecoderWith(statementPath, witnessPath, membershipPath, bundlePath str
 	if len(trace) != decoderTraceSize {
 		return fmt.Errorf("incorrect decoder trace length")
 	}
-	system, err := linkedMatrixSystem()
+	system, err := decoderMatrixSystem()
 	if err != nil {
 		return err
 	}
@@ -110,7 +125,11 @@ func checkDecoderBundle(vk groth16.VerifyingKey, statement decoderStatement, raw
 	if err != nil {
 		return bundle, err
 	}
-	linked, err := bundle.checkedPublic(statement.bytes(), statement.Step)
+	system, err := decoderMatrixSystem()
+	if err != nil {
+		return bundle, err
+	}
+	linked, err := bundle.checkedPublicWith(system, statement.bytes(), statement.Step)
 	if err != nil {
 		return bundle, err
 	}

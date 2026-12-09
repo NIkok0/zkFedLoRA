@@ -15,7 +15,6 @@ const (
 	batch           = 2
 	inputWidth      = 3
 	outputWidth     = 4
-	rank            = 1
 	fractionBits    = 16
 	valueBits       = 32
 	accumulatorBits = 120
@@ -224,7 +223,12 @@ func lengthBytes(size int) []byte {
 }
 
 func configEncoding() []byte {
-	return binary.LittleEndian.AppendUint64([]byte{fractionBits, valueBits, accumulatorBits}, learningRateQ)
+	encoded := binary.LittleEndian.AppendUint64([]byte{fractionBits, valueBits, accumulatorBits}, learningRateQ)
+	// Keep the existing rank-one statement and trusted setup compatible.
+	if rank != 1 {
+		encoded = binary.LittleEndian.AppendUint64(encoded, rank)
+	}
+	return encoded
 }
 
 func hashPrefix(domain string) []byte {

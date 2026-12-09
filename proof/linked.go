@@ -331,6 +331,10 @@ func (b *linkedBundle) checkedPublic(statement, step []byte) (linkedCircuit, err
 	if err != nil {
 		return linkedCircuit{}, err
 	}
+	return b.checkedPublicWith(system, statement, step)
+}
+
+func (b *linkedBundle) checkedPublicWith(system *opening.MatrixProofSystem, statement, step []byte) (linkedCircuit, error) {
 	rho, e, err := b.challenges(statement)
 	if err != nil {
 		return linkedCircuit{}, err

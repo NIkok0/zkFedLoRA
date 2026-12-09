@@ -15,7 +15,8 @@ func TestNextPlanDerivesParentAndInitialAdapter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	adapter := roundAdapter{A: []int64{27100, 20000, -19000, 8000}, B: []int64{16000, -21000, 27000}}
+	adapter := demoInitialAdapter()
+	adapter.A[0] += 100
 	result := roundResult{
 		Version: decoderRoundVersion, RunID: previous.plan.RunID, Round: previous.plan.Round,
 		ParentState: previous.plan.ParentState, PlanDigest: hexDigest(previous.digest),

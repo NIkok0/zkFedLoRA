@@ -18,12 +18,18 @@ func TestRoundAverageSignedTies(t *testing.T) {
 			t.Errorf("roundAverage(%d,%d)=%d; want %d", test.sum, test.count, got, test.want)
 		}
 	}
-	a := roundAdapter{[]int64{-5, 4, 7, -1}, []int64{1, -6, 8}}
-	b := roundAdapter{[]int64{-4, 5, -3, 0}, []int64{-2, 3, 9}}
+	a, b := demoInitialAdapter(), demoInitialAdapter()
+	copy(a.A, []int64{-5, 4, 7, -1})
+	copy(a.B, []int64{1, -6, 8})
+	copy(b.A, []int64{-4, 5, -3, 0})
+	copy(b.B, []int64{-2, 3, 9})
+	expected := demoInitialAdapter()
+	copy(expected.A, []int64{-4, 5, 2, 0})
+	copy(expected.B, []int64{0, -1, 9})
 	digest := a.digest()
 	aggregate := averageAdapters([]roundAdapter{a, b})
-	if !slices.Equal(aggregate.A, []int64{-4, 5, 2, 0}) ||
-		!slices.Equal(aggregate.B, []int64{0, -1, 9}) ||
+	if !slices.Equal(aggregate.A, expected.A) ||
+		!slices.Equal(aggregate.B, expected.B) ||
 		a.digest() != digest {
 		t.Fatalf("invalid aggregation or mutation of input: %+v", aggregate)
 	}
@@ -79,8 +85,9 @@ func TestRoundPlanUsesAuthorizedModelAndContext(t *testing.T) {
 func TestRoundArtifactValidation(t *testing.T) {
 	directory := t.TempDir()
 	path := filepath.Join(directory, "adapter.json")
-	raw := []byte("{\"a\":[2147483648,0,0,0],\"b\":[0,0,0]}")
-	if err := os.WriteFile(path, raw, 0600); err != nil {
+	invalid := demoInitialAdapter()
+	invalid.A[0] = 1 << 31
+	if err := saveFixtureJSON(path, invalid); err != nil {
 		t.Fatal(err)
 	}
 	var a roundAdapter
@@ -89,6 +96,10 @@ func TestRoundArtifactValidation(t *testing.T) {
 	}
 	if a.valid() {
 		t.Fatal("accepted an out-of-range Q16 adapter")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, append(raw, '{', '}'), 0600); err != nil {
 		t.Fatal(err)

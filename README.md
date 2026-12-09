@@ -21,6 +21,7 @@ python3 -m unittest discover -s tests -v
 [Phase 5 证明器剖析](experiments/phase5_profile/README.md) 拆解隐藏开口和完整 decoder 的耗时，提供 IPA 生成元折叠优化的同机前后对照。
 [常驻 decoder prover](experiments/resident_prover/README.md) 提供客户端跨轮复用 proving key 的运行方式、对照跑分和联邦回归。
 [常驻 prover 长跑](experiments/resident_longrun/README.md) 记录连续请求的尾延迟、RSS 和 Groth16 阶段开销。
+[Decoder 的 LoRA rank 消融](experiments/decoder_rank/README.md) 比较 rank 1 和 rank 2 的完整证明，以及更宽矩阵上的三条证明路径。
 
 ## 模块和缺口
 

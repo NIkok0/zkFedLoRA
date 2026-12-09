@@ -14,6 +14,21 @@ type MatrixConfig struct {
 	Dense, BatchOpenings bool
 }
 
+// MatrixConfigForVariant selects one of the measured graph and opening combinations.
+func MatrixConfigForVariant(tokens, width, rank int, variant string) (MatrixConfig, error) {
+	config := MatrixConfig{Tokens: tokens, Width: width, Rank: rank}
+	switch variant {
+	case "dense-per-point":
+		config.Dense = true
+	case "low-rank-per-point":
+	case "low-rank-batched":
+		config.BatchOpenings = true
+	default:
+		return MatrixConfig{}, fmt.Errorf("unknown private matrix variant %q", variant)
+	}
+	return config, nil
+}
+
 // ProjectionInputs uses row-major tensors X and G of shape Tokens x Width,
 // A of shape Rank x Width, and B of shape Width x Rank.
 type ProjectionInputs struct {
