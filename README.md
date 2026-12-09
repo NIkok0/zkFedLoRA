@@ -1,0 +1,49 @@
+# zkFedLoRA
+
+zkFedLoRA 研究联邦 LoRA 微调的零知识验证。当前实现包含同一整数语义下的 **CPU 训练参考层、单层 Groth16 dense 与低秩基线，以及 LoRA 矩阵关系的 Sumcheck 与 IPA 开口实验**。单层 Groth16 证明将前向、梯度、舍入与一次 SGD 绑定到同一格式的公开训练语句和最终 adapter 摘要。
+
+## 运行
+
+Python 3.10+，无第三方依赖。从本项目根目录运行：
+
+~~~sh
+python3 -m zkfedlora
+python3 -m unittest discover -s tests -v
+~~~
+
+演示使用固定合成样例。测试覆盖 48 组随机矩形尺寸、负数舍入、形状和范围错误、旧轮次及工件替换。明文 replay 需要完整输入与承诺开口，作为证明电路的调试参考。
+
+单层 proof 的生成、独立验证和篡改测试见 [proof/README.md](proof/README.md)。
+
+矩阵关系实验比较 dense 与低秩图，并对每种图分别运行逐点 IPA 开口和同张量多点批量开口。详见 [矩阵实验](proof/opening/README.md)。VeriLoRA 对照的 CPU 脚本和 CUDA 微基准见 [baselines/verilora](baselines/verilora/)。
+
+## 模块和缺口
+
+| 模块 | 当前状态 | 后续交付 |
+|---|---|---|
+| baselines/verilora/ | 固定上游提交、CPU 对照与 CUDA 微基准 | CUDA 适配与同机 GPU 基线 |
+| zkfedlora/arithmetic.py | 精确整数、带符号范围、商余数规则，固定电路已引入对应约束 | 扩展模型配置和整数上界 |
+| zkfedlora/layer.py | Dense 和低秩实算，暴露共享的 U、V 与舍入前输出 | 与训练框架对齐张量和定点边界 |
+| zkfedlora/statement.py | 版本化语句编码；Groth16 电路验证完全相同的摘要 | 绑定真实数据登记与 batch 路径 |
+| proof/ | 固定形状的 dense、低秩 Groth16 电路，支持序列化、独立 prove / verify | 扩展模型、加入真实数据绑定 |
+| proof/opening/ | 同一训练图的矩阵关系证明，验证共享张量承诺与逐点或批量开口 | 引入隐藏性、定点约束衔接和独立序列化接口 |
+| Transformer | 待实现 | 小型 decoder、token/标签/掩码、loss 与反传，端到端产出并约束 X、G |
+| FL | 待实现 | 服务端计划、验证准入、快照一致、去重、等权因子聚合与轮次状态链 |
+| 扩展和实验 | CPU 正确性、矩阵证明大小与分项计时 | 独立 ZK prover 对照、CUDA 性能、通信量和训练质量 |
+
+## 本版算术约定
+
+- 行向量布局，冻结基座为 W₀，LoRA 为 B·A，缩放 α/r 固定为 1。从外部提供上游损失梯度 G。
+- 输入和参数按 S=2^f 编码，默认 f=16。低秩中间量 U=XB 和 V=GAᵀ 以 S² 保存，常规和低秩路径都将前向与三组梯度累加至 S³ 再按 S² 舍入回 S。冻结基座项以 S 对齐。SGD 在学习率乘梯度后按 S 舍入。
+- 除数 D 的商余数满足 z=Dq+r，且 -⌊D/2⌋ ≤ r < D-⌊D/2⌋。一半时向正方向舍入。固定边界用于保留乘法重排的语义；原公开实现的其他算子边界需要单独复核。
+- 参考层以相同的保守上界限制 dense 与低秩临时量，拒绝越界。在密码学后端需用公开上界或约束证明这些范围，保证嵌入目标域时整数语义成立。
+- 摘要使用带域和长度的 SHA-256 编码，张量按形状和小端有符号 64 位条目编码。样例中的固定盐只用于公开合成数据。私有输入承诺需要随机盐和恰当的证明内开口约束。公开语句中的输入承诺当前只绑定 X/G。
+
+## 旧仓库借鉴
+
+参考 [zk_audit_fl 固定版本](https://github.com/NIkok0/zk_audit_fl/tree/2a65b7e178737a7d0b99fe3d82d26e31107e21b3) 的以下实现。
+
+- [src/fl/proven_round.py](https://github.com/NIkok0/zk_audit_fl/blob/2a65b7e178737a7d0b99fe3d82d26e31107e21b3/src/fl/proven_round.py) 将服务器计划、独立 verifier 与实际用于聚合的模型快照绑定。新项目后续沿用这一验收顺序。
+- [fp32-training/src/membership.rs](https://github.com/NIkok0/zk_audit_fl/blob/2a65b7e178737a7d0b99fe3d82d26e31107e21b3/fp32-training/src/membership.rs) 和 [fedavg.rs](https://github.com/NIkok0/zk_audit_fl/blob/2a65b7e178737a7d0b99fe3d82d26e31107e21b3/fp32-training/src/fedavg.rs) 分别提供登记/批次及接受集合的设计参考。新项目的数据是 token 序列，聚合规则采用有符号定点的等权因子平均。
+- [spartan-cnn](https://github.com/NIkok0/zk_audit_fl/tree/2a65b7e178737a7d0b99fe3d82d26e31107e21b3/spartan-cnn) 的 signed range、quotient/remainder 约束和 prepare/prove/verify 分离可以借鉴到本项目的单层证明。
+
