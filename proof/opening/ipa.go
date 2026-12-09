@@ -206,8 +206,14 @@ func foldScalars(a []scalar, left, right scalar) []scalar {
 func foldPoints(g []point, left, right scalar) []point {
 	half := len(g) / 2
 	result := make([]point, half)
+	var leftInt, rightInt big.Int
+	left.BigInt(&leftInt)
+	right.BigInt(&rightInt)
 	for i := range result {
-		result[i] = addPoint(scalePoint(g[i], left), scalePoint(g[half+i], right))
+		// Both scalars are transcript challenges shared across the entire round.
+		var folded bn254.G1Jac
+		folded.JointScalarMultiplication(&g[i], &g[half+i], &leftInt, &rightInt)
+		result[i].FromJacobian(&folded)
 	}
 	return result
 }
