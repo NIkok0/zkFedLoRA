@@ -255,16 +255,35 @@ func (p *MatrixProofSystem) prove(statement MatrixStatement, witness map[string]
 }
 
 func (p *MatrixProofSystem) Prove(context [32]byte, inputs ProjectionInputs) (MatrixStatement, []byte, error) {
+	statement, proof, _, err := p.ProveWithOpenings(context, inputs)
+	return statement, proof, err
+}
+
+// TensorOpening is private prover data in TensorNames order.
+type TensorOpening struct {
+	Values []fr.Element
+	Blind  fr.Element
+}
+
+// ProveWithOpenings also returns witness openings for a linked arithmetic proof.
+func (p *MatrixProofSystem) ProveWithOpenings(context [32]byte, inputs ProjectionInputs) (MatrixStatement, []byte, []TensorOpening, error) {
 	witness, err := p.witness(inputs)
 	if err != nil {
-		return MatrixStatement{}, nil, err
+		return MatrixStatement{}, nil, nil, err
 	}
 	statement, blinds, err := p.commit(context, witness)
 	if err != nil {
-		return MatrixStatement{}, nil, err
+		return MatrixStatement{}, nil, nil, err
 	}
 	proof, err := p.prove(statement, witness, blinds)
-	return statement, proof, err
+	if err != nil {
+		return MatrixStatement{}, nil, nil, err
+	}
+	openings := make([]TensorOpening, len(p.g.order))
+	for i, name := range p.g.order {
+		openings[i] = TensorOpening{Values: witness[name].data, Blind: blinds[i]}
+	}
+	return statement, proof, openings, nil
 }
 
 func (p *MatrixProofSystem) Verify(statement MatrixStatement, encoded []byte) bool {

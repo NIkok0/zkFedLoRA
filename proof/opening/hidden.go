@@ -78,6 +78,15 @@ func (p HiddenParameters) CommitVector(values []fr.Element) (bn254.G1Affine, fr.
 	return p.vectorCommit(values, blind), blind, nil
 }
 
+// VerifyVectorOpening checks a supplied vector and blind under this basis.
+func (p HiddenParameters) VerifyVectorOpening(commitment bn254.G1Affine, values []fr.Element, blind fr.Element) bool {
+	if len(p.basis.g) == 0 || len(values) != len(p.basis.g) || !validPoint(commitment) {
+		return false
+	}
+	expected := p.vectorCommit(values, blind)
+	return expected.Equal(&commitment)
+}
+
 func (p HiddenParameters) CommitEvaluation(value fr.Element) (bn254.G1Affine, fr.Element, error) {
 	if len(p.basis.g) == 0 {
 		return point{}, scalar{}, fmt.Errorf("missing hidden opening parameters")

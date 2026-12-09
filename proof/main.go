@@ -41,11 +41,11 @@ func load(path string, value io.ReaderFrom) error {
 	return err
 }
 
-func setup(directory string, dense bool) error {
+func setup(directory string, circuit frontend.Circuit) error {
 	if err := os.Mkdir(directory, 0700); err != nil {
 		return err
 	}
-	cs, err := frontend.Compile(curve.ScalarField(), r1cs.NewBuilder, &projectionCircuit{Dense: dense})
+	cs, err := frontend.Compile(curve.ScalarField(), r1cs.NewBuilder, circuit)
 	if err != nil {
 		return err
 	}
@@ -75,23 +75,27 @@ func prove(directory, statementPath, witnessPath, proofPath string) error {
 	if err != nil {
 		return err
 	}
-	witness, err := frontend.NewWitness(&assignment, curve.ScalarField())
-	if err != nil {
-		return err
-	}
-	cs := groth16.NewCS(curve)
-	if err := load(filepath.Join(directory, "circuit.bin"), cs); err != nil {
-		return err
-	}
-	pk := groth16.NewProvingKey(curve)
-	if err := load(filepath.Join(directory, "pk.bin"), pk); err != nil {
-		return err
-	}
-	proof, err := groth16.Prove(cs, pk, witness)
+	proof, err := proveGroth16(directory, &assignment)
 	if err != nil {
 		return err
 	}
 	return save(proofPath, proof)
+}
+
+func proveGroth16(directory string, assignment frontend.Circuit) (groth16.Proof, error) {
+	witness, err := frontend.NewWitness(assignment, curve.ScalarField())
+	if err != nil {
+		return nil, err
+	}
+	cs := groth16.NewCS(curve)
+	if err := load(filepath.Join(directory, "circuit.bin"), cs); err != nil {
+		return nil, err
+	}
+	pk := groth16.NewProvingKey(curve)
+	if err := load(filepath.Join(directory, "pk.bin"), pk); err != nil {
+		return nil, err
+	}
+	return groth16.Prove(cs, pk, witness)
 }
 
 func verify(keyPath, statementPath, proofPath string) error {
@@ -100,16 +104,25 @@ func verify(keyPath, statementPath, proofPath string) error {
 		return err
 	}
 	assignment := publicAssignment(statement)
-	public, err := frontend.NewWitness(&assignment, curve.ScalarField(), frontend.PublicOnly())
+	encoded, err := readLimited(proofPath, 4096)
+	if err != nil {
+		return err
+	}
+	if err := verifyGroth16(keyPath, &assignment, encoded); err != nil {
+		return err
+	}
+	digest := hashNative("step-statement", statement)
+	fmt.Printf("ACCEPT %x\n", digest)
+	return nil
+}
+
+func verifyGroth16(keyPath string, assignment frontend.Circuit, encoded []byte) error {
+	public, err := frontend.NewWitness(assignment, curve.ScalarField(), frontend.PublicOnly())
 	if err != nil {
 		return err
 	}
 	vk := groth16.NewVerifyingKey(curve)
 	if err := load(keyPath, vk); err != nil {
-		return err
-	}
-	encoded, err := readLimited(proofPath, 4096)
-	if err != nil {
 		return err
 	}
 	if !validProofFrame(encoded, len(vk.(*bn254Groth16.VerifyingKey).CommitmentKeys)) {
@@ -123,12 +136,7 @@ func verify(keyPath, statementPath, proofPath string) error {
 	if reader.Len() != 0 {
 		return fmt.Errorf("trailing proof bytes")
 	}
-	if err := groth16.Verify(proof, vk, public); err != nil {
-		return err
-	}
-	digest := hashNative("step-statement", statement)
-	fmt.Printf("ACCEPT %x\n", digest)
-	return nil
+	return groth16.Verify(proof, vk, public)
 }
 
 func validProofFrame(encoded []byte, commitments int) bool {
@@ -156,10 +164,19 @@ func validProofFrame(encoded []byte, commitments int) bool {
 
 func run(args []string) error {
 	if len(args) == 2 && args[0] == "setup" {
-		return setup(args[1], false)
+		return setup(args[1], &projectionCircuit{})
 	}
 	if len(args) == 3 && args[0] == "setup" && args[2] == "dense" {
-		return setup(args[1], true)
+		return setup(args[1], &projectionCircuit{Dense: true})
+	}
+	if len(args) == 2 && args[0] == "setup-linked" {
+		return setup(args[1], &linkedCircuit{})
+	}
+	if len(args) == 5 && args[0] == "prove-linked" {
+		return proveLinked(args[1], args[2], args[3], args[4])
+	}
+	if len(args) == 4 && args[0] == "verify-linked" {
+		return verifyLinked(args[1], args[2], args[3])
 	}
 	if len(args) == 5 && args[0] == "prove" {
 		return prove(args[1], args[2], args[3], args[4])
@@ -167,7 +184,7 @@ func run(args []string) error {
 	if len(args) == 4 && args[0] == "verify" {
 		return verify(args[1], args[2], args[3])
 	}
-	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF")
+	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE")
 }
 
 func main() {

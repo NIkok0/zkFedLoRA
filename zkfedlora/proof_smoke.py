@@ -14,12 +14,15 @@ from .proof_fixture import write_fixture
 from .statement import describe_step
 
 
-def run(executable: Path, directory: Path, *arguments: Path | str, accept: bool) -> str:
+def run(
+    executable: Path, directory: Path, *arguments: Path | str,
+    accept: bool, diagnostic: str | None = None,
+) -> str:
     result = subprocess.run(
         [str(executable), *map(str, arguments)], cwd=directory,
         text=True, capture_output=True, timeout=180,
     )
-    if (result.returncode == 0) != accept:
+    if (result.returncode == 0) != accept or (diagnostic is not None and diagnostic not in result.stderr):
         raise RuntimeError(f"{arguments} returned {result.returncode}\n{result.stdout}\n{result.stderr}")
     return result.stdout
 

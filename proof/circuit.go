@@ -123,6 +123,10 @@ func (c *projectionCircuit) projection(api frontend.API, base, a, b, x, g tensor
 }
 
 func (c *projectionCircuit) Define(api frontend.API) error {
+	return c.defineStep(api, c.projection)
+}
+
+func (c *projectionCircuit) defineStep(api frontend.API, project func(frontend.API, tensor, tensor, tensor, tensor, tensor) [4]tensor) error {
 	bytesAPI, err := uints.NewBytes(api)
 	if err != nil {
 		return err
@@ -157,7 +161,7 @@ func (c *projectionCircuit) Define(api frontend.API) error {
 	// These fixed dimensions bound projection intermediates below 2^98,
 	// so the field operations implement signed integers without modular aliasing.
 	quotients := [4][]frontend.Variable{c.Y[:], c.GradA[:], c.GradB[:], c.GradX[:]}
-	for index, relation := range c.projection(api, base, a, b, x, g) {
+	for index, relation := range project(api, base, a, b, x, g) {
 		for i, value := range relation.values {
 			enforceRescale(api, value, quotients[index][i], 2*fractionBits)
 		}

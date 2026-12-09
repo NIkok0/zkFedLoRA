@@ -1,0 +1,325 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"math/big"
+	"slices"
+
+	"github.com/consensys/gnark-crypto/ecc"
+	"github.com/consensys/gnark-crypto/ecc/bn254"
+	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
+	nativePoseidon "github.com/consensys/gnark-crypto/ecc/bn254/fr/poseidon2"
+	"github.com/consensys/gnark/frontend"
+
+	"zkfedlora/proof/opening"
+)
+
+const linkedCommitmentCount = 10
+
+type linkedBundle struct {
+	Commitments                  [linkedCommitmentCount]bn254.G1Affine
+	TraceDigest, MaskDigest      fr.Element
+	MaskCommitment               bn254.G1Affine
+	Response                     [bridgeVectorSize]fr.Element
+	BlindResponse                fr.Element
+	MatrixProof, ArithmeticProof []byte
+}
+
+func linkedMatrixSystem() (*opening.MatrixProofSystem, error) {
+	return opening.NewMatrixProofSystem(opening.MatrixConfig{
+		Tokens: batch, Width: bridgeWidth, Rank: rank, BatchOpenings: true,
+	})
+}
+
+func matrixStepContext(statement []byte) [32]byte {
+	return hashNative("linked-matrix-statement", statement)
+}
+
+func bridgeIndices(names []string) ([len(linkedTensorNames)]int, error) {
+	var result [len(linkedTensorNames)]int
+	if len(names) != linkedCommitmentCount {
+		return result, fmt.Errorf("unexpected linked graph topology")
+	}
+	for i, name := range linkedTensorNames {
+		index := slices.Index(names, name)
+		if index < 0 {
+			return result, fmt.Errorf("missing linked tensor %s", name)
+		}
+		result[i] = index
+	}
+	return result, nil
+}
+
+func nativeValues(values []frontend.Variable) ([]fr.Element, error) {
+	out := make([]fr.Element, len(values))
+	for i, value := range values {
+		if _, err := out[i].SetInterface(value); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func matrixInputs(step projectionCircuit) (opening.ProjectionInputs, error) {
+	input := opening.ProjectionInputs{}
+	layouts := []struct {
+		source      []frontend.Variable
+		destination *[]fr.Element
+	}{{step.X[:], &input.X}, {step.G[:], &input.G}, {step.A[:], &input.A}, {step.B[:], &input.B}}
+	for _, layout := range layouts {
+		values, err := nativeValues(layout.source)
+		if err != nil {
+			return input, err
+		}
+		*layout.destination = values
+	}
+	input.X = padRows(input.X, batch, inputWidth, fr.Element{})
+	input.B = append(input.B, make([]fr.Element, (bridgeWidth-inputWidth)*rank)...)
+	return input, nil
+}
+
+func nativeTraceDigest(c *linkedCircuit, salt fr.Element) (fr.Element, error) {
+	h := nativePoseidon.NewHasher()
+	trace := c.trace()
+	h.WriteElements(fr.NewElement(traceDomain), salt, fr.NewElement(uint64(len(trace))))
+	for _, values := range trace {
+		converted, err := nativeValues(values)
+		if err != nil {
+			return fr.Element{}, err
+		}
+		h.WriteElement(fr.NewElement(uint64(len(values))))
+		h.WriteElements(converted...)
+	}
+	return h.SumDigest(), nil
+}
+
+func nativeMaskDigest(mask []fr.Element, salt fr.Element) fr.Element {
+	h := nativePoseidon.NewHasher()
+	h.WriteElements(fr.NewElement(maskDomain), salt, fr.NewElement(uint64(len(mask))))
+	h.WriteElements(mask...)
+	return h.SumDigest()
+}
+
+func linkChallenge(label string, message []byte) (fr.Element, error) {
+	samples, err := fr.Hash(message, []byte("zkfedlora/bn254/linked-training/v1/"+label), 2)
+	if err != nil {
+		return fr.Element{}, err
+	}
+	for _, sample := range samples {
+		if !sample.IsZero() {
+			return sample, nil
+		}
+	}
+	return fr.Element{}, fmt.Errorf("zero linked training challenge")
+}
+
+func (b *linkedBundle) challenges(statement []byte) (rho, e fr.Element, err error) {
+	canonical := hashNative("step-statement", statement)
+	message := append([]byte(nil), canonical[:]...)
+	for _, point := range b.Commitments {
+		encoded := point.Bytes()
+		message = append(message, encoded[:]...)
+	}
+	trace := b.TraceDigest.Bytes()
+	message = append(message, trace[:]...)
+	rho, err = linkChallenge("tensor-weights", message)
+	if err != nil {
+		return rho, e, err
+	}
+	encodedRho := rho.Bytes()
+	maskPoint := b.MaskCommitment.Bytes()
+	maskDigest := b.MaskDigest.Bytes()
+	message = append(message, encodedRho[:]...)
+	message = append(message, maskPoint[:]...)
+	message = append(message, maskDigest[:]...)
+	e, err = linkChallenge("mask-response", message)
+	return rho, e, err
+}
+
+func rhoPowers(rho fr.Element) [len(linkedTensorNames)]fr.Element {
+	var weights [len(linkedTensorNames)]fr.Element
+	weights[0] = fr.One()
+	for i := 1; i < len(weights); i++ {
+		weights[i].Mul(&weights[i-1], &rho)
+	}
+	return weights
+}
+
+func (b *linkedBundle) public(step projectionCircuit, rho, e fr.Element) linkedCircuit {
+	result := linkedCircuit{Step: step, TraceDigest: b.TraceDigest, MaskDigest: b.MaskDigest, Rho: rho, Challenge: e}
+	for i, value := range b.Response {
+		result.Response[i] = value
+	}
+	return result
+}
+
+func linkedWitness(statement []byte, step projectionCircuit, system *opening.MatrixProofSystem) (linkedBundle, linkedCircuit, error) {
+	var b linkedBundle
+	c := linkedCircuit{Step: step}
+	indices, err := bridgeIndices(system.TensorNames())
+	if err != nil {
+		return b, c, err
+	}
+	inputs, err := matrixInputs(step)
+	if err != nil {
+		return b, c, err
+	}
+	matrix, proof, openings, err := system.ProveWithOpenings(matrixStepContext(statement), inputs)
+	if err != nil {
+		return b, c, err
+	}
+	copy(b.Commitments[:], matrix.TensorCommitments)
+	b.MatrixProof = proof
+	raw := [4][]frontend.Variable{c.DeltaY[:], c.RawGradA[:], c.RawGradB[:], c.DeltaX[:]}
+	for i, entries := range raw {
+		for j, value := range openings[indices[i+4]].Values {
+			entries[j] = value
+		}
+	}
+
+	var traceSalt, maskSalt fr.Element
+	for _, salt := range []*fr.Element{&traceSalt, &maskSalt} {
+		if _, err := salt.SetRandom(); err != nil {
+			return b, c, err
+		}
+	}
+	c.TraceSalt, c.MaskSalt = traceSalt, maskSalt
+	b.TraceDigest, err = nativeTraceDigest(&c, traceSalt)
+	if err != nil {
+		return b, c, err
+	}
+	mask := make([]fr.Element, bridgeVectorSize)
+	for i := range mask {
+		if _, err := mask[i].SetRandom(); err != nil {
+			return b, c, err
+		}
+		c.Mask[i] = mask[i]
+	}
+	b.MaskDigest = nativeMaskDigest(mask, maskSalt)
+	parameters, err := opening.NewHiddenParameters(bridgeVectorSize)
+	if err != nil {
+		return b, c, err
+	}
+	var maskBlind fr.Element
+	b.MaskCommitment, maskBlind, err = parameters.CommitVector(mask)
+	if err != nil {
+		return b, c, err
+	}
+	rho, e, err := b.challenges(statement)
+	if err != nil {
+		return b, c, err
+	}
+	b.respond(openings, indices, rho, e, mask, maskBlind)
+	for i, value := range b.Response {
+		c.Response[i] = value
+	}
+	c.TraceDigest, c.MaskDigest, c.Rho, c.Challenge = b.TraceDigest, b.MaskDigest, rho, e
+	return b, c, nil
+}
+
+func (b *linkedBundle) respond(openings []opening.TensorOpening, indices [len(linkedTensorNames)]int,
+	rho, e fr.Element, mask []fr.Element, maskBlind fr.Element,
+) {
+	weights := rhoPowers(rho)
+	var mixed [bridgeVectorSize]fr.Element
+	var blind, product fr.Element
+	for i, index := range indices {
+		tensor := openings[index]
+		for j, value := range tensor.Values {
+			mixed[j].Add(&mixed[j], product.Mul(&weights[i], &value))
+		}
+		blind.Add(&blind, product.Mul(&weights[i], &tensor.Blind))
+	}
+	for i := range b.Response {
+		b.Response[i].Mul(&e, &mixed[i]).Add(&b.Response[i], &mask[i])
+	}
+	b.BlindResponse.Mul(&e, &blind).Add(&b.BlindResponse, &maskBlind)
+}
+
+func (b *linkedBundle) verifyLink(system *opening.MatrixProofSystem, rho, e fr.Element) bool {
+	indices, err := bridgeIndices(system.TensorNames())
+	if err != nil {
+		return false
+	}
+	weights := rhoPowers(rho)
+	points := make([]bn254.G1Affine, len(weights))
+	for i, index := range indices {
+		points[i] = b.Commitments[index]
+	}
+	var mixed, claim bn254.G1Affine
+	if _, err := mixed.MultiExp(points, weights[:], ecc.MultiExpConfig{NbTasks: 1}); err != nil {
+		return false
+	}
+	claim.ScalarMultiplication(&mixed, e.BigInt(new(big.Int)))
+	claim.Add(&claim, &b.MaskCommitment)
+	parameters, err := opening.NewHiddenParameters(bridgeVectorSize)
+	return err == nil && parameters.VerifyVectorOpening(claim, b.Response[:], b.BlindResponse)
+}
+
+func proveLinked(directory, statementPath, witnessPath, proofPath string) error {
+	statement, err := readStatement(statementPath)
+	if err != nil {
+		return err
+	}
+	step, err := privateAssignment(statement, witnessPath)
+	if err != nil {
+		return err
+	}
+	system, err := linkedMatrixSystem()
+	if err != nil {
+		return err
+	}
+	bundle, assignment, err := linkedWitness(statement, step, system)
+	if err != nil {
+		return err
+	}
+	proof, err := proveGroth16(directory, &assignment)
+	if err != nil {
+		return err
+	}
+	var encoded bytes.Buffer
+	if _, err := proof.WriteTo(&encoded); err != nil {
+		return err
+	}
+	bundle.ArithmeticProof = encoded.Bytes()
+	return save(proofPath, bytes.NewReader(bundle.encode()))
+}
+
+func verifyLinked(keyPath, statementPath, bundlePath string) error {
+	statement, err := readStatement(statementPath)
+	if err != nil {
+		return err
+	}
+	raw, err := readLimited(bundlePath, int64(maxLinkedBytes))
+	if err != nil {
+		return err
+	}
+	b, err := decodeLinked(raw)
+	if err != nil {
+		return err
+	}
+	system, err := linkedMatrixSystem()
+	if err != nil {
+		return err
+	}
+	rho, e, err := b.challenges(statement)
+	if err != nil {
+		return err
+	}
+	if !b.verifyLink(system, rho, e) {
+		return fmt.Errorf("invalid linked tensor opening")
+	}
+	matrix := opening.MatrixStatement{Context: matrixStepContext(statement), TensorCommitments: b.Commitments[:]}
+	if !system.Verify(matrix, b.MatrixProof) {
+		return fmt.Errorf("invalid LoRA matrix proof")
+	}
+	public := b.public(publicAssignment(statement), rho, e)
+	if err := verifyGroth16(keyPath, &public, b.ArithmeticProof); err != nil {
+		return fmt.Errorf("invalid linked Q16 proof: %w", err)
+	}
+	digest := hashNative("step-statement", statement)
+	fmt.Printf("ACCEPT LINKED %x (matrix=%d bytes, arithmetic=%d bytes, bundle=%d bytes)\n",
+		digest, len(b.MatrixProof), len(b.ArithmeticProof), len(raw))
+	return nil
+}

@@ -13,7 +13,7 @@ python3 -m unittest discover -s tests -v
 
 演示使用固定合成样例。测试覆盖 48 组随机矩形尺寸、负数舍入、形状和范围错误、旧轮次及工件替换。明文 replay 需要完整输入与承诺开口，作为证明电路的调试参考。
 
-单层 proof 的生成、独立验证和篡改测试见 [proof/README.md](proof/README.md)。
+单层矩阵与 Q16 更新的联合证明见 [联合验证](proof/LINKED_TRAINING.md)。独立 Groth16 对照见 [proof/README.md](proof/README.md)。
 
 矩阵关系实验比较 dense 与低秩图，并分别运行逐点和同张量多点批量开口。见 [承诺式矩阵图实验](proof/opening/PRIVATE_GRAPH.md) 和 [透明矩阵图基线](proof/opening/README.md)。VeriLoRA 对照的 CPU 脚本和 CUDA 微基准见 [baselines/verilora](baselines/verilora/)。
 
@@ -25,8 +25,8 @@ python3 -m unittest discover -s tests -v
 | zkfedlora/arithmetic.py | 精确整数、带符号范围、商余数规则，固定电路已引入对应约束 | 扩展模型配置和整数上界 |
 | zkfedlora/layer.py | Dense 和低秩实算，暴露共享的 U、V 与舍入前输出 | 与训练框架对齐张量和定点边界 |
 | zkfedlora/statement.py | 版本化语句编码；Groth16 电路验证完全相同的摘要 | 绑定真实数据登记与 batch 路径 |
-| proof/ | 固定形状的 dense、低秩 Groth16 电路，支持序列化、独立 prove / verify | 扩展模型、加入真实数据绑定 |
-| proof/opening/ | 透明矩阵证明基线，以及承诺式 Sumcheck 与隐藏开口组成的字节证明 | 将矩阵证明与定点范围、舍入及训练语句绑定 |
+| proof/ | 固定形状的 dense、低秩 Groth16 电路，以及矩阵图与 Q16 更新的联合验证 | 扩展模型、加入真实数据绑定 |
+| proof/opening/ | 透明和隐藏矩阵图；联合模式复用隐藏批量开口绑定定点训练语句 | 增加形状和联合证明的正式安全分析 |
 | Transformer | 待实现 | 小型 decoder、token/标签/掩码、loss 与反传，端到端产出并约束 X、G |
 | FL | 待实现 | 服务端计划、验证准入、快照一致、去重、等权因子聚合与轮次状态链 |
 | 扩展和实验 | CPU 正确性、矩阵证明大小与分项计时 | 独立 ZK prover 对照、CUDA 性能、通信量和训练质量 |

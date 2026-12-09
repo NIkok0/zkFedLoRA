@@ -42,5 +42,5 @@ Proof 字节数来自实际二进制编码，Sumcheck 列包括关系证明、�
 
 ## 本轮语句的边界
 
-该证明确认 BN254 标量域上的 LoRA adapter 前向贡献、A/B 梯度和 adapter 的输入梯度贡献。冻结基座分支、Q16 范围与舍入、SGD 以及 adapter 文件摘要仍由独立 [Groth16 基线](../README.md) 覆盖。后续需要将两个后端对同一 X、G、A、B 和派生量的承诺约束到同一份训练语句。
+该证明确认 BN254 标量域上的 LoRA adapter 前向贡献、A/B 梯度和 adapter 的输入梯度贡献。[联合训练验证](../LINKED_TRAINING.md) 将低秩路径和同一训练语句下的冻结基座、Q16 范围与舍入、SGD 和 adapter 摘要相连。
 

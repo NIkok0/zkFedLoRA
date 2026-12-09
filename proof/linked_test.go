@@ -1,0 +1,140 @@
+package main
+
+import (
+	"bytes"
+	"testing"
+
+	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
+	"github.com/consensys/gnark/frontend"
+	"github.com/consensys/gnark/frontend/cs/r1cs"
+
+	"zkfedlora/proof/opening"
+)
+
+type bridgeConstraints linkedCircuit
+
+func (c *bridgeConstraints) Define(api frontend.API) error {
+	return (*linkedCircuit)(c).bindTrace(api)
+}
+
+func bridgeFixture() projectionCircuit {
+	step := publicAssignment([]byte("binding fixture"))
+	arrays := [][]frontend.Variable{
+		step.Context[:], step.Salt[:], step.Base[:], step.Y[:], step.GradA[:],
+		step.GradB[:], step.GradX[:], step.FinalA[:], step.FinalB[:],
+	}
+	for _, array := range arrays {
+		for i := range array {
+			array[i] = 0
+		}
+	}
+	step.X = [batch * inputWidth]frontend.Variable{1, 2, 3, -4, 5, 6}
+	step.G = [batch * outputWidth]frontend.Variable{-2, 3, 4, 5, 6, -7, 8, 9}
+	step.A = [rank * outputWidth]frontend.Variable{7, 8, -9, 10}
+	step.B = [inputWidth * rank]frontend.Variable{11, 12, -13}
+	return step
+}
+
+func TestLinkBindsGroupAndCircuit(t *testing.T) {
+	system, err := linkedMatrixSystem()
+	if err != nil {
+		t.Fatal(err)
+	}
+	public := []byte("fixed bridge context")
+	bundle, assignment, err := linkedWitness(public, bridgeFixture(), system)
+	if err != nil {
+		t.Fatal(err)
+	}
+	context := opening.MatrixStatement{Context: matrixStepContext(public), TensorCommitments: bundle.Commitments[:]}
+	rho, e, err := bundle.challenges(public)
+	if err != nil || !bundle.verifyLink(system, rho, e) || !system.Verify(context, bundle.MatrixProof) {
+		t.Fatalf("graph proof or group binding failed: %v", err)
+	}
+	cs, err := frontend.Compile(curve.ScalarField(), r1cs.NewBuilder, &bridgeConstraints{}, frontend.IgnoreUnconstrainedInputs())
+	if err != nil {
+		t.Fatal(err)
+	}
+	solve := func(a linkedCircuit) error {
+		input := bridgeConstraints(a)
+		witness, err := frontend.NewWitness(&input, curve.ScalarField())
+		if err != nil {
+			return err
+		}
+		_, err = cs.Solve(witness)
+		return err
+	}
+	if err := solve(assignment); err != nil {
+		t.Fatal(err)
+	}
+
+	// Give the adversary all graph openings and let it create a fresh valid
+	// group response after committing to a different private circuit trace.
+	different := assignment
+	rebound := bundle
+	var value fr.Element
+	if _, err := value.SetInterface(different.RawGradA[0]); err != nil {
+		t.Fatal(err)
+	}
+	one := fr.One()
+	value.Add(&value, &one)
+	different.RawGradA[0] = value
+	rebound.TraceDigest, err = nativeTraceDigest(&different, different.TraceSalt.(fr.Element))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs, err := matrixInputs(assignment.Step)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondStatement, secondProof, openings, err := system.ProveWithOpenings(matrixStepContext(public), inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy(rebound.Commitments[:], secondStatement.TensorCommitments)
+	rebound.MatrixProof = secondProof
+	mask, err := nativeValues(assignment.Mask[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	maskParameters, err := opening.NewHiddenParameters(bridgeVectorSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var maskBlind fr.Element
+	rebound.MaskCommitment, maskBlind, err = maskParameters.CommitVector(mask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reRho, reE, err := rebound.challenges(public)
+	if err != nil || reRho.Equal(&rho) {
+		t.Fatalf("trace digest did not change the batching challenge: %v", err)
+	}
+
+	indices, err := bridgeIndices(system.TensorNames())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rebound.respond(openings, indices, reRho, reE, mask, maskBlind)
+	if !rebound.verifyLink(system, reRho, reE) || !system.Verify(secondStatement, secondProof) {
+		t.Fatal("adversarial fixture must have a valid matrix proof and group response")
+	}
+	different.Rho, different.Challenge, different.TraceDigest = reRho, reE, rebound.TraceDigest
+	for i, value := range rebound.Response {
+		different.Response[i] = value
+	}
+	if err := solve(different); err == nil {
+		t.Fatal("accepted an unrelated field trace alongside a linked proof")
+	}
+	other, _, err := linkedWitness(public, bridgeFixture(), system)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(bundle.MatrixProof, other.MatrixProof) || bundle.MaskCommitment.Equal(&other.MaskCommitment) {
+		t.Fatal("fresh link reused proof randomness")
+	}
+	bundle.Commitments = other.Commitments
+	otherRho, otherE, err := bundle.challenges(public)
+	if err != nil || bundle.verifyLink(system, otherRho, otherE) {
+		t.Fatalf("accepted group response after replacing tensor commitments: %v", err)
+	}
+}
