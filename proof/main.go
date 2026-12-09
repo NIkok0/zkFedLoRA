@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/consensys/gnark-crypto/ecc"
 	curveEncoding "github.com/consensys/gnark-crypto/ecc/bn254"
@@ -175,6 +176,28 @@ func validProofFrame(encoded []byte, commitments int) bool {
 }
 
 func run(args []string) error {
+	if len(args) == 4 && args[0] == "init-decoder-store" {
+		return initDecoderStore(args[1], args[2], args[3])
+	}
+	if len(args) == 2 && args[0] == "decoder-store-status" {
+		return printDecoderStore(args[1], false)
+	}
+	if len(args) == 2 && args[0] == "decoder-store-plan" {
+		return printDecoderStore(args[1], true)
+	}
+	if len(args) == 3 && args[0] == "open-decoder-store-round" {
+		return openDecoderStoreRound(args[1], args[2])
+	}
+	if len(args) == 4 && args[0] == "finalize-decoder-store-round" {
+		round, err := strconv.ParseUint(args[2], 10, 64)
+		if err != nil || round == 0 {
+			return fmt.Errorf("invalid decoder store round")
+		}
+		return finalizeDecoderStoreRound(args[1], round, args[3])
+	}
+	if len(args) == 5 && args[0] == "audit-decoder-store" {
+		return auditDecoderStore(args[1], args[2], args[3], args[4])
+	}
 	if len(args) == 7 && args[0] == "plan-next-decoder-round" {
 		return planNextDecoderRound(args[1], args[2], args[3], args[4], args[5], args[6])
 	}
@@ -226,7 +249,7 @@ func run(args []string) error {
 	if len(args) == 4 && args[0] == "verify" {
 		return verify(args[1], args[2], args[3])
 	}
-	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | verify-decoder VK PLAN STATEMENT BUNDLE | decoder-round-fixture DIR | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR")
+	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | verify-decoder VK PLAN STATEMENT BUNDLE | decoder-round-fixture DIR | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR | init-decoder-store VK PLAN STORE | decoder-store-status STORE | decoder-store-plan STORE | open-decoder-store-round STORE SCHEDULE | finalize-decoder-store-round STORE ROUND SUBMISSIONS | audit-decoder-store VK GENESIS CHAIN_SCHEDULE STORE")
 }
 
 func main() {

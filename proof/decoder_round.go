@@ -78,6 +78,10 @@ func readRoundJSON(path string, limit int64, destination any) error {
 	if err != nil {
 		return err
 	}
+	return decodeRoundJSON(raw, destination)
+}
+
+func decodeRoundJSON(raw []byte, destination any) error {
 	reader := json.NewDecoder(bytes.NewReader(raw))
 	reader.DisallowUnknownFields()
 	if err := reader.Decode(destination); err != nil {
@@ -325,6 +329,10 @@ func checkRoundResult(vk groth16.VerifyingKey, authorized roundAuthorization, su
 	if err := readRoundJSON(output, maxRoundJSON, &claimed); err != nil {
 		return roundResult{}, err
 	}
+	return verifyRoundReceipt(vk, authorized, submissions, claimed)
+}
+
+func verifyRoundReceipt(vk groth16.VerifyingKey, authorized roundAuthorization, submissions string, claimed roundResult) (roundResult, error) {
 	expected, err := collectAuthorizedRound(vk, authorized, submissions)
 	if err != nil {
 		return roundResult{}, err
