@@ -15,6 +15,8 @@ import (
 	bn254Groth16 "github.com/consensys/gnark/backend/groth16/bn254"
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/frontend/cs/r1cs"
+
+	"zkfedlora/proof/internal/processmetrics"
 )
 
 const curve = ecc.BN254
@@ -256,5 +258,13 @@ func main() {
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)
+	}
+	if os.Getenv("ZKFED_PROFILE_RSS") == "1" {
+		peak, err := processmetrics.PeakRSSKiB()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Fprintf(os.Stderr, "ZKFED_PEAK_RSS_KIB=%d\n", peak)
 	}
 }

@@ -1,0 +1,2 @@
+samples,prove_wall_ms,verify_wall_ms,prove_peak_rss_kib,verify_peak_rss_kib,matrix_bytes,arithmetic_bytes,bundle_bytes
+3,36397.409,53.21,1663436.0,13168.0,7404.0,196.0,8316.0

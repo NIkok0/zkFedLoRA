@@ -1,0 +1,16 @@
+{
+  "platform": "Linux",
+  "kernel": "6.18.64",
+  "machine": "x86_64",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "available_logical_cpus": 9,
+  "gomaxprocs": 4,
+  "warmups_per_configuration": 1,
+  "matrix_samples": 3,
+  "decoder_samples": 3,
+  "matrix_rss_metric": "Linux /proc/self/status VmHWM",
+  "decoder_rss_metric": "Linux /proc/self/status VmHWM",
+  "matrixbench_sha256": "3616b88566a4df274372fb6b12f4b1552720aee5aadc28af0f43bca992aee3a1",
+  "decoder_binary_sha256": "b5e5cc01049516bf54144cbe25cc2e18b0948621ec073631fa5861e16d774f30",
+  "decoder_vk_sha256": "3afa598896f2d5969c7e676d426ad930357d40bb9b0ebab8a0d2dfe72b24c63e"
+}

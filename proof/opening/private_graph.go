@@ -215,6 +215,10 @@ func openingStatement(t transcript, name string, tensor point, queries []pending
 }
 
 func (p *MatrixProofSystem) prove(statement MatrixStatement, witness map[string]matrix, blinds []scalar) ([]byte, error) {
+	return p.provePhases(statement, witness, blinds, nil)
+}
+
+func (p *MatrixProofSystem) provePhases(statement MatrixStatement, witness map[string]matrix, blinds []scalar, beforeOpenings func()) ([]byte, error) {
 	t, ok := p.transcript(statement)
 	if !ok {
 		return nil, fmt.Errorf("invalid matrix statement")
@@ -230,6 +234,9 @@ func (p *MatrixProofSystem) prove(statement MatrixStatement, witness map[string]
 		frame = appendRelation(frame, proof)
 	}
 	t.absorb("committed-sumcheck", frame)
+	if beforeOpenings != nil {
+		beforeOpenings()
+	}
 	for i, name := range p.g.order {
 		queries := pending[name]
 		step := p.openingStep(len(queries))
@@ -287,6 +294,10 @@ func (p *MatrixProofSystem) ProveWithOpenings(context [32]byte, inputs Projectio
 }
 
 func (p *MatrixProofSystem) Verify(statement MatrixStatement, encoded []byte) bool {
+	return p.verifyPhases(statement, encoded, nil)
+}
+
+func (p *MatrixProofSystem) verifyPhases(statement MatrixStatement, encoded []byte, beforeOpenings func()) bool {
 	t, ok := p.transcript(statement)
 	if !ok || len(encoded) < len(privateMagic) || string(encoded[:len(privateMagic)]) != privateMagic {
 		return false
@@ -306,6 +317,9 @@ func (p *MatrixProofSystem) Verify(statement MatrixStatement, encoded []byte) bo
 		p.accumulate(i, queries, pending)
 	}
 	t.absorb("committed-sumcheck", encoded[:wire.offset])
+	if beforeOpenings != nil {
+		beforeOpenings()
+	}
 	for i, name := range p.g.order {
 		parameters := p.tensorParameters(name)
 		length := hiddenProofSize(bits.Len(uint(len(parameters.basis.g))) - 1)
