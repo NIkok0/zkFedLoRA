@@ -34,6 +34,7 @@ with resident_decoder_prover(Path("/path/to/zkfed-proof"), Path("/path/to/keys")
 常驻进程刚就绪时 RSS 中位数为 **0.64 GiB**，首请求结束后为 **1.59 GiB**，后续请求结束后为 **1.90 GiB**。RSS 在返回成功应答后立即采样，包含尚未被回收的临时分配。后续请求处观测到的最高进程 RSS 高水位为 **2.20 GiB**，一次性 CLI 的峰值 RSS 中位数为 **1.58 GiB**。本实验每个进程仅执行 3 次请求，长期内存水平需要另测。
 
 原始数据和环境记录见 [请求样本](proof_trials.csv)、[启动样本](startup_trials.csv)、[请求中位数](proof_medians.csv)、[启动中位数](startup_medians.csv) 和 [环境与参数摘要](environment.json)。
+同一进程处理 30 次请求的稳定性、尾延迟和阶段剖析见 [常驻 prover 长跑](../resident_longrun/README.md)。
 
 ## 复现与联邦回归
 
