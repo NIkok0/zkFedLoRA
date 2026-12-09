@@ -62,7 +62,7 @@ func fixtureUpdate(weights, gradient []int64) []int64 {
 	return out
 }
 
-func encodeFixtureTensor(values []int64, rows, cols int) []byte {
+func encodeSignedTensor(values []int64, rows, cols int) []byte {
 	result := append(lengthBytes(rows), lengthBytes(cols)...)
 	for _, value := range values {
 		result = binary.LittleEndian.AppendUint64(result, uint64(value))
@@ -72,10 +72,10 @@ func encodeFixtureTensor(values []int64, rows, cols int) []byte {
 
 func encodeFixtureStep(context []byte, input privateInputs, salt []byte) []byte {
 	config := hashNative("unit-scale-centered-sgd", configEncoding())
-	base := hashNative("base-projection", encodeFixtureTensor(input.Base, inputWidth, outputWidth))
-	start := hashNative("adapter", encodeFixtureTensor(input.A, rank, outputWidth), encodeFixtureTensor(input.B, inputWidth, rank))
-	projection := hashNative("projection-inputs", salt, encodeFixtureTensor(input.X, batch, inputWidth), encodeFixtureTensor(input.G, batch, outputWidth))
-	final := hashNative("adapter", encodeFixtureTensor(input.FinalA, rank, outputWidth), encodeFixtureTensor(input.FinalB, inputWidth, rank))
+	base := hashNative("base-projection", encodeSignedTensor(input.Base, inputWidth, outputWidth))
+	start := hashNative("adapter", encodeSignedTensor(input.A, rank, outputWidth), encodeSignedTensor(input.B, inputWidth, rank))
+	projection := hashNative("projection-inputs", salt, encodeSignedTensor(input.X, batch, inputWidth), encodeSignedTensor(input.G, batch, outputWidth))
+	final := hashNative("adapter", encodeSignedTensor(input.FinalA, rank, outputWidth), encodeSignedTensor(input.FinalB, inputWidth, rank))
 	result := append([]byte(statementPrefix), context...)
 	for _, value := range [5][32]byte{config, base, start, projection, final} {
 		result = append(result, value[:]...)
@@ -113,37 +113,44 @@ func deriveDecoderFixture(tokens []int) (privateInputs, error) {
 func decoderFixture(directory string) error {
 	corpus := [decoderSlots][decoderTokens]int{{0, 1, 2}, {1, 2, 3}, {2, 0, 1}, {3, 1, 0}}
 	const slot = 2
+	run := hashNative("decoder-fixture-run", []byte("small-decoder"))
+	parent := hashNative("decoder-fixture-parent", []byte("round-zero"))
+	context := roundStepContext(run, parent, 1, 7)
+	_, err := writeDecoderFixture(directory, corpus, slot, context)
+	return err
+}
+
+type decoderFixtureArtifacts struct {
+	statement decoderStatement
+	input     privateInputs
+}
+
+func writeDecoderFixture(directory string, corpus [decoderSlots][decoderTokens]int, slot int, context []byte) (decoderFixtureArtifacts, error) {
+	var result decoderFixtureArtifacts
 	root, membership, err := registerDecoder(corpus, slot)
 	if err != nil {
-		return err
+		return result, err
 	}
 	input, err := deriveDecoderFixture(membership.Tokens)
 	if err != nil {
-		return err
+		return result, err
 	}
 	var inputSalt [32]byte
 	if _, err := rand.Read(inputSalt[:]); err != nil {
-		return err
+		return result, err
 	}
 	input.Salt = hex.EncodeToString(inputSalt[:])
-	run := hashNative("decoder-fixture-run", []byte("small-decoder"))
-	parent := hashNative("decoder-fixture-parent", []byte("round-zero"))
-	context := append([]byte(nil), run[:]...)
-	for _, id := range []uint64{1, 7, 0} {
-		context = binary.LittleEndian.AppendUint64(context, id)
-	}
-	context = append(context, parent[:]...)
-	statement := decoderStatement{Step: encodeFixtureStep(context, input, inputSalt[:]), Root: root, Slot: slot}
+	statement := decoderStatement{Step: encodeFixtureStep(context, input, inputSalt[:]), Root: root, Slot: uint8(slot)}
 	witnessJSON, err := json.Marshal(input)
 	if err != nil {
-		return err
+		return result, err
 	}
 	membershipJSON, err := json.Marshal(membership)
 	if err != nil {
-		return err
+		return result, err
 	}
 	if err := os.Mkdir(directory, 0700); err != nil {
-		return err
+		return result, err
 	}
 	for _, file := range []struct {
 		name     string
@@ -153,8 +160,8 @@ func decoderFixture(directory string) error {
 		{"witness.json", witnessJSON}, {"membership.json", membershipJSON},
 	} {
 		if err := save(filepath.Join(directory, file.name), bytes.NewReader(file.contents)); err != nil {
-			return err
+			return result, err
 		}
 	}
-	return nil
+	return decoderFixtureArtifacts{statement, input}, nil
 }

@@ -117,12 +117,24 @@ func verify(keyPath, statementPath, proofPath string) error {
 }
 
 func verifyGroth16(keyPath string, assignment frontend.Circuit, encoded []byte) error {
-	public, err := frontend.NewWitness(assignment, curve.ScalarField(), frontend.PublicOnly())
+	vk, err := loadGroth16Key(keyPath)
 	if err != nil {
 		return err
 	}
+	return verifyGroth16WithKey(vk, assignment, encoded)
+}
+
+func loadGroth16Key(keyPath string) (groth16.VerifyingKey, error) {
 	vk := groth16.NewVerifyingKey(curve)
 	if err := load(keyPath, vk); err != nil {
+		return nil, err
+	}
+	return vk, nil
+}
+
+func verifyGroth16WithKey(vk groth16.VerifyingKey, assignment frontend.Circuit, encoded []byte) error {
+	public, err := frontend.NewWitness(assignment, curve.ScalarField(), frontend.PublicOnly())
+	if err != nil {
 		return err
 	}
 	if !validProofFrame(encoded, len(vk.(*bn254Groth16.VerifyingKey).CommitmentKeys)) {
@@ -163,6 +175,15 @@ func validProofFrame(encoded []byte, commitments int) bool {
 }
 
 func run(args []string) error {
+	if len(args) == 2 && args[0] == "decoder-round-fixture" {
+		return decoderRoundFixture(args[1])
+	}
+	if len(args) == 5 && args[0] == "aggregate-decoder-round" {
+		return aggregateDecoderRound(args[1], args[2], args[3], args[4])
+	}
+	if len(args) == 5 && args[0] == "verify-decoder-round" {
+		return verifyDecoderRound(args[1], args[2], args[3], args[4])
+	}
 	if len(args) == 2 && args[0] == "decoder-fixture" {
 		return decoderFixture(args[1])
 	}
@@ -196,7 +217,7 @@ func run(args []string) error {
 	if len(args) == 4 && args[0] == "verify" {
 		return verify(args[1], args[2], args[3])
 	}
-	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | verify-decoder VK PLAN STATEMENT BUNDLE")
+	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | verify-decoder VK PLAN STATEMENT BUNDLE | decoder-round-fixture DIR | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT")
 }
 
 func main() {

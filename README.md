@@ -13,7 +13,7 @@ python3 -m unittest discover -s tests -v
 
 演示使用固定合成样例。测试覆盖 48 组随机矩形尺寸、负数舍入、形状和范围错误、旧轮次及工件替换。明文 replay 需要完整输入与承诺开口，作为证明电路的调试参考。
 
-从预登记 token 窗口到因果 decoder 的 LoRA 更新见 [decoder 端到端证明](proof/DECODER_TRAINING.md)。另有 [联合验证](proof/LINKED_TRAINING.md) 和 [独立 Groth16 对照](proof/README.md)。
+从预登记 token 窗口到因果 decoder 的 LoRA 更新见 [decoder 端到端证明](proof/DECODER_TRAINING.md)。客户端准入、FedAvg 和独立审计见 [可验证联邦轮次](proof/DECODER_FL_ROUND.md)。另有 [联合验证](proof/LINKED_TRAINING.md) 和 [独立 Groth16 对照](proof/README.md)。
 
 矩阵关系实验比较 dense 与低秩图，并分别运行逐点和同张量多点批量开口。见 [承诺式矩阵图实验](proof/opening/PRIVATE_GRAPH.md) 和 [透明矩阵图基线](proof/opening/README.md)。VeriLoRA 对照的 CPU 脚本和 CUDA 微基准见 [baselines/verilora](baselines/verilora/)。
 
@@ -28,7 +28,7 @@ python3 -m unittest discover -s tests -v
 | proof/ | 固定形状的 Groth16 对照、矩阵与 Q16 联合证明、带数据路径的 decoder 训练证明 | 扩展模型和数据登记容量 |
 | proof/opening/ | 透明和隐藏矩阵图；联合模式复用隐藏批量开口绑定定点训练语句 | 增加形状和联合证明的正式安全分析 |
 | Transformer | 单层双位置因果 decoder、登记窗口、平方 loss 和反传绑定 X、G | 扩展序列、批次、层数和 loss 算子 |
-| FL | 待实现 | 服务端计划、验证准入、快照一致、去重、等权因子聚合与轮次状态链 |
+| FL | 单轮授权计划、证明准入、adapter 摘要核对、等权因子聚合与独立复算 | 多轮服务、持久化状态与规模扩展 |
 | 扩展和实验 | CPU 正确性、矩阵证明大小与分项计时 | 独立 ZK prover 对照、CUDA 性能、通信量和训练质量 |
 
 ## 本版算术约定

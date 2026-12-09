@@ -1,0 +1,321 @@
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"path/filepath"
+	"slices"
+	"sort"
+
+	"github.com/consensys/gnark/backend/groth16"
+)
+
+const (
+	decoderRoundVersion = "zkfedlora/decoder-round/v1"
+	maxRoundClients     = 64
+	maxRoundJSON        = 64 * 1024
+)
+
+type roundPlan struct {
+	Version        string        `json:"version"`
+	RunID          string        `json:"run_id"`
+	Round          uint64        `json:"round"`
+	ParentState    string        `json:"parent_state"`
+	FrozenBase     string        `json:"frozen_base"`
+	InitialAdapter string        `json:"initial_adapter"`
+	MinAccepted    int           `json:"min_accepted"`
+	Clients        []roundClient `json:"clients"`
+}
+
+type roundClient struct {
+	ID          uint64 `json:"client_id"`
+	DatasetRoot string `json:"dataset_root"`
+	Slot        int    `json:"slot"`
+}
+
+type roundAuthorization struct {
+	plan        roundPlan
+	digest      [32]byte
+	clientPlans map[uint64][]byte
+}
+
+type roundAdapter struct {
+	A []int64 `json:"a"`
+	B []int64 `json:"b"`
+}
+
+type acceptedClient struct {
+	ID              uint64 `json:"client_id"`
+	StatementDigest string `json:"statement_digest"`
+	ProofDigest     string `json:"proof_digest"`
+	AdapterDigest   string `json:"adapter_digest"`
+}
+
+type rejectedClient struct {
+	ID     uint64 `json:"client_id"`
+	Reason string `json:"reason"`
+}
+
+type roundResult struct {
+	Version       string           `json:"version"`
+	PlanDigest    string           `json:"plan_digest"`
+	RunID         string           `json:"run_id"`
+	Round         uint64           `json:"round"`
+	ParentState   string           `json:"parent_state"`
+	Accepted      []acceptedClient `json:"accepted"`
+	Rejected      []rejectedClient `json:"rejected"`
+	Adapter       roundAdapter     `json:"adapter"`
+	AdapterDigest string           `json:"adapter_digest"`
+	StateDigest   string           `json:"state_digest"`
+}
+
+func readRoundJSON(path string, limit int64, destination any) error {
+	raw, err := readLimited(path, limit)
+	if err != nil {
+		return err
+	}
+	reader := json.NewDecoder(bytes.NewReader(raw))
+	reader.DisallowUnknownFields()
+	if err := reader.Decode(destination); err != nil {
+		return err
+	}
+	if reader.Decode(new(json.RawMessage)) != io.EOF {
+		return fmt.Errorf("unexpected data after JSON")
+	}
+	return nil
+}
+
+func hexDigest(value [32]byte) string {
+	return hex.EncodeToString(value[:])
+}
+
+func canonicalDigest(text string) ([32]byte, error) {
+	var digest [32]byte
+	raw, err := hex.DecodeString(text)
+	if err != nil || len(raw) != len(digest) || hex.EncodeToString(raw) != text {
+		return digest, fmt.Errorf("expected a canonical lowercase hex digest")
+	}
+	copy(digest[:], raw)
+	return digest, nil
+}
+
+func roundStepContext(run, parent [32]byte, round, client uint64) []byte {
+	result := append([]byte(nil), run[:]...)
+	for _, id := range []uint64{round, client, 0} {
+		result = binary.LittleEndian.AppendUint64(result, id)
+	}
+	return append(result, parent[:]...)
+}
+
+func authorizeRound(plan roundPlan) (roundAuthorization, error) {
+	var result roundAuthorization
+	if plan.Version != decoderRoundVersion || plan.Round == 0 || len(plan.Clients) > maxRoundClients ||
+		plan.MinAccepted < 1 || plan.MinAccepted > len(plan.Clients) {
+		return result, fmt.Errorf("invalid round version, size, or acceptance threshold")
+	}
+	fields := []string{plan.RunID, plan.ParentState, plan.FrozenBase, plan.InitialAdapter}
+	var parsed [4][32]byte
+	for i, value := range fields {
+		digest, err := canonicalDigest(value)
+		if err != nil {
+			return result, fmt.Errorf("invalid round identifier or model digest: %w", err)
+		}
+		parsed[i] = digest
+	}
+	plan.Clients = slices.Clone(plan.Clients)
+	sort.Slice(plan.Clients, func(i, j int) bool { return plan.Clients[i].ID < plan.Clients[j].ID })
+	config := hashNative("unit-scale-centered-sgd", configEncoding())
+	clientPlans := make(map[uint64][]byte, len(plan.Clients))
+	for _, client := range plan.Clients {
+		if client.ID == 0 || client.Slot < 0 || client.Slot >= decoderSlots {
+			return result, fmt.Errorf("invalid round client identifier or dataset slot")
+		}
+		if _, ok := clientPlans[client.ID]; ok {
+			return result, fmt.Errorf("duplicate round client %d", client.ID)
+		}
+		root, err := decodeField(client.DatasetRoot)
+		if err != nil || fieldHex(root) != client.DatasetRoot {
+			return result, fmt.Errorf("invalid dataset root for client %d", client.ID)
+		}
+		step := append([]byte(statementPrefix), roundStepContext(parsed[0], parsed[1], plan.Round, client.ID)...)
+		for _, value := range [3][32]byte{config, parsed[2], parsed[3]} {
+			step = append(step, value[:]...)
+		}
+		clientPlans[client.ID] = (decoderStatement{Step: step, Root: root, Slot: uint8(client.Slot)}).plan()
+	}
+	encoded, err := json.Marshal(plan)
+	if err != nil {
+		return result, err
+	}
+	return roundAuthorization{plan: plan, digest: hashNative("decoder-round-plan", encoded), clientPlans: clientPlans}, nil
+}
+
+func (a roundAdapter) valid() bool {
+	if len(a.A) != rank*outputWidth || len(a.B) != inputWidth*rank {
+		return false
+	}
+	for _, tensor := range [][]int64{a.A, a.B} {
+		for _, value := range tensor {
+			if value < -(1<<(valueBits-1)) || value >= 1<<(valueBits-1) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (a roundAdapter) digest() [32]byte {
+	return hashNative("adapter", encodeSignedTensor(a.A, rank, outputWidth), encodeSignedTensor(a.B, inputWidth, rank))
+}
+
+func clientDir(root string, id uint64) string {
+	return filepath.Join(root, fmt.Sprintf("client-%d", id))
+}
+
+func admitRoundClient(vk groth16.VerifyingKey, directory string, id uint64, expected []byte) (acceptedClient, roundAdapter, string) {
+	receipt := acceptedClient{ID: id}
+	var adapter roundAdapter
+	statement, err := readDecoderStatement(filepath.Join(directory, "statement.bin"))
+	if err != nil {
+		return receipt, adapter, "invalid_statement"
+	}
+	if !bytes.Equal(expected, statement.plan()) {
+		return receipt, adapter, "unauthorized_statement"
+	}
+	if err := readRoundJSON(filepath.Join(directory, "adapter.json"), 2048, &adapter); err != nil || !adapter.valid() {
+		return receipt, adapter, "invalid_adapter"
+	}
+	adapterDigest := adapter.digest()
+	if !bytes.Equal(statement.Step[len(statement.Step)-32:], adapterDigest[:]) {
+		return receipt, adapter, "adapter_mismatch"
+	}
+	bundle, err := readLimited(filepath.Join(directory, "decoder.bin"), int64(maxLinkedBytes))
+	if err != nil {
+		return receipt, adapter, "invalid_proof"
+	}
+	if _, err := checkDecoderBundle(vk, statement, bundle); err != nil {
+		return receipt, adapter, "invalid_proof"
+	}
+	receipt.StatementDigest = hexDigest(hashNative("decoder-statement", statement.bytes()))
+	receipt.ProofDigest = hexDigest(hashNative("decoder-round-client-proof", bundle))
+	receipt.AdapterDigest = hexDigest(adapterDigest)
+	return receipt, adapter, ""
+}
+
+// floor(sum/count + 1/2), including signed ties.
+func roundAverage(sum, count int64) int64 {
+	numerator, denominator := 2*sum+count, 2*count
+	quotient := numerator / denominator
+	if numerator%denominator < 0 {
+		quotient--
+	}
+	return quotient
+}
+
+func averageAdapters(adapters []roundAdapter) roundAdapter {
+	output := roundAdapter{A: make([]int64, rank*outputWidth), B: make([]int64, inputWidth*rank)}
+	for _, input := range adapters {
+		for i, value := range input.A {
+			output.A[i] += value
+		}
+		for i, value := range input.B {
+			output.B[i] += value
+		}
+	}
+	for _, tensor := range [][]int64{output.A, output.B} {
+		for i, value := range tensor {
+			tensor[i] = roundAverage(value, int64(len(adapters)))
+		}
+	}
+	return output
+}
+
+func collectRound(keyPath, planPath, submissions string) (roundResult, error) {
+	var result roundResult
+	var plan roundPlan
+	if err := readRoundJSON(planPath, maxRoundJSON, &plan); err != nil {
+		return result, err
+	}
+	authorized, err := authorizeRound(plan)
+	if err != nil {
+		return result, err
+	}
+	vk, err := loadGroth16Key(keyPath)
+	if err != nil {
+		return result, err
+	}
+
+	result = roundResult{
+		Version: decoderRoundVersion, PlanDigest: hexDigest(authorized.digest), RunID: plan.RunID,
+		Round: plan.Round, ParentState: plan.ParentState,
+		Accepted: make([]acceptedClient, 0, len(plan.Clients)), Rejected: make([]rejectedClient, 0, len(plan.Clients)),
+	}
+	adapters := make([]roundAdapter, 0, len(plan.Clients))
+	for _, client := range authorized.plan.Clients {
+		receipt, adapter, rejection := admitRoundClient(vk, clientDir(submissions, client.ID), client.ID, authorized.clientPlans[client.ID])
+		if rejection != "" {
+			result.Rejected = append(result.Rejected, rejectedClient{client.ID, rejection})
+			continue
+		}
+		result.Accepted = append(result.Accepted, receipt)
+		adapters = append(adapters, adapter)
+	}
+	if len(adapters) < plan.MinAccepted {
+		return roundResult{}, fmt.Errorf("round needs %d valid clients, accepted %d; rejected %v",
+			plan.MinAccepted, len(adapters), result.Rejected)
+	}
+	result.Adapter = averageAdapters(adapters)
+	aggregateDigest := result.Adapter.digest()
+	result.AdapterDigest = hexDigest(aggregateDigest)
+	accepted, err := json.Marshal(result.Accepted)
+	if err != nil {
+		return roundResult{}, err
+	}
+	result.StateDigest = hexDigest(hashNative("decoder-round-state", authorized.digest[:], accepted, aggregateDigest[:]))
+	return result, nil
+}
+
+func aggregateDecoderRound(keyPath, planPath, submissions, output string) error {
+	result, err := collectRound(keyPath, planPath, submissions)
+	if err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := save(output, bytes.NewReader(append(raw, '\n'))); err != nil {
+		return err
+	}
+	fmt.Printf("FINALIZED ROUND %d %s (%d accepted, %d rejected)\n",
+		result.Round, result.StateDigest, len(result.Accepted), len(result.Rejected))
+	return nil
+}
+
+func verifyDecoderRound(keyPath, planPath, submissions, output string) error {
+	var claimed roundResult
+	if err := readRoundJSON(output, maxRoundJSON, &claimed); err != nil {
+		return err
+	}
+	expected, err := collectRound(keyPath, planPath, submissions)
+	if err != nil {
+		return err
+	}
+	actualBytes, err := json.Marshal(claimed)
+	if err != nil {
+		return err
+	}
+	expectedBytes, err := json.Marshal(expected)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(actualBytes, expectedBytes) {
+		return fmt.Errorf("round result differs from verified submissions")
+	}
+	fmt.Printf("ACCEPT ROUND %d %s\n", expected.Round, expected.StateDigest)
+	return nil
+}

@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"fmt"
+
+	"github.com/consensys/gnark/backend/groth16"
 )
 
 func proveDecoder(keys, statementPath, witnessPath, membershipPath, bundlePath string) error {
@@ -68,20 +70,32 @@ func verifyDecoder(key, planPath, statementPath, bundlePath string) error {
 	if err != nil {
 		return err
 	}
-	bundle, err := decodeLinked(raw)
+	vk, err := loadGroth16Key(key)
 	if err != nil {
 		return err
 	}
-	linked, err := bundle.checkedPublic(statement.bytes(), statement.Step)
+	bundle, err := checkDecoderBundle(vk, statement, raw)
 	if err != nil {
 		return err
-	}
-	public := decoderCircuit{Linked: linked, Root: statement.Root, Slot: statement.Slot}
-	if err := verifyGroth16(key, &public, bundle.ArithmeticProof); err != nil {
-		return fmt.Errorf("invalid decoder training proof: %w", err)
 	}
 	digest := hashNative("decoder-statement", statement.bytes())
 	fmt.Printf("ACCEPT DECODER %x (matrix=%d bytes, arithmetic=%d bytes, bundle=%d bytes)\n",
 		digest, len(bundle.MatrixProof), len(bundle.ArithmeticProof), len(raw))
 	return nil
+}
+
+func checkDecoderBundle(vk groth16.VerifyingKey, statement decoderStatement, raw []byte) (linkedBundle, error) {
+	bundle, err := decodeLinked(raw)
+	if err != nil {
+		return bundle, err
+	}
+	linked, err := bundle.checkedPublic(statement.bytes(), statement.Step)
+	if err != nil {
+		return bundle, err
+	}
+	public := decoderCircuit{Linked: linked, Root: statement.Root, Slot: statement.Slot}
+	if err := verifyGroth16WithKey(vk, &public, bundle.ArithmeticProof); err != nil {
+		return bundle, fmt.Errorf("invalid decoder training proof: %w", err)
+	}
+	return bundle, nil
 }
