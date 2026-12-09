@@ -39,6 +39,8 @@ python3 -m zkfedlora.decoder_smoke "$demo/zkfed-proof" "$demo/keys"
 
 使用 `go build -tags zkfed_rank2` 构建 rank 2 decoder。为这个构建单独运行 `setup-decoder`，并用对应构建和参数执行证明、验证与审计。公开语句和授权计划会绑定 rank 2 配置。受控实验可在 prover 和 verifier 上将 `ZKFED_DECODER_MATRIX` 设为 `dense-per-point`、`low-rank-per-point` 或 `low-rank-batched`，默认采用低秩批量开口。 [实验与复现命令](../experiments/decoder_rank/README.md)
 
+用 `go build -tags zkfed_rank2,zkfed_width8` 构建宽度 8 的 rank 2 decoder。V 投影宽度也为 8，注意力仍使用前两个坐标，FFN 隐层宽度仍为 2。这个构建需自己的 decoder 参数，语句和授权计划同时绑定模型维度与 rank。 [宽度消融与运行方式](../experiments/decoder_width/README.md)
+
 固定样例的 decoder 电路有 **802,774 条约束**。矩阵 proof 为 **7,404 B**，Groth16 proof 为 **196 B**，联合 bundle 为 **8,316 B**。公开语句、授权计划与验证密钥另计。
 
 模型参考 [Attention Is All You Need](https://arxiv.org/abs/1706.03762) 的因果注意力与位置前馈层。这里的离散算术、冻结矩阵和固定数据计划定义了本原型的公开语句。

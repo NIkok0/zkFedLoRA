@@ -22,6 +22,7 @@ python3 -m unittest discover -s tests -v
 [常驻 decoder prover](experiments/resident_prover/README.md) 提供客户端跨轮复用 proving key 的运行方式、对照跑分和联邦回归。
 [常驻 prover 长跑](experiments/resident_longrun/README.md) 记录连续请求的尾延迟、RSS 和 Groth16 阶段开销。
 [Decoder 的 LoRA rank 消融](experiments/decoder_rank/README.md) 比较 rank 1 和 rank 2 的完整证明，以及更宽矩阵上的三条证明路径。
+[Decoder 宽度消融](experiments/decoder_width/README.md) 固定 rank 2，比较模型宽度 3 和 8 的矩阵与完整证明，三条矩阵路径在同一 worker 中交替测量。
 
 ## 模块和缺口
 

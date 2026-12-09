@@ -87,17 +87,21 @@ func encodeFixtureStep(context []byte, input privateInputs, salt []byte) []byte 
 }
 
 func demoBase() []int64 {
-	return []int64{28000, -5000, 31000, 1200, 12000, 1500, -19000, 8000, 18000, 2000, 4000, -10000}
+	return widenWeights([]int64{28000, -5000, 31000, 1200, 12000, 1500, -19000, 8000, 18000, 2000, 4000, -10000},
+		4, inputWidth, outputWidth, 7)
 }
 
 func demoInitialAdapter() roundAdapter {
 	if rank == 2 {
 		return roundAdapter{
-			A: []int64{27000, 20000, -19000, 8000, -6200, 4200, 2100, 3700},
-			B: []int64{16000, -4400, -21000, 8200, 27000, 5100},
+			A: widenWeights([]int64{27000, 20000, -19000, 8000, -6200, 4200, 2100, 3700}, 4, rank, outputWidth, 8),
+			B: widenWeights([]int64{16000, -4400, -21000, 8200, 27000, 5100}, rank, inputWidth, rank, 9),
 		}
 	}
-	return roundAdapter{A: []int64{27000, 20000, -19000, 8000}, B: []int64{16000, -21000, 27000}}
+	return roundAdapter{
+		A: widenWeights([]int64{27000, 20000, -19000, 8000}, 4, rank, outputWidth, 8),
+		B: widenWeights([]int64{16000, -21000, 27000}, rank, inputWidth, rank, 9),
+	}
 }
 
 func deriveDecoderFixture(tokens []int, base []int64, initial roundAdapter) (privateInputs, error) {
@@ -143,8 +147,14 @@ func decoderFixture(directory string) error {
 	run := hashNative("decoder-fixture-run", []byte("small-decoder"))
 	parent := hashNative("decoder-fixture-parent", []byte("round-zero"))
 	context := roundStepContext(run, parent, 1, 7)
-	_, err := writeDecoderFixture(directory, corpus, slot, context)
-	return err
+	if _, err := writeDecoderFixture(directory, corpus, slot, context); err != nil {
+		return err
+	}
+	return saveFixtureJSON(filepath.Join(directory, "model.json"), map[string]any{
+		"input_width": inputWidth, "output_width": outputWidth, "hidden_width": decoderHidden, "vocab": decoderVocab,
+		"embeddings": decoderEmbeddings, "position": decoderPosition, "output_projection": decoderOutput,
+		"up": decoderUp, "down": decoderDown, "head": decoderHead,
+	})
 }
 
 type decoderFixtureArtifacts struct {

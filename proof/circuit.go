@@ -13,8 +13,6 @@ import (
 
 const (
 	batch           = 2
-	inputWidth      = 3
-	outputWidth     = 4
 	fractionBits    = 16
 	valueBits       = 32
 	accumulatorBits = 120
@@ -224,9 +222,14 @@ func lengthBytes(size int) []byte {
 
 func configEncoding() []byte {
 	encoded := binary.LittleEndian.AppendUint64([]byte{fractionBits, valueBits, accumulatorBits}, learningRateQ)
-	// Keep the existing rank-one statement and trusted setup compatible.
-	if rank != 1 {
+	// The original widths keep their existing statement encodings.
+	wide := inputWidth != 3 || outputWidth != 4
+	if rank != 1 || wide {
 		encoded = binary.LittleEndian.AppendUint64(encoded, rank)
+	}
+	if wide {
+		encoded = binary.LittleEndian.AppendUint64(encoded, inputWidth)
+		encoded = binary.LittleEndian.AppendUint64(encoded, outputWidth)
 	}
 	return encoded
 }

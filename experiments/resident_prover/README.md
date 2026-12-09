@@ -6,6 +6,8 @@
 
 从客户端启动 `zkfed-proof serve-decoder-prover KEYS`，由具备本地文件权限的调用端持有管道。程序就绪时向 stdout 输出一行 `{"ready":true}`，随后顺序处理每行一个 JSON 对象。每个对象包含 `statement`、`witness`、`membership`、`bundle` 四个路径。调用方使用独立的输出路径，在收到 `{"ok":true}` 后提交证明。请求错误返回 `{"error":"..."}`，该进程可继续处理下一行。gnark 日志在 stderr，stdin 到达 EOF 后退出。
 
+可选的 `variant` 字段为单条请求选择矩阵策略，支持 `dense-per-point`、`low-rank-per-point` 和 `low-rank-batched`。验证端通过受信任的 `ZKFED_DECODER_MATRIX` 配置选择对应策略。在 Python 接口中用 `prover.prove(..., variant="low-rank-batched")` 指定。
+
 ~~~python
 from pathlib import Path
 

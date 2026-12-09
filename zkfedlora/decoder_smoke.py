@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import shutil
 import struct
 from dataclasses import replace
@@ -26,6 +27,56 @@ def flatten(value: Matrix) -> list[int]:
     return [scalar for row in value.rows for scalar in row]
 
 
+def check_training_reference(fixture: Path) -> None:
+    """Rebuild the fixed decoder and LoRA update from the exported fixture weights."""
+    model = json.loads((fixture / "model.json").read_text(encoding="utf-8"))
+    witness = json.loads((fixture / "witness.json").read_text(encoding="utf-8"))
+    tokens = json.loads((fixture / "membership.json").read_text(encoding="utf-8"))["tokens"]
+    config = StepConfig()
+    width, value_width, hidden_width, vocab = (model[name] for name in
+                                                ("input_width", "output_width", "hidden_width", "vocab"))
+    embeddings = matrix(model["embeddings"], width)
+    positions = matrix(model["position"], width)
+    x = Matrix(tuple(embeddings.rows[token] for token in tokens[:-1])).add(positions)
+    base = matrix(witness["base"], value_width)
+    a = matrix(witness["a"], value_width)
+    adapter = Adapter(a, matrix(witness["b"], a.shape[0]))
+    effective = base.map(lambda value: value * config.scale).add(adapter.b.matmul(adapter.a))
+    y = config.rescale(x.matmul(effective), config.scale**2)
+
+    def product(left: Matrix, right: Matrix) -> Matrix:
+        return config.rescale(left.matmul(right), config.scale)
+
+    q = x.rows[1][:2]
+    k = x.rows[0][:2]
+    difference = sum(qj * (qj - kj) for qj, kj in zip(q, k, strict=True)) / (config.scale**2 * math.sqrt(2))
+    weight = math.floor(config.scale / (1 + math.exp(difference)) + 0.5)
+    attention = Matrix(((config.scale, 0), (weight, config.scale - weight)))
+    output = matrix(model["output_projection"], width)
+    up = matrix(model["up"], hidden_width)
+    down = matrix(model["down"], width)
+    head = matrix(model["head"], vocab)
+    residual = x.add(product(product(attention, y), output))
+    hidden = product(residual, up)
+    logits = product(residual.add(product(hidden.map(lambda value: max(value, 0)), down)), head)
+    errors = Matrix(tuple(tuple(value - config.scale * (j == token) for j, value in enumerate(row))
+                          for row, token in zip(logits.rows, tokens[1:], strict=True)))
+    output_gradient = product(errors, head.transpose())
+    hidden_gradient = product(output_gradient, down.transpose())
+    gated = Matrix(tuple(tuple(value if activation > 0 else 0 for value, activation in zip(row, gates, strict=True))
+                         for row, gates in zip(hidden_gradient.rows, hidden.rows, strict=True)))
+    residual_gradient = output_gradient.add(product(gated, up.transpose()))
+    g = product(attention.transpose(), product(residual_gradient, output.transpose()))
+    result = low_rank_step(config, base, adapter, x, g).result
+    expected = {
+        "x": x, "y": y, "g": g, "grad_a": result.values.grad_a, "grad_b": result.values.grad_b,
+        "grad_x": result.values.grad_x, "final_a": result.updated.a, "final_b": result.updated.b,
+    }
+    for name, value in expected.items():
+        if witness[name] != flatten(value):
+            raise RuntimeError(f"decoder fixture disagrees with the Python reference on {name}")
+
+
 def altered_gradient(statement: bytes, witness: dict) -> tuple[bytes, dict]:
     start = len(DECODER_PREFIX) + len(STEP_PREFIX)
     context = StepContext(
@@ -34,19 +85,23 @@ def altered_gradient(statement: bytes, witness: dict) -> tuple[bytes, dict]:
         statement[start + 56:start + 88],
     )
     config = StepConfig()
-    rank = len(witness["a"]) // 4
-    base = matrix(witness["base"], 4)
-    adapter = Adapter(matrix(witness["a"], 4), matrix(witness["b"], rank))
-    x = matrix(witness["x"], 3)
-    g = matrix(witness["g"], 4)
+    input_width, output_width = len(witness["x"]) // 2, len(witness["g"]) // 2
+    rank = len(witness["a"]) // output_width
+    base = matrix(witness["base"], output_width)
+    adapter = Adapter(matrix(witness["a"], output_width), matrix(witness["b"], rank))
+    x = matrix(witness["x"], input_width)
+    g = matrix(witness["g"], output_width)
     salt = bytes.fromhex(witness["salt"])
-    submit = Adapter(matrix(witness["final_a"], 4), matrix(witness["final_b"], rank))
+    submit = Adapter(matrix(witness["final_a"], output_width), matrix(witness["final_b"], rank))
 
     def statement_for(gradient: Matrix, updated: Adapter) -> bytes:
         step = describe_step(context, config, base, adapter, x, gradient, salt, updated)
-        if rank != 1:
+        wide = (input_width, output_width) != (3, 4)
+        if rank != 1 or wide:
             encoded = struct.pack("<BBBQQ", config.fraction_bits, config.value_bits,
                                   config.accumulator_bits, config.learning_rate_q, rank)
+            if wide:
+                encoded += struct.pack("<QQ", input_width, output_width)
             step = replace(step, config_digest=_hash(b"unit-scale-centered-sgd", encoded))
         return step.to_bytes()
 
@@ -58,7 +113,7 @@ def altered_gradient(statement: bytes, witness: dict) -> tuple[bytes, dict]:
 
     wrong_g = witness["g"].copy()
     wrong_g[0] += config.scale // 2
-    changed = matrix(wrong_g, 4)
+    changed = matrix(wrong_g, output_width)
     result = low_rank_step(config, base, adapter, x, changed).result
     changed_witness = {
         **witness,
@@ -80,6 +135,8 @@ def main(executable: Path, keys: Path) -> None:
         root = Path(directory)
         fixture = root / "fixture"
         run(executable, root, "decoder-fixture", fixture, accept=True)
+        if (fixture / "model.json").exists():
+            check_training_reference(fixture)
         statement, witness, membership = (fixture / name for name in ("statement.bin", "witness.json", "membership.json"))
         generated = root / "decoder.bin"
         run(executable, root, "prove-decoder", keys, statement, witness, membership, generated, accept=True)

@@ -14,6 +14,7 @@ type decoderProverRequest struct {
 	Witness    string `json:"witness"`
 	Membership string `json:"membership"`
 	Bundle     string `json:"bundle"`
+	Variant    string `json:"variant,omitempty"`
 }
 
 type decoderProverResponse struct {
@@ -56,5 +57,5 @@ func handleDecoderProverRequest(line []byte, prove proveDecoderArithmetic) error
 	if req.Statement == "" || req.Witness == "" || req.Membership == "" || req.Bundle == "" {
 		return errors.New("decoder request requires statement, witness, membership and bundle paths")
 	}
-	return proveDecoderWith(req.Statement, req.Witness, req.Membership, req.Bundle, prove)
+	return proveDecoderWith(req.Statement, req.Witness, req.Membership, req.Bundle, req.Variant, prove)
 }

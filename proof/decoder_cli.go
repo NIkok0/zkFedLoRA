@@ -11,8 +11,10 @@ import (
 	"zkfedlora/proof/opening"
 )
 
-func decoderMatrixSystem() (*opening.MatrixProofSystem, error) {
-	variant := os.Getenv("ZKFED_DECODER_MATRIX")
+func decoderMatrixSystem(variant string) (*opening.MatrixProofSystem, error) {
+	if variant == "" {
+		variant = os.Getenv("ZKFED_DECODER_MATRIX")
+	}
 	if variant == "" {
 		variant = "low-rank-batched"
 	}
@@ -24,7 +26,7 @@ func decoderMatrixSystem() (*opening.MatrixProofSystem, error) {
 }
 
 func proveDecoder(keys, statementPath, witnessPath, membershipPath, bundlePath string) error {
-	return proveDecoderWith(statementPath, witnessPath, membershipPath, bundlePath,
+	return proveDecoderWith(statementPath, witnessPath, membershipPath, bundlePath, "",
 		func(assignment frontend.Circuit, profile *decoderProfile) (groth16.Proof, error) {
 			return proveGroth16Profiled(keys, assignment, profile)
 		})
@@ -32,7 +34,7 @@ func proveDecoder(keys, statementPath, witnessPath, membershipPath, bundlePath s
 
 type proveDecoderArithmetic func(frontend.Circuit, *decoderProfile) (groth16.Proof, error)
 
-func proveDecoderWith(statementPath, witnessPath, membershipPath, bundlePath string, prove proveDecoderArithmetic) error {
+func proveDecoderWith(statementPath, witnessPath, membershipPath, bundlePath, variant string, prove proveDecoderArithmetic) error {
 	profile := startDecoderProfile()
 	statement, err := readDecoderStatement(statementPath)
 	if err != nil {
@@ -57,7 +59,7 @@ func proveDecoderWith(statementPath, witnessPath, membershipPath, bundlePath str
 	if len(trace) != decoderTraceSize {
 		return fmt.Errorf("incorrect decoder trace length")
 	}
-	system, err := decoderMatrixSystem()
+	system, err := decoderMatrixSystem(variant)
 	if err != nil {
 		return err
 	}
@@ -125,7 +127,7 @@ func checkDecoderBundle(vk groth16.VerifyingKey, statement decoderStatement, raw
 	if err != nil {
 		return bundle, err
 	}
-	system, err := decoderMatrixSystem()
+	system, err := decoderMatrixSystem("")
 	if err != nil {
 		return bundle, err
 	}

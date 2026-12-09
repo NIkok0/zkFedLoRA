@@ -41,10 +41,12 @@ class ResidentDecoderProver:
                     raise RuntimeError("decoder prover response exceeded the protocol limit")
         return json.loads(line)
 
-    def prove(self, statement: Path, witness: Path, membership: Path, bundle: Path) -> None:
+    def prove(self, statement: Path, witness: Path, membership: Path, bundle: Path, *, variant: str | None = None) -> None:
         """Submit one proof request. Calls on the same worker must be sequential."""
         paths = dict(statement=statement, witness=witness, membership=membership, bundle=bundle)
         request = {name: str(path.absolute()) for name, path in paths.items()}
+        if variant is not None:
+            request["variant"] = variant
         message = (json.dumps(request) + "\n").encode("utf-8")
         if len(message) >= 64 * 1024:
             raise ValueError("decoder prover request exceeds the protocol limit")

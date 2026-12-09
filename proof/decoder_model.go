@@ -8,17 +8,18 @@ import (
 )
 
 const (
-	decoderVocab     = 4
-	decoderTokens    = 3
-	decoderHidden    = 2
-	decoderTraceSize = 65
+	decoderVocab  = 4
+	decoderTokens = 3
+	decoderHidden = 2
+	// Every rounded attention, projection, FFN and head output has one trace entry.
+	decoderTraceSize = batch*(3*outputWidth+4*inputWidth+2*decoderHidden+decoderVocab) + 1
 )
 
-var decoderEmbeddings = [decoderVocab][inputWidth]int64{
-	{scale / 2, -scale / 4, scale / 8}, {-scale / 4, scale / 2, 0},
-	{scale / 4, scale / 8, -scale / 2}, {-scale / 2, -scale / 4, scale / 2},
-}
-var decoderPosition = [batch][inputWidth]int64{{0, 0, 0}, {scale / 8, -scale / 8, scale / 8}}
+var decoderEmbeddings = widenWeights([]int64{
+	scale / 2, -scale / 4, scale / 8, -scale / 4, scale / 2, 0,
+	scale / 4, scale / 8, -scale / 2, -scale / 2, -scale / 4, scale / 2,
+}, 3, decoderVocab, inputWidth, 1)
+var decoderPosition = widenWeights([]int64{0, 0, 0, scale / 8, -scale / 8, scale / 8}, 3, batch, inputWidth, 2)
 
 // Entry i,j is the second row's Q16 attention weight for token zero,
 // with tokens i,j at positions zero and one. Q and K select coordinates 0 and 1.
@@ -29,18 +30,41 @@ var decoderAttention = [decoderVocab][decoderVocab]int64{
 	{24277, 30599, 28984, 32768},
 }
 
-var decoderOutput = []int64{
+var decoderOutput = widenWeights([]int64{
 	scale / 2, 0, -scale / 4, 0, scale / 2, scale / 4,
 	scale / 4, -scale / 4, scale / 2, -scale / 4, scale / 8, scale / 4,
-}
-var decoderUp = []int64{scale / 2, -scale / 8, -scale / 4, scale / 2, scale / 4, scale / 4}
-var decoderDown = []int64{scale / 2, 0, -scale / 4, scale / 4, scale / 2, scale / 4}
-var decoderHead = []int64{
+}, 3, outputWidth, inputWidth, 3)
+var decoderUp = widenWeights([]int64{scale / 2, -scale / 8, -scale / 4, scale / 2, scale / 4, scale / 4},
+	decoderHidden, inputWidth, decoderHidden, 4)
+var decoderDown = widenWeights([]int64{scale / 2, 0, -scale / 4, scale / 4, scale / 2, scale / 4},
+	3, decoderHidden, inputWidth, 5)
+var decoderHead = widenWeights([]int64{
 	scale / 2, -scale / 2, scale / 4, 0, scale / 4, scale / 2, 0, -scale / 4, 0, scale / 4, scale / 2, -scale / 2,
+}, decoderVocab, inputWidth, decoderVocab, 6)
+
+// Retain the original coefficients and populate additional coordinates with
+// small signed Q16 values. This deterministic model is for synthetic fixtures.
+func widenWeights(original []int64, oldCols, rows, cols, seed int) []int64 {
+	oldRows := len(original) / oldCols
+	values := make([]int64, rows*cols)
+	for i := 0; i < rows; i++ {
+		for j := 0; j < cols; j++ {
+			if i < oldRows && j < oldCols {
+				values[i*cols+j] = original[i*oldCols+j]
+				continue
+			}
+			coefficient := (7*i+11*j+3*i*j+seed)%17 - 8
+			if coefficient >= 0 {
+				coefficient++
+			}
+			values[i*cols+j] = int64(coefficient) * (scale / 64)
+		}
+	}
+	return values
 }
 
 func tokenEmbedding(token, position, column int) int64 {
-	return decoderEmbeddings[token][column] + decoderPosition[position][column]
+	return decoderEmbeddings[token*inputWidth+column] + decoderPosition[position*inputWidth+column]
 }
 
 func constantTensor(values []int64, rows, cols int) tensor {
