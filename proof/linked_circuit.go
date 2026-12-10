@@ -8,7 +8,6 @@ import (
 const (
 	bridgeWidth      = outputWidth
 	bridgeVectorSize = batch * bridgeWidth
-	traceDomain      = 1
 	maskDomain       = 2
 )
 
@@ -87,15 +86,17 @@ func (c *linkedCircuit) bindTrace(api frontend.API) error {
 	if err != nil {
 		return err
 	}
-	traceHasher.Write(traceDomain, c.TraceSalt, len(trace))
+	traceHasher.Write(traceDomain, c.TraceSalt, len(trace)-firstTraceHashedTensor)
 	coefficient := frontend.Variable(1)
 	var aggregate [bridgeVectorSize]frontend.Variable
 	for i := range aggregate {
 		aggregate[i] = 0
 	}
-	for _, values := range trace {
-		traceHasher.Write(len(values))
-		traceHasher.Write(values...)
+	for tensorIndex, values := range trace {
+		if tensorIndex >= firstTraceHashedTensor {
+			traceHasher.Write(len(values))
+			traceHasher.Write(values...)
+		}
 		for i, value := range values {
 			aggregate[i] = api.Add(aggregate[i], api.Mul(coefficient, value))
 		}

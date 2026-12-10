@@ -82,7 +82,7 @@ func matrixInputs(step projectionCircuit) (opening.ProjectionInputs, error) {
 
 func nativeTraceDigest(c *linkedCircuit, salt fr.Element) (fr.Element, error) {
 	h := nativePoseidon.NewHasher()
-	trace := c.trace()
+	trace := c.trace()[firstTraceHashedTensor:]
 	h.WriteElements(fr.NewElement(traceDomain), salt, fr.NewElement(uint64(len(trace))))
 	for _, values := range trace {
 		converted, err := nativeValues(values)
@@ -103,7 +103,7 @@ func nativeMaskDigest(mask []fr.Element, salt fr.Element) fr.Element {
 }
 
 func linkChallenge(label string, message []byte) (fr.Element, error) {
-	samples, err := fr.Hash(message, []byte("zkfedlora/bn254/linked-training/v1/"+label), 2)
+	samples, err := fr.Hash(message, []byte("zkfedlora/bn254/linked-training/"+linkedChallengeVersion+"/"+label), 2)
 	if err != nil {
 		return fr.Element{}, err
 	}

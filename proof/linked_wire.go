@@ -9,7 +9,6 @@ import (
 )
 
 const (
-	linkedMagic        = "ZTL1"
 	linkedPointSize    = bn254.SizeOfG1AffineCompressed
 	maxMatrixProof     = 64 * 1024
 	maxArithmeticProof = 4096

@@ -1,0 +1,30 @@
+{
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "kernel": "6.18.64",
+  "gomaxprocs": 4,
+  "blocks": 7,
+  "warmups_per_mode": 1,
+  "initial_order": [
+    "plain-low-rank",
+    "full-bridge",
+    "reuse-bridge"
+  ],
+  "sha256": {
+    "full_binary": "af7c14c45ec78c56bf75d8cd4a1aa49f5241e252ae269db3edbbf932dab7370e",
+    "reuse_binary": "e24ffebb573fe23a15e55ca924f4b0c7892a73be16606bc1f158977d1cada98b",
+    "plain-low-rank/circuit.bin": "355a2bd39b2ac83c5df9830b1505018742833081c50ee446b970e5d669ab8a42",
+    "plain-low-rank/pk.bin": "6cdec0f7677dbf0d06473169c576b13fbf168a54d6956e9bea690bdc96823801",
+    "plain-low-rank/vk.bin": "a6b34777611665e9856dbdc2d89b975799cab928be1052a817316b800efc9ec6",
+    "full-bridge/circuit.bin": "ce036ec08382b280fc84c555e664743fac80c27f9942be833de6d49f56e62c8c",
+    "full-bridge/pk.bin": "921703358f69517f80eae45c72ad30f0207eec5107a29b16455b5cc4bd6509f6",
+    "full-bridge/vk.bin": "d4e03c8c5b1dd8252ba08793edfd571c23845c8b131bec74c88d985d19a0aced",
+    "reuse-bridge/circuit.bin": "aa50bd2574ed938c91754b414687cb29382062b7543b0b466a24aae494fcda9f",
+    "reuse-bridge/pk.bin": "e0370e2120aa2a58f37b803783efa1ce641b6e309c3b5cb27d4f424a0079022f",
+    "reuse-bridge/vk.bin": "f4b8df21a0857412b6f1b18a5a29440520fbc54d24383872d2f40c73e22db27e"
+  },
+  "fft_domain_cardinality": {
+    "plain-low-rank": 65536,
+    "full-bridge": 131072,
+    "reuse-bridge": 131072
+  }
+}
