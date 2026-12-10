@@ -36,13 +36,16 @@ def key_domain_cardinality(path: Path) -> int:
 
 def run(args: argparse.Namespace, work: Path, configs: dict, env: dict[str, str], *,
         fixtures: dict[str, Path] | None = None,
-        compared: tuple[str, str] = ("full-bridge", "reuse-bridge")) -> None:
+        compared: tuple[str, str] = ("full-bridge", "reuse-bridge"), width: int = 8) -> None:
     verifier = work / "verifier"
     if fixtures is None:
         fixture = work / "fixture"
         profiled_child([str(configs[compared[0]][0]), "decoder-fixture", str(fixture)], env)
         fixtures = dict.fromkeys(configs, fixture)
     for fixture in dict.fromkeys(fixtures.values()):
+        model = json.loads((fixture / "model.json").read_text(encoding="utf-8"))
+        if (model["input_width"], model["output_width"]) != (width, max(4, width)):
+            raise RuntimeError(f"expected model width {width}")
         check_training_reference(fixture)
     verifier.mkdir()
     counts, commands, inputs = {}, {}, {}
@@ -105,15 +108,20 @@ def run(args: argparse.Namespace, work: Path, configs: dict, env: dict[str, str]
                 else:
                     first_proofs[mode] = proof
             print(f"Verified all bridge modes, {'warmup' if trial == 0 else f'block {trial}/{args.blocks}'}", flush=True)
-        for one, other in (compared, compared[::-1]):
-            if fixtures[one] == fixtures[other]:
-                verify_failure([*commands[one], str(first_proofs[other])], env, "invalid linked training frame")
-            else:
-                verify_failure([*commands[one][:3], *commands[other][3:], str(first_proofs[other])],
-                               env, "invalid decoder statement framing")
-                verify_failure([*commands[one], str(first_proofs[other])], env, "invalid linked tensor opening")
+        plain_pair = compared[0].startswith("plain-")
+        if plain_pair:
+            plain, linked = compared
+            verify_failure([*commands[linked], str(first_proofs[plain])], env, "invalid linked training frame")
+        else:
+            for one, other in (compared, compared[::-1]):
+                if fixtures[one] == fixtures[other]:
+                    verify_failure([*commands[one], str(first_proofs[other])], env, "invalid linked training frame")
+                else:
+                    verify_failure([*commands[one][:3], *commands[other][3:], str(first_proofs[other])],
+                                   env, "invalid decoder statement framing")
+                    verify_failure([*commands[one], str(first_proofs[other])], env, "invalid linked tensor opening")
         reject_wrong_path(workers[compared[1]], inputs[compared[1]], work)
-        print("Rejected cross-version proofs and a wrong Merkle path", flush=True)
+        print("Rejected incompatible proofs and a wrong Merkle path", flush=True)
 
     for mode, batch in rows.items():
         fields = tuple(name for name in batch[0] if name not in ("mode", "block", "order", "constraints"))
@@ -125,13 +133,18 @@ def run(args: argparse.Namespace, work: Path, configs: dict, env: dict[str, str]
             "request_max_ms": max(row["request_ms"] for row in batch),
         }])
         exe, _ = configs[mode]
-        measured = profile(exe, 8, "plain-low-rank" if mode.startswith("plain-") else "linked", env)
+        circuit_mode = "linked"
+        if mode == "plain-dense":
+            circuit_mode = mode
+        elif mode.startswith("plain-"):
+            circuit_mode = "plain-low-rank"
+        measured = profile(exe, width, circuit_mode, env)
         if measured[-1]["cumulative"] != counts[mode]:
             raise RuntimeError("constraint profile does not match the proving key")
         append_csv(args.output / "constraints.csv", [{"bridge_mode": mode, **stage} for stage in measured])
 
     for full, reuse in zip(rows[compared[0]], rows[compared[1]], strict=True):
-        if full["block"] != reuse["block"] or full["proof_bytes"] != reuse["proof_bytes"]:
+        if full["block"] != reuse["block"] or (not plain_pair and full["proof_bytes"] != reuse["proof_bytes"]):
             raise RuntimeError("bridge variants have a different proof layout")
         append_csv(args.output / "paired_bridge.csv", [{
             "block": full["block"], "request_saved_ms": full["request_ms"] - reuse["request_ms"],
