@@ -1,0 +1,12 @@
+{
+  "gomaxprocs": 4,
+  "sha256": {
+    "width3": "840d97b8dc2ce2a4bed2541a6d8da87476262e7c07b28f76bc31b58fb4ac0c3a",
+    "width8": "eb10a744f440b89fc4c62aafdb8c5d18d52111724c9daacec5ddcbd83092ce3e"
+  },
+  "width8_reference_counts": {
+    "plain-low-rank": 1296465,
+    "linked": 1325442,
+    "plain-dense": 1296785
+  }
+}

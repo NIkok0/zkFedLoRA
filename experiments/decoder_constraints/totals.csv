@@ -1,0 +1,7 @@
+model_width,mode,constraints,projection_products,q16_rescale_and_sgd,statement_hash_and_encoding,bridge,merkle_membership,decoder_training
+3,plain-low-rank,794155,132,2548,786309,0,1682,3484
+3,plain-dense,794167,144,2548,786309,0,1682,3484
+3,linked,809778,52,2548,786309,15703,1682,3484
+8,plain-low-rank,1296465,448,5824,1281793,0,1682,6718
+8,plain-dense,1296785,768,5824,1281793,0,1682,6718
+8,linked,1325442,256,5824,1281793,29169,1682,6718

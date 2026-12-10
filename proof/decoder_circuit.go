@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 
@@ -183,7 +184,12 @@ func (c *decoderCircuit) bindBatch(api frontend.API) error {
 	return nil
 }
 
-func (c *decoderCircuit) Define(api frontend.API) error {
+func (c *decoderCircuit) Define(api frontend.API) (err error) {
+	defer func() {
+		if errors.Is(err, errConstraintCheckpoint) {
+			err = nil
+		}
+	}()
 	if err := c.Linked.Define(api); err != nil {
 		return err
 	}
@@ -192,6 +198,9 @@ func (c *decoderCircuit) Define(api frontend.API) error {
 
 func (c *decoderCircuit) defineBatchTraining(api frontend.API, step *projectionCircuit) error {
 	if err := c.bindBatch(api); err != nil {
+		return err
+	}
+	if err := checkpointConstraints(api, "merkle_membership"); err != nil {
 		return err
 	}
 	var choices [decoderTokens][decoderVocab]frontend.Variable

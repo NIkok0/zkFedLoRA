@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/consensys/gnark/frontend"
@@ -17,7 +18,12 @@ type plainDecoderCircuit struct {
 	Trace    [decoderTraceSize]frontend.Variable
 }
 
-func (c *plainDecoderCircuit) Define(api frontend.API) error {
+func (c *plainDecoderCircuit) Define(api frontend.API) (err error) {
+	defer func() {
+		if errors.Is(err, errConstraintCheckpoint) {
+			err = nil
+		}
+	}()
 	if err := c.Step.Define(api); err != nil {
 		return err
 	}

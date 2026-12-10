@@ -158,13 +158,20 @@ func (c *projectionCircuit) defineStep(api frontend.API, project func(frontend.A
 	// These fixed dimensions bound projection intermediates below 2^98,
 	// so the field operations implement signed integers without modular aliasing.
 	quotients := [4][]frontend.Variable{c.Y[:], c.GradA[:], c.GradB[:], c.GradX[:]}
-	for index, relation := range project(api, base, a, b, x, g) {
+	relations := project(api, base, a, b, x, g)
+	if err := checkpointConstraints(api, "projection_products"); err != nil {
+		return err
+	}
+	for index, relation := range relations {
 		for i, value := range relation.values {
 			enforceRescale(api, value, quotients[index][i], 2*fractionBits)
 		}
 	}
 	enforceSGD(api, a.values, c.GradA[:], finalA.values)
 	enforceSGD(api, b.values, c.GradB[:], finalB.values)
+	if err := checkpointConstraints(api, "q16_rescale_and_sgd"); err != nil {
+		return err
+	}
 
 	configHash := hashNative("unit-scale-centered-sgd", configEncoding())
 	baseHash := hash("base-projection", encodeTensor(api, bytesAPI, base))
@@ -187,7 +194,7 @@ func (c *projectionCircuit) defineStep(api frontend.API, project func(frontend.A
 		}
 		api.AssertIsEqual(packed, expected)
 	}
-	return nil
+	return checkpointConstraints(api, "statement_hash_and_encoding")
 }
 
 func encodeTensor(api frontend.API, bytesAPI *uints.Bytes, t tensor) []uints.U8 {

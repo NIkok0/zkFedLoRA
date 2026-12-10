@@ -102,6 +102,9 @@ func (c *linkedCircuit) bindTrace(api frontend.API) error {
 		coefficient = api.Mul(coefficient, c.Rho)
 	}
 	api.AssertIsEqual(traceHasher.Sum(), c.TraceDigest)
+	if err := checkpointConstraints(api, "trace_hash_and_batch"); err != nil {
+		return err
+	}
 	maskHasher, err := poseidon2.New(api)
 	if err != nil {
 		return err
@@ -109,8 +112,11 @@ func (c *linkedCircuit) bindTrace(api frontend.API) error {
 	maskHasher.Write(maskDomain, c.MaskSalt, len(c.Mask))
 	maskHasher.Write(c.Mask[:]...)
 	api.AssertIsEqual(maskHasher.Sum(), c.MaskDigest)
+	if err := checkpointConstraints(api, "mask_hash"); err != nil {
+		return err
+	}
 	for i, value := range aggregate {
 		api.AssertIsEqual(api.Add(c.Mask[i], api.Mul(c.Challenge, value)), c.Response[i])
 	}
-	return nil
+	return checkpointConstraints(api, "bridge_response")
 }
