@@ -69,9 +69,11 @@ func verifyPlainDecoder(key, planPath, statementPath, proofPath string) error {
 	if err != nil {
 		return err
 	}
-	assignment := plainDecoderCircuit{
-		Step: publicAssignment(statement.Step), Root: statement.Root, Slot: statement.Slot,
+	step, err := publicAssignment(statement.Step)
+	if err != nil {
+		return err
 	}
+	assignment := plainDecoderCircuit{Step: step, Root: statement.Root, Slot: statement.Slot}
 	if err := verifyGroth16(key, &assignment, raw); err != nil {
 		return fmt.Errorf("invalid plain decoder proof: %w", err)
 	}

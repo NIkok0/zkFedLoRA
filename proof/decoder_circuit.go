@@ -19,7 +19,7 @@ const (
 	decoderSlots         = 1 << decoderTreeDepth
 	decoderLeafDomain    = 11
 	decoderNodeDomain    = 12
-	decoderPrefix        = "zkfedlora/decoder-sgd/v1\x00"
+	decoderPrefix        = "zkfedlora/decoder-sgd/" + statementVersion + "\x00"
 	decoderStatementSize = len(decoderPrefix) + statementSize + fr.Bytes + 1
 	decoderPlanSize      = fr.Bytes + 1 + contextSize + 3*32
 )

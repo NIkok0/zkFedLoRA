@@ -346,5 +346,9 @@ func (b *linkedBundle) checkedPublicWith(system *opening.MatrixProofSystem, stat
 	if !system.Verify(matrix, b.MatrixProof) {
 		return linkedCircuit{}, fmt.Errorf("invalid LoRA matrix proof")
 	}
-	return b.public(publicAssignment(step), rho, e), nil
+	assignment, err := publicAssignment(step)
+	if err != nil {
+		return linkedCircuit{}, err
+	}
+	return b.public(assignment, rho, e), nil
 }

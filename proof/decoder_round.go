@@ -11,11 +11,12 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
 	"github.com/consensys/gnark/backend/groth16"
 )
 
 const (
-	decoderRoundVersion = "zkfedlora/decoder-round/v1"
+	decoderRoundVersion = "zkfedlora/decoder-round/" + statementVersion
 	maxRoundClients     = 64
 	maxRoundJSON        = 64 * 1024
 )
@@ -173,6 +174,12 @@ func (a roundAdapter) valid() bool {
 }
 
 func (a roundAdapter) digest() [32]byte {
+	if poseidonStatements {
+		fields := append([]fr.Element{fr.NewElement(statementAdapterDomain)}, nativeStatementTensor(a.A, rank, outputWidth)...)
+		fields = append(fields, nativeStatementTensor(a.B, inputWidth, rank)...)
+		hash := decoderHash(fields...)
+		return hash.Bytes()
+	}
 	return hashNative("adapter", encodeSignedTensor(a.A, rank, outputWidth), encodeSignedTensor(a.B, inputWidth, rank))
 }
 

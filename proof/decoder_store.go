@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	decoderStoreVersion = "zkfedlora/decoder-store/v1"
+	decoderStoreVersion = "zkfedlora/decoder-store/" + statementVersion
 	maxStoreSnapshots   = 1024
 	maxStoreManifest    = 1 << 20
 	maxStoreVK          = 64 * 1024

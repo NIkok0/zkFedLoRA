@@ -27,7 +27,7 @@ func decoderNextFixture(previousDirectory, previousResultPath, output string) er
 	}
 
 	base := demoBase()
-	baseDigest := hashNative("base-projection", encodeSignedTensor(base, inputWidth, outputWidth))
+	baseDigest := baseProjectionDigest(base)
 	if next.plan.FrozenBase != hexDigest(baseDigest) {
 		return fmt.Errorf("previous round does not use the demo frozen base")
 	}

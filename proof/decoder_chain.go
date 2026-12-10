@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	nextDecoderRoundVersion = "zkfedlora/decoder-schedule/v1"
-	decoderChainVersion     = "zkfedlora/decoder-chain/v1"
+	nextDecoderRoundVersion = "zkfedlora/decoder-schedule/" + statementVersion
+	decoderChainVersion     = "zkfedlora/decoder-chain/" + statementVersion
 	maxDecoderSchedules     = 64
 	maxDecoderChainJSON     = 1 << 20
 )

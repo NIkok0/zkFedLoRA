@@ -18,7 +18,7 @@ func (c *bridgeConstraints) Define(api frontend.API) error {
 }
 
 func bridgeFixture() projectionCircuit {
-	step := publicAssignment([]byte("binding fixture"))
+	step := projectionCircuit{StatementHash: [2]frontend.Variable{0, 0}}
 	arrays := [][]frontend.Variable{
 		step.Context[:], step.Salt[:], step.Base[:], step.Y[:], step.GradA[:],
 		step.GradB[:], step.GradX[:], step.FinalA[:], step.FinalB[:],

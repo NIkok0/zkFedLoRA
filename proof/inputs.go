@@ -61,11 +61,18 @@ func validateStatement(data []byte) error {
 	if !bytes.Equal(data[start:start+32], configHash[:]) {
 		return fmt.Errorf("statement uses a different arithmetic configuration")
 	}
+	if poseidonStatements {
+		_, err := poseidonStatementValues(data)
+		return err
+	}
 	return nil
 }
 
 func privateAssignment(statement []byte, witnessPath string) (projectionCircuit, error) {
-	assignment := publicAssignment(statement)
+	assignment, err := publicAssignment(statement)
+	if err != nil {
+		return assignment, err
+	}
 	data, err := readLimited(witnessPath, 16*1024)
 	if err != nil {
 		return assignment, err

@@ -1,0 +1,34 @@
+{
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "kernel": "6.18.64",
+  "gomaxprocs": 4,
+  "mode_order": {
+    "poseidon2": [
+      "plain-low-rank",
+      "linked-low-rank-batched"
+    ],
+    "sha256": [
+      "plain-low-rank",
+      "linked-low-rank-batched"
+    ]
+  },
+  "samples_per_mode": 3,
+  "warmups_per_mode": 1,
+  "sha256": {
+    "poseidon2": "e53d1981f43513df61a9994ef7814be2b77ba090cf0ca639ba4df0969eb36f03",
+    "sha256": "38139d6305c9a7b429d86708e4f36ec2822a1fef3051732b53f78b8d8f338483",
+    "poseidon2/plain-low-rank/circuit.bin": "355a2bd39b2ac83c5df9830b1505018742833081c50ee446b970e5d669ab8a42",
+    "poseidon2/plain-low-rank/pk.bin": "6cdec0f7677dbf0d06473169c576b13fbf168a54d6956e9bea690bdc96823801",
+    "poseidon2/plain-low-rank/vk.bin": "a6b34777611665e9856dbdc2d89b975799cab928be1052a817316b800efc9ec6",
+    "poseidon2/linked-low-rank-batched/circuit.bin": "ce036ec08382b280fc84c555e664743fac80c27f9942be833de6d49f56e62c8c",
+    "poseidon2/linked-low-rank-batched/pk.bin": "921703358f69517f80eae45c72ad30f0207eec5107a29b16455b5cc4bd6509f6",
+    "poseidon2/linked-low-rank-batched/vk.bin": "d4e03c8c5b1dd8252ba08793edfd571c23845c8b131bec74c88d985d19a0aced",
+    "sha256/plain-low-rank/circuit.bin": "a468b2eaac0fdc709e8d37c3dfbd7a9bb91c39744d6e93bdaebc0dabf1c4e9ac",
+    "sha256/plain-low-rank/pk.bin": "6ed84103922fa4f828e10d2c9fe4d22325dd9c8e0bf309671ac101697331e5ba",
+    "sha256/plain-low-rank/vk.bin": "9fe8178643822885cbd425ebf3053f988b8572ca745108d3ca70b2138b75721e",
+    "sha256/linked-low-rank-batched/circuit.bin": "a955717349ab748a37c05611575d1b36f86d60318bea7c6f42e57856a3b2dff0",
+    "sha256/linked-low-rank-batched/pk.bin": "56b7576e9aaed869bd6c14f7929d3104ae50a2515cb2ab49fa48564b1269bd98",
+    "sha256/linked-low-rank-batched/vk.bin": "6d34abaca578fa1d5fcebc108aaeb68d33052c0a58eb7639bcbec444b65a5c74"
+  },
+  "normalized_fixture_sha256": "fdff9ace5a26d1b20c3dcf8b0e86e476dba7882420a055d0de2f94825335819a"
+}

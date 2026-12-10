@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
-from .decoder_rank_bench import CONSTRAINTS
+from .decoder_rank_bench import CONSTRAINTS, verify_failure
 from .decoder_smoke import check_training_reference
 from .phase5_bench import DECODER_VERIFICATION, append_csv, profiled_child
 from .resident_bench import memory
@@ -22,10 +22,12 @@ from .resident_prover import resident_decoder_prover
 PLAIN_STAGES = ("decoder_witness_and_parameters_ms", "groth16_witness_ms", "groth16_prove_ms", "bundle_write_ms")
 
 
-def run(args: argparse.Namespace, work: Path, modes: dict[str, Path], env: dict[str, str]) -> None:
-    executable = str(args.executable.resolve())
-    fixture = work / "fixture"
-    profiled_child([executable, "decoder-fixture", str(fixture)], env)
+def run(binary: Path, output: Path, samples: int, work: Path, modes: dict[str, Path],
+        env: dict[str, str], *, fixture: Path | None = None) -> None:
+    executable = str(binary.resolve())
+    if fixture is None:
+        fixture = work / "fixture"
+        profiled_child([executable, "decoder-fixture", str(fixture)], env)
     check_training_reference(fixture)
     model = json.loads((fixture / "model.json").read_text(encoding="utf-8"))
     if (model["input_width"], model["output_width"]) != (8, 8):
@@ -49,7 +51,7 @@ def run(args: argparse.Namespace, work: Path, modes: dict[str, Path], env: dict[
         with resident_decoder_prover(Path(executable), keys, env=env, baseline=plain) as worker:
             startup_ms = (perf_counter() - start) * 1000
             rss_ready, _ = memory(worker.pid)
-            for trial in range(args.samples + 1):
+            for trial in range(samples + 1):
                 proof = verifier / f"{mode}-{trial}.bin"
                 offset = os.fstat(worker.log.fileno()).st_size
                 start = perf_counter()
@@ -76,14 +78,22 @@ def run(args: argparse.Namespace, work: Path, modes: dict[str, Path], env: dict[
                     row.update({name: stages.pop(name, 0.0) for name in STAGE_FIELDS})
                     row.update(stages)
                     rows.append(row)
-                    append_csv(args.output / "proof_trials.csv", [row])
-                print(f"Verified {mode} {'warmup' if trial == 0 else f'{trial}/{args.samples}'}", flush=True)
+                    append_csv(output / "proof_trials.csv", [row])
+                print(f"Verified {mode} {'warmup' if trial == 0 else f'{trial}/{samples}'}", flush=True)
+            changed = bytearray((verifier / "statement.bin").read_bytes())
+            changed[-34] ^= 1
+            different = verifier / "different-final-adapter.bin"
+            different.write_bytes(changed)
+            verify_failure(
+                [executable, command, str(vk), str(verifier / "plan.bin"), str(different), str(proof)],
+                env, "invalid plain decoder proof" if plain else "invalid linked tensor opening",
+            )
             negative = work / f"{mode}-negative"
             negative.mkdir()
             reject_wrong_path(worker, inputs, negative)
             print(f"Rejected wrong Merkle path with {mode}", flush=True)
         fields = tuple(name for name in rows[0] if name not in ("mode", "trial", "constraints"))
-        append_csv(args.output / "proof_medians.csv", [{
+        append_csv(output / "proof_medians.csv", [{
             "mode": mode, "samples": len(rows), "constraints": int(constraints[2]),
             "startup_ms": startup_ms, "rss_ready_kib": rss_ready,
             **{name: statistics.median(row[name] for row in rows) for name in fields},
@@ -117,7 +127,7 @@ def main(args: argparse.Namespace) -> None:
     }
     (args.output / "environment.json").write_text(json.dumps(parameters, indent=2) + "\n", encoding="utf-8")
     with TemporaryDirectory(prefix="zkfed-decoder-baselines-") as directory:
-        run(args, Path(directory), modes, env)
+        run(args.executable, args.output, args.samples, Path(directory), modes, env)
 
 
 if __name__ == "__main__":

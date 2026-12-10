@@ -75,10 +75,10 @@ func encodeSignedTensor(values []int64, rows, cols int) []byte {
 
 func encodeFixtureStep(context []byte, input privateInputs, salt []byte) []byte {
 	config := hashNative("unit-scale-centered-sgd", configEncoding())
-	base := hashNative("base-projection", encodeSignedTensor(input.Base, inputWidth, outputWidth))
-	start := hashNative("adapter", encodeSignedTensor(input.A, rank, outputWidth), encodeSignedTensor(input.B, inputWidth, rank))
-	projection := hashNative("projection-inputs", salt, encodeSignedTensor(input.X, batch, inputWidth), encodeSignedTensor(input.G, batch, outputWidth))
-	final := hashNative("adapter", encodeSignedTensor(input.FinalA, rank, outputWidth), encodeSignedTensor(input.FinalB, inputWidth, rank))
+	base := baseProjectionDigest(input.Base)
+	start := (roundAdapter{input.A, input.B}).digest()
+	projection := projectionInputsDigest(input.X, input.G, salt)
+	final := (roundAdapter{input.FinalA, input.FinalB}).digest()
 	result := append([]byte(statementPrefix), context...)
 	for _, value := range [5][32]byte{config, base, start, projection, final} {
 		result = append(result, value[:]...)

@@ -19,7 +19,7 @@ const (
 	scale           = 1 << fractionBits
 	learningRateQ   = 1024
 	contextSize     = 88
-	statementPrefix = "zkfedlora/projection-sgd/v1\x00"
+	statementPrefix = "zkfedlora/projection-sgd/" + statementVersion + "\x00"
 )
 
 type projectionCircuit struct {
@@ -124,15 +124,20 @@ func (c *projectionCircuit) Define(api frontend.API) error {
 }
 
 func (c *projectionCircuit) defineStep(api frontend.API, project func(frontend.API, tensor, tensor, tensor, tensor, tensor) [4]tensor) error {
-	bytesAPI, err := uints.NewBytes(api)
-	if err != nil {
-		return err
-	}
-	hashers := make([]circuitHash.BinaryFixedLengthHasher, 5)
-	for i := range hashers {
-		hashers[i], err = sha2.New(api)
+	var bytesAPI *uints.Bytes
+	var hashers []circuitHash.BinaryFixedLengthHasher
+	if !poseidonStatements {
+		var err error
+		bytesAPI, err = uints.NewBytes(api)
 		if err != nil {
 			return err
+		}
+		hashers = make([]circuitHash.BinaryFixedLengthHasher, 5)
+		for i := range hashers {
+			hashers[i], err = sha2.New(api)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	hash := func(domain string, parts ...[]uints.U8) []uints.U8 {
@@ -154,7 +159,7 @@ func (c *projectionCircuit) defineStep(api frontend.API, project func(frontend.A
 	finalA := tensor{c.FinalA[:], rank, outputWidth}
 	finalB := tensor{c.FinalB[:], inputWidth, rank}
 
-	// All external matrix entries are proved signed 32-bit by encodeTensor.
+	// Statement tensor encoding proves the external entries are signed 32-bit.
 	// These fixed dimensions bound projection intermediates below 2^98,
 	// so the field operations implement signed integers without modular aliasing.
 	quotients := [4][]frontend.Variable{c.Y[:], c.GradA[:], c.GradB[:], c.GradX[:]}
@@ -171,6 +176,12 @@ func (c *projectionCircuit) defineStep(api frontend.API, project func(frontend.A
 	enforceSGD(api, b.values, c.GradB[:], finalB.values)
 	if err := checkpointConstraints(api, "q16_rescale_and_sgd"); err != nil {
 		return err
+	}
+	if poseidonStatements {
+		if err := c.bindPoseidonStatement(api, base, a, b, x, g, finalA, finalB); err != nil {
+			return err
+		}
+		return checkpointConstraints(api, "statement_hash_and_encoding")
 	}
 
 	configHash := hashNative("unit-scale-centered-sgd", configEncoding())
@@ -238,6 +249,9 @@ func configEncoding() []byte {
 		encoded = binary.LittleEndian.AppendUint64(encoded, inputWidth)
 		encoded = binary.LittleEndian.AppendUint64(encoded, outputWidth)
 	}
+	if poseidonStatements {
+		encoded = append(encoded, statementVersion...)
+	}
 	return encoded
 }
 
@@ -257,9 +271,16 @@ func hashNative(domain string, parts ...[]byte) [32]byte {
 	return result
 }
 
-func publicAssignment(statement []byte) projectionCircuit {
+func publicAssignment(statement []byte) (projectionCircuit, error) {
+	if poseidonStatements {
+		values, err := poseidonStatementValues(statement)
+		if err != nil {
+			return projectionCircuit{}, err
+		}
+		return projectionCircuit{StatementHash: [2]frontend.Variable{decoderHash(values...), 0}}, nil
+	}
 	digest := hashNative("step-statement", statement)
 	return projectionCircuit{StatementHash: [2]frontend.Variable{
 		new(big.Int).SetBytes(digest[:16]), new(big.Int).SetBytes(digest[16:]),
-	}}
+	}}, nil
 }

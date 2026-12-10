@@ -147,7 +147,10 @@ func verify(keyPath, statementPath, proofPath string) error {
 	if err != nil {
 		return err
 	}
-	assignment := publicAssignment(statement)
+	assignment, err := publicAssignment(statement)
+	if err != nil {
+		return err
+	}
 	encoded, err := readLimited(proofPath, 4096)
 	if err != nil {
 		return err
