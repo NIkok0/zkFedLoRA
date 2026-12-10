@@ -1,0 +1,34 @@
+{
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "kernel": "6.18.64",
+  "gomaxprocs": 4,
+  "blocks": 8,
+  "warmups_per_mode": 1,
+  "initial_order": [
+    "scalar-trace",
+    "packed-trace"
+  ],
+  "sha256": {
+    "scalar-trace": "f8de52f94018edef2f8c2987bead3c472272111ae7224e3966c1fd47283da088",
+    "packed-trace": "b5f329d1f107c4254bb72c1d9ecc06fd9b6a18eae0cf302b41062c9f7d3e48d9",
+    "scalar-trace/circuit.bin": "10c650d54732fbdf5722f98774e2d57293d731eaeee9d0c3c960c6201f768227",
+    "scalar-trace/pk.bin": "fe9a1066b4df75a1289d2956b7478fec8ef4387f3a3865529bcf37a3f2c93344",
+    "scalar-trace/vk.bin": "f1c4be1d938d17123988312216cbc27bdca57ff62b7ab01d2af21bc5597226fd",
+    "packed-trace/circuit.bin": "bb3c3bdd1f5a5fbee5fb042355f662b0290803d9194923e6a086912a182c958f",
+    "packed-trace/pk.bin": "804487f59ab0a53a0e68d1c9cb86b128d0e5c49e3dda6bc751f813aa827bac77",
+    "packed-trace/vk.bin": "faff9dbf77de7ef3631a0c77a236645ea777d3c6dd2296c6f8ec4c146fb9803e"
+  },
+  "fft_domain_cardinality": {
+    "scalar-trace": 524288,
+    "packed-trace": 262144
+  },
+  "positions": 4,
+  "token_window": [
+    2,
+    0,
+    1,
+    3,
+    0
+  ],
+  "normalized_fixture_sha256": "f4613f5afcf07b03e63e3640801f7c22149501437c9224fdf0acef46c635c6eb"
+}

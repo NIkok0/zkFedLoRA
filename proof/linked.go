@@ -82,6 +82,22 @@ func matrixInputs(step projectionCircuit) (opening.ProjectionInputs, error) {
 
 func nativeTraceDigest(c *linkedCircuit, salt fr.Element) (fr.Element, error) {
 	h := nativePoseidon.NewHasher()
+	if packedBridgeTrace {
+		relations, err := nativeEffectiveTrace(c)
+		if err != nil {
+			return fr.Element{}, err
+		}
+		h.WriteElements(fr.NewElement(traceDomain), salt, fr.NewElement(uint64(len(relations))))
+		for _, relation := range relations {
+			packed, err := nativePackedTrace(relation)
+			if err != nil {
+				return fr.Element{}, err
+			}
+			h.WriteElement(fr.NewElement(uint64(len(relation))))
+			h.WriteElements(packed...)
+		}
+		return h.SumDigest(), nil
+	}
 	trace := c.trace()[firstTraceHashedTensor:]
 	h.WriteElements(fr.NewElement(traceDomain), salt, fr.NewElement(uint64(len(trace))))
 	for _, values := range trace {

@@ -14,7 +14,13 @@ import (
 type bridgeConstraints linkedCircuit
 
 func (c *bridgeConstraints) Define(api frontend.API) error {
-	return (*linkedCircuit)(c).bindTrace(api)
+	linked := (*linkedCircuit)(c)
+	var relations [4]tensor
+	if packedBridgeTrace {
+		relations = linked.raw(api, tensor{c.Step.Base[:], inputWidth, outputWidth}, tensor{}, tensor{},
+			tensor{c.Step.X[:], batch, inputWidth}, tensor{c.Step.G[:], batch, outputWidth})
+	}
+	return linked.bindTrace(api, relations)
 }
 
 func bridgeFixture() projectionCircuit {

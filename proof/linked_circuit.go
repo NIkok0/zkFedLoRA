@@ -74,26 +74,37 @@ func (c *linkedCircuit) raw(api frontend.API, base, _a, _b, x, g tensor) [4]tens
 }
 
 func (c *linkedCircuit) Define(api frontend.API) error {
-	if err := c.Step.defineStep(api, c.raw); err != nil {
+	var relations [4]tensor
+	project := func(api frontend.API, base, a, b, x, g tensor) [4]tensor {
+		relations = c.raw(api, base, a, b, x, g)
+		return relations
+	}
+	if err := c.Step.defineStep(api, project); err != nil {
 		return err
 	}
-	return c.bindTrace(api)
+	return c.bindTrace(api, relations)
 }
 
-func (c *linkedCircuit) bindTrace(api frontend.API) error {
+func (c *linkedCircuit) bindTrace(api frontend.API, relations [4]tensor) error {
 	trace := c.trace()
 	traceHasher, err := poseidon2.New(api)
 	if err != nil {
 		return err
 	}
 	traceHasher.Write(traceDomain, c.TraceSalt, len(trace)-firstTraceHashedTensor)
+	if packedBridgeTrace {
+		for _, relation := range relations {
+			traceHasher.Write(len(relation.values))
+			traceHasher.Write(circuitPackedTrace(api, relation.values)...)
+		}
+	}
 	coefficient := frontend.Variable(1)
 	var aggregate [bridgeVectorSize]frontend.Variable
 	for i := range aggregate {
 		aggregate[i] = 0
 	}
 	for tensorIndex, values := range trace {
-		if tensorIndex >= firstTraceHashedTensor {
+		if !packedBridgeTrace && tensorIndex >= firstTraceHashedTensor {
 			traceHasher.Write(len(values))
 			traceHasher.Write(values...)
 		}

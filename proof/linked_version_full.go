@@ -7,4 +7,5 @@ const (
 	linkedChallengeVersion = "v1"
 	traceDomain            = 1
 	firstTraceHashedTensor = 0
+	packedBridgeTrace      = false
 )
