@@ -36,50 +36,20 @@ type proveDecoderArithmetic func(frontend.Circuit, *decoderProfile) (groth16.Pro
 
 func proveDecoderWith(statementPath, witnessPath, membershipPath, bundlePath, variant string, prove proveDecoderArithmetic) error {
 	profile := startDecoderProfile()
-	statement, err := readDecoderStatement(statementPath)
+	statement, assignment, err := readDecoderAssignment(statementPath, witnessPath, membershipPath)
 	if err != nil {
 		return err
-	}
-	step, err := privateAssignment(statement.Step, witnessPath)
-	if err != nil {
-		return err
-	}
-	membership, err := readDecoderMembership(membershipPath)
-	if err != nil {
-		return err
-	}
-	salt, err := decodeField(membership.Salt)
-	if err != nil {
-		return err
-	}
-	_, trace, err := decoderReference(membership.Tokens, step.Y[:])
-	if err != nil {
-		return err
-	}
-	if len(trace) != decoderTraceSize {
-		return fmt.Errorf("incorrect decoder trace length")
 	}
 	system, err := decoderMatrixSystem(variant)
 	if err != nil {
 		return err
 	}
 	profile.lap("decoder_witness_and_parameters_ms")
-	bundle, linked, err := linkedWitnessProfiled(statement.bytes(), step, system, profile)
+	bundle, linked, err := linkedWitnessProfiled(statement.bytes(), assignment.Linked.Step, system, profile)
 	if err != nil {
 		return err
 	}
-	assignment := decoderCircuit{Linked: linked, Root: statement.Root, Slot: statement.Slot, LeafSalt: salt}
-	copy(assignment.Trace[:], trace)
-	for i, token := range membership.Tokens {
-		assignment.Tokens[i] = token
-	}
-	for i, encoded := range membership.Siblings {
-		sibling, err := decodeField(encoded)
-		if err != nil {
-			return err
-		}
-		assignment.Siblings[i] = sibling
-	}
+	assignment.Linked = linked
 	profile.lap("bridge_and_decoder_assignment_ms")
 	proof, err := prove(&assignment, profile)
 	if err != nil {
@@ -92,17 +62,66 @@ func proveDecoderWith(statementPath, witnessPath, membershipPath, bundlePath, va
 	return profile.report()
 }
 
-func verifyDecoder(key, planPath, statementPath, bundlePath string) error {
+func readDecoderAssignment(statementPath, witnessPath, membershipPath string) (decoderStatement, decoderCircuit, error) {
+	var assignment decoderCircuit
 	statement, err := readDecoderStatement(statementPath)
 	if err != nil {
-		return err
+		return statement, assignment, err
+	}
+	step, err := privateAssignment(statement.Step, witnessPath)
+	if err != nil {
+		return statement, assignment, err
+	}
+	membership, err := readDecoderMembership(membershipPath)
+	if err != nil {
+		return statement, assignment, err
+	}
+	salt, err := decodeField(membership.Salt)
+	if err != nil {
+		return statement, assignment, err
+	}
+	_, trace, err := decoderReference(membership.Tokens, step.Y[:])
+	if err != nil {
+		return statement, assignment, err
+	}
+	if len(trace) != decoderTraceSize {
+		return statement, assignment, fmt.Errorf("incorrect decoder trace length")
+	}
+	assignment.Root, assignment.Slot, assignment.LeafSalt = statement.Root, statement.Slot, salt
+	assignment.Linked.Step = step
+	copy(assignment.Trace[:], trace)
+	for i, token := range membership.Tokens {
+		assignment.Tokens[i] = token
+	}
+	for i, encoded := range membership.Siblings {
+		sibling, err := decodeField(encoded)
+		if err != nil {
+			return statement, assignment, err
+		}
+		assignment.Siblings[i] = sibling
+	}
+	return statement, assignment, nil
+}
+
+func authorizedDecoderStatement(planPath, statementPath string) (decoderStatement, error) {
+	statement, err := readDecoderStatement(statementPath)
+	if err != nil {
+		return statement, err
 	}
 	expected, err := readLimited(planPath, int64(decoderPlanSize))
 	if err != nil {
-		return err
+		return statement, err
 	}
 	if !bytes.Equal(expected, statement.plan()) {
-		return fmt.Errorf("decoder statement does not match the authorized dataset, schedule, or model snapshot")
+		return statement, fmt.Errorf("decoder statement does not match the authorized dataset, schedule, or model snapshot")
+	}
+	return statement, nil
+}
+
+func verifyDecoder(key, planPath, statementPath, bundlePath string) error {
+	statement, err := authorizedDecoderStatement(planPath, statementPath)
+	if err != nil {
+		return err
 	}
 	raw, err := readLimited(bundlePath, int64(maxLinkedBytes))
 	if err != nil {
@@ -116,10 +135,14 @@ func verifyDecoder(key, planPath, statementPath, bundlePath string) error {
 	if err != nil {
 		return err
 	}
+	printDecoderAcceptance(statement, len(bundle.MatrixProof), len(bundle.ArithmeticProof), len(raw))
+	return nil
+}
+
+func printDecoderAcceptance(statement decoderStatement, matrixBytes, arithmeticBytes, bundleBytes int) {
 	digest := hashNative("decoder-statement", statement.bytes())
 	fmt.Printf("ACCEPT DECODER %x (matrix=%d bytes, arithmetic=%d bytes, bundle=%d bytes)\n",
-		digest, len(bundle.MatrixProof), len(bundle.ArithmeticProof), len(raw))
-	return nil
+		digest, matrixBytes, arithmeticBytes, bundleBytes)
 }
 
 func checkDecoderBundle(vk groth16.VerifyingKey, statement decoderStatement, raw []byte) (linkedBundle, error) {

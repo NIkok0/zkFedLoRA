@@ -60,10 +60,12 @@ class ResidentDecoderProver:
 
 
 @contextmanager
-def resident_decoder_prover(executable: Path, keys: Path, *, env: dict | None = None, timeout: float = 180):
+def resident_decoder_prover(executable: Path, keys: Path, *, env: dict | None = None, timeout: float = 180,
+                            baseline: bool = False):
     """Start one worker, wait for the key to load, and close it on exit."""
+    command = "serve-decoder-baseline" if baseline else "serve-decoder-prover"
     with TemporaryFile() as log, subprocess.Popen(
-        [str(executable.resolve()), "serve-decoder-prover", str(keys.resolve())],
+        [str(executable.resolve()), command, str(keys.resolve())],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, env=env,
     ) as process:
         prover = ResidentDecoderProver(process, log, timeout)

@@ -187,6 +187,10 @@ func (c *decoderCircuit) Define(api frontend.API) error {
 	if err := c.Linked.Define(api); err != nil {
 		return err
 	}
+	return c.defineBatchTraining(api, &c.Linked.Step)
+}
+
+func (c *decoderCircuit) defineBatchTraining(api frontend.API, step *projectionCircuit) error {
 	if err := c.bindBatch(api); err != nil {
 		return err
 	}
@@ -199,7 +203,7 @@ func (c *decoderCircuit) Define(api frontend.API) error {
 		}
 		api.AssertIsEqual(sum, 1)
 	}
-	x := tensor{c.Linked.Step.X[:], batch, inputWidth}
+	x := tensor{step.X[:], batch, inputWidth}
 	for row := 0; row < batch; row++ {
 		for col := 0; col < inputWidth; col++ {
 			value := frontend.Variable(0)
@@ -222,11 +226,11 @@ func (c *decoderCircuit) Define(api frontend.API) error {
 			labels.values = append(labels.values, api.Mul(scale, chosen))
 		}
 	}
-	y := tensor{c.Linked.Step.Y[:], batch, outputWidth}
+	y := tensor{step.Y[:], batch, outputWidth}
 	arithmetic := decoderArithmetic{api: api, trace: c.Trace[:]}
 	gradient := arithmetic.backwards(x, y, attn, labels)
 	for i, value := range gradient.values {
-		api.AssertIsEqual(value, c.Linked.Step.G[i])
+		api.AssertIsEqual(value, step.G[i])
 	}
 	if arithmetic.offset != len(c.Trace) {
 		return fmt.Errorf("incorrect decoder trace size")

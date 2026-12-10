@@ -25,7 +25,7 @@ type decoderProverResponse struct {
 
 // serveDecoderProver owns one proving key and processes requests serially over
 // private pipes inherited from the local client.
-func serveDecoderProver(keys string) error {
+func serveDecoderProver(keys string, handle func(decoderProverRequest, proveDecoderArithmetic) error) error {
 	logger.SetOutput(os.Stderr)
 	prover, err := loadGroth16Prover(keys, nil)
 	if err != nil {
@@ -37,7 +37,10 @@ func serveDecoderProver(keys string) error {
 	}
 	input := bufio.NewScanner(os.Stdin)
 	for input.Scan() {
-		err := handleDecoderProverRequest(input.Bytes(), prover.proveAssignment)
+		request, err := decodeDecoderProverRequest(input.Bytes())
+		if err == nil {
+			err = handle(request, prover.proveAssignment)
+		}
 		response := decoderProverResponse{OK: err == nil}
 		if err != nil {
 			response.Error = err.Error()
@@ -49,13 +52,17 @@ func serveDecoderProver(keys string) error {
 	return input.Err()
 }
 
-func handleDecoderProverRequest(line []byte, prove proveDecoderArithmetic) error {
+func decodeDecoderProverRequest(line []byte) (decoderProverRequest, error) {
 	var req decoderProverRequest
 	if err := decodeRoundJSON(line, &req); err != nil {
-		return err
+		return req, err
 	}
 	if req.Statement == "" || req.Witness == "" || req.Membership == "" || req.Bundle == "" {
-		return errors.New("decoder request requires statement, witness, membership and bundle paths")
+		return req, errors.New("decoder request requires statement, witness, membership and bundle paths")
 	}
+	return req, nil
+}
+
+func proveLinkedDecoderRequest(req decoderProverRequest, prove proveDecoderArithmetic) error {
 	return proveDecoderWith(req.Statement, req.Witness, req.Membership, req.Bundle, req.Variant, prove)
 }

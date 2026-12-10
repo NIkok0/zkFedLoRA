@@ -1,0 +1,25 @@
+{
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "kernel": "6.18.64",
+  "logical_cpus": 9,
+  "gomaxprocs": 4,
+  "warmup_per_mode": 1,
+  "samples_per_mode": 3,
+  "mode_order": [
+    "plain-low-rank",
+    "linked-low-rank-batched",
+    "plain-dense"
+  ],
+  "sha256": {
+    "executable": "91051dc8451876e0fa12fa5c7a817c2ef9968026b78c2ee5fe4054a843981267",
+    "plain-low-rank/circuit.bin": "a468b2eaac0fdc709e8d37c3dfbd7a9bb91c39744d6e93bdaebc0dabf1c4e9ac",
+    "plain-low-rank/pk.bin": "6ed84103922fa4f828e10d2c9fe4d22325dd9c8e0bf309671ac101697331e5ba",
+    "plain-low-rank/vk.bin": "9fe8178643822885cbd425ebf3053f988b8572ca745108d3ca70b2138b75721e",
+    "linked-low-rank-batched/circuit.bin": "a955717349ab748a37c05611575d1b36f86d60318bea7c6f42e57856a3b2dff0",
+    "linked-low-rank-batched/pk.bin": "56b7576e9aaed869bd6c14f7929d3104ae50a2515cb2ab49fa48564b1269bd98",
+    "linked-low-rank-batched/vk.bin": "6d34abaca578fa1d5fcebc108aaeb68d33052c0a58eb7639bcbec444b65a5c74",
+    "plain-dense/circuit.bin": "51c8f12abb8276dc4a2eb0dfbb54a2112036a793e90b656dd6e7e75c33bac9cb",
+    "plain-dense/pk.bin": "1d291d83c9bc0972a62d9cc58502c84fc2382cfea1bee85d4481c229cf82172d",
+    "plain-dense/vk.bin": "d825f9289e7420da8e512717de44336d21f25949fe09d7b6016cf333c701d07d"
+  }
+}

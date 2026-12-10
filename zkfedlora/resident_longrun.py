@@ -29,7 +29,8 @@ GNARK_EVENTS = {
 }
 
 
-def read_stages(worker: ResidentDecoderProver, offset: int, wall_ms: float) -> dict[str, float]:
+def read_stages(worker: ResidentDecoderProver, offset: int, wall_ms: float, *,
+                expected_fields: tuple[str, ...] = STAGE_FIELDS) -> dict[str, float]:
     # pread reads the completed request's log span without moving the child's write offset.
     fd = worker.log.fileno()
     raw = os.pread(fd, os.fstat(fd).st_size - offset, offset)
@@ -47,7 +48,7 @@ def read_stages(worker: ResidentDecoderProver, offset: int, wall_ms: float) -> d
                 if stage in details:
                     raise RuntimeError(f"worker emitted duplicate {stage} event")
                 details[stage] = event["took"]
-    if stages is None or set(stages) != set(STAGE_FIELDS) or set(details) != set(GNARK_EVENTS.values()):
+    if stages is None or set(stages) != set(expected_fields) or set(details) != set(GNARK_EVENTS.values()):
         raise RuntimeError("worker did not report the expected decoder and gnark timing stages")
     if any(not math.isfinite(value) or value < 0 for value in (*stages.values(), *details.values())):
         raise RuntimeError("worker emitted an invalid duration")
