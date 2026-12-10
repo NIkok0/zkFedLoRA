@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 
 	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
 	nativePoseidon "github.com/consensys/gnark-crypto/ecc/bn254/fr/poseidon2"
@@ -120,8 +121,11 @@ func decoderHash(values ...fr.Element) fr.Element {
 }
 
 func decoderLeaf(slot int, tokens []int, salt fr.Element) fr.Element {
-	return decoderHash(fr.NewElement(decoderLeafDomain), fr.NewElement(uint64(slot)), salt,
-		fr.NewElement(uint64(tokens[0])), fr.NewElement(uint64(tokens[1])), fr.NewElement(uint64(tokens[2])))
+	values := []fr.Element{fr.NewElement(decoderLeafDomain), fr.NewElement(uint64(slot)), salt}
+	for _, token := range tokens {
+		values = append(values, fr.NewElement(uint64(token)))
+	}
+	return decoderHash(values...)
 }
 
 func decoderParent(left, right fr.Element, level int) fr.Element {
@@ -222,13 +226,7 @@ func (c *decoderCircuit) defineBatchTraining(api frontend.API, step *projectionC
 			api.AssertIsEqual(x.at(row, col), value)
 		}
 	}
-	q := frontend.Variable(0)
-	for i, row := range decoderAttention {
-		for j, value := range row {
-			q = api.Add(q, api.Mul(choices[0][i], choices[1][j], value))
-		}
-	}
-	attn := tensor{[]frontend.Variable{scale, 0, q, api.Sub(scale, q)}, batch, batch}
+	attn := c.circuitAttention(api, choices)
 	labels := tensor{make([]frontend.Variable, 0, batch*decoderVocab), batch, decoderVocab}
 	for i := 1; i < decoderTokens; i++ {
 		for _, chosen := range choices[i] {
@@ -247,6 +245,60 @@ func (c *decoderCircuit) defineBatchTraining(api frontend.API, step *projectionC
 	return nil
 }
 
+func (c *decoderCircuit) circuitAttention(api frontend.API, choices [decoderTokens][decoderVocab]frontend.Variable) tensor {
+	q := frontend.Variable(0)
+	for i, row := range decoderAttention {
+		for j, value := range row {
+			q = api.Add(q, api.Mul(choices[0][i], choices[1][j], value))
+		}
+	}
+	secondRowLast := api.Sub(scale, q)
+	if batch == 2 {
+		return tensor{[]frontend.Variable{scale, 0, q, secondRowLast}, batch, batch}
+	}
+
+	values := make([]frontend.Variable, batch*batch)
+	for i := range values {
+		values[i] = 0
+	}
+	values[0], values[batch], values[batch+1] = scale, q, secondRowLast
+	const tokenBits = 2 // decoderVocab = 4.
+	const weightBits = fractionBits + 1
+	prefixBits := make([]frontend.Variable, 0, batch*tokenBits)
+	for row := 0; row < batch; row++ {
+		prefixBits = append(prefixBits, api.ToBinary(c.Tokens[row], tokenBits)...)
+		if row < 2 {
+			continue
+		}
+		// The table depends only on the frozen model and the causal prefix.
+		// Pack an entire row so the circuit selects a single value per prefix.
+		table := make([]frontend.Variable, 1<<len(prefixBits))
+		tokens := make([]int, row+1)
+		for index := range table {
+			for pos := range tokens {
+				tokens[pos] = (index >> (pos * tokenBits)) & (decoderVocab - 1)
+			}
+			packed := new(big.Int)
+			for pos, weight := range decoderAttentionRow(tokens) {
+				limb := new(big.Int).Lsh(big.NewInt(weight), uint(weightBits*pos))
+				packed.Or(packed, limb)
+			}
+			table[index] = packed
+		}
+		for _, bit := range prefixBits {
+			for i := 0; i < len(table)/2; i++ {
+				table[i] = api.Select(bit, table[2*i+1], table[2*i])
+			}
+			table = table[:len(table)/2]
+		}
+		bits := api.ToBinary(table[0], weightBits*(row+1))
+		for col := 0; col <= row; col++ {
+			values[row*batch+col] = api.FromBinary(bits[col*weightBits : (col+1)*weightBits]...)
+		}
+	}
+	return tensor{values, batch, batch}
+}
+
 func decoderInput(tokens []int) []int64 {
 	x := make([]int64, batch*inputWidth)
 	for row := 0; row < batch; row++ {
@@ -259,8 +311,11 @@ func decoderInput(tokens []int) []int64 {
 
 func decoderReference(tokens []int, y []frontend.Variable) (g, trace []frontend.Variable, err error) {
 	x := constantTensor(decoderInput(tokens), batch, inputWidth)
-	weight := decoderAttention[tokens[0]][tokens[1]]
-	attn := constantTensor([]int64{scale, 0, weight, scale - weight}, batch, batch)
+	weights := make([]int64, batch*batch)
+	for row := 0; row < batch; row++ {
+		copy(weights[row*batch:], decoderAttentionRow(tokens[:row+1]))
+	}
+	attn := constantTensor(weights, batch, batch)
 	labelValues := make([]int64, batch*decoderVocab)
 	for i, token := range tokens[1:] {
 		labelValues[i*decoderVocab+token] = scale

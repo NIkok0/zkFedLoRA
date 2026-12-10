@@ -141,8 +141,19 @@ func deriveDecoderFixture(tokens []int, base []int64, initial roundAdapter) (pri
 	return input, nil
 }
 
+func extendDecoderCorpus(windows [decoderSlots][3]int) [decoderSlots][decoderTokens]int {
+	var corpus [decoderSlots][decoderTokens]int
+	for slot, window := range windows {
+		copy(corpus[slot][:], window[:])
+		for pos := len(window); pos < decoderTokens; pos++ {
+			corpus[slot][pos] = (window[0] + slot + pos) % decoderVocab
+		}
+	}
+	return corpus
+}
+
 func decoderFixture(directory string) error {
-	corpus := [decoderSlots][decoderTokens]int{{0, 1, 2}, {1, 2, 3}, {2, 0, 1}, {3, 1, 0}}
+	corpus := extendDecoderCorpus([decoderSlots][3]int{{0, 1, 2}, {1, 2, 3}, {2, 0, 1}, {3, 1, 0}})
 	const slot = 2
 	run := hashNative("decoder-fixture-run", []byte("small-decoder"))
 	parent := hashNative("decoder-fixture-parent", []byte("round-zero"))

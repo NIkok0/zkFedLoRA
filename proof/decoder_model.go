@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"math/big"
 
 	"github.com/consensys/gnark/frontend"
@@ -9,7 +10,7 @@ import (
 
 const (
 	decoderVocab  = 4
-	decoderTokens = 3
+	decoderTokens = batch + 1
 	decoderHidden = 2
 	// Every rounded attention, projection, FFN and head output has one trace entry.
 	decoderTraceSize = batch*(3*outputWidth+4*inputWidth+2*decoderHidden+decoderVocab) + 1
@@ -65,6 +66,34 @@ func widenWeights(original []int64, oldCols, rows, cols, seed int) []int64 {
 
 func tokenEmbedding(token, position, column int) int64 {
 	return decoderEmbeddings[token*inputWidth+column] + decoderPosition[position*inputWidth+column]
+}
+
+func decoderAttentionRow(tokens []int) []int64 {
+	switch len(tokens) {
+	case 1:
+		return []int64{scale}
+	case 2:
+		weight := decoderAttention[tokens[0]][tokens[1]]
+		return []int64{weight, scale - weight}
+	}
+	queryPosition := len(tokens) - 1
+	query := tokens[queryPosition]
+	exps := make([]float64, len(tokens))
+	total := 0.0
+	for pos, token := range tokens {
+		dot := tokenEmbedding(query, queryPosition, 0)*tokenEmbedding(token, pos, 0) +
+			tokenEmbedding(query, queryPosition, 1)*tokenEmbedding(token, pos, 1)
+		exps[pos] = math.Exp(float64(dot) / (scale * scale * math.Sqrt2))
+		total += exps[pos]
+	}
+	weights := make([]int64, len(tokens))
+	remaining := int64(scale)
+	for pos := 0; pos < queryPosition; pos++ {
+		weights[pos] = int64(math.Round(scale * exps[pos] / total))
+		remaining -= weights[pos]
+	}
+	weights[queryPosition] = remaining
+	return weights
 }
 
 func constantTensor(values []int64, rows, cols int) tensor {

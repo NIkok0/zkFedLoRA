@@ -24,7 +24,7 @@ func TestDecoderAttentionTable(t *testing.T) {
 }
 
 func TestDecoderEnrollmentSlots(t *testing.T) {
-	corpus := [decoderSlots][decoderTokens]int{{0, 1, 2}, {1, 2, 3}, {2, 0, 1}, {3, 1, 0}}
+	corpus := extendDecoderCorpus([decoderSlots][3]int{{0, 1, 2}, {1, 2, 3}, {2, 0, 1}, {3, 1, 0}})
 	for slot := range corpus {
 		root, m, err := registerDecoder(corpus, slot)
 		if err != nil {
@@ -52,7 +52,8 @@ func TestDecoderEnrollmentSlots(t *testing.T) {
 		if !root.Equal(&value) {
 			t.Fatalf("incorrect proof for slot %d", slot)
 		}
-		m.Tokens[2] = (m.Tokens[2] + 1) % decoderVocab
+		last := decoderTokens - 1
+		m.Tokens[last] = (m.Tokens[last] + 1) % decoderVocab
 		value = fold(decoderLeaf(slot, m.Tokens, salt))
 		if root.Equal(&value) {
 			t.Fatalf("changed target token matched the root at slot %d", slot)

@@ -23,7 +23,7 @@ func decoderRoundFixture(directory string) error {
 		Version: decoderRoundVersion, RunID: hexDigest(run), Round: 1,
 		ParentState: hexDigest(parent), MinAccepted: 2,
 	}
-	corpora := [3][decoderSlots][decoderTokens]int{
+	corpora := [3][decoderSlots][3]int{
 		{{0, 1, 2}, {1, 2, 3}, {2, 0, 1}, {3, 1, 0}},
 		{{3, 0, 2}, {2, 2, 1}, {0, 3, 1}, {3, 1, 2}},
 		{{1, 1, 0}, {0, 2, 1}, {3, 3, 3}, {2, 1, 2}},
@@ -38,7 +38,7 @@ func decoderRoundFixture(directory string) error {
 	for i, id := range []uint64{7, 9, 11} {
 		slot := i
 		client := clientDir(clients, id)
-		artifact, err := writeDecoderFixture(client, corpora[i], slot, roundStepContext(run, parent, plan.Round, id))
+		artifact, err := writeDecoderFixture(client, extendDecoderCorpus(corpora[i]), slot, roundStepContext(run, parent, plan.Round, id))
 		if err != nil {
 			return err
 		}

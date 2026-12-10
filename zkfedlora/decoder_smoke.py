@@ -47,11 +47,17 @@ def check_training_reference(fixture: Path) -> None:
     def product(left: Matrix, right: Matrix) -> Matrix:
         return config.rescale(left.matmul(right), config.scale)
 
-    q = x.rows[1][:2]
-    k = x.rows[0][:2]
-    difference = sum(qj * (qj - kj) for qj, kj in zip(q, k, strict=True)) / (config.scale**2 * math.sqrt(2))
-    weight = math.floor(config.scale / (1 + math.exp(difference)) + 0.5)
-    attention = Matrix(((config.scale, 0), (weight, config.scale - weight)))
+    causal_rows = []
+    for position, query in enumerate(x.rows):
+        exps = [
+            math.exp(sum(q * k for q, k in zip(query[:2], key[:2], strict=True)) / (config.scale**2 * math.sqrt(2)))
+            for key in x.rows[:position + 1]
+        ]
+        total = sum(exps)
+        weights = [math.floor(config.scale * value / total + 0.5) for value in exps[:-1]]
+        weights.append(config.scale - sum(weights))
+        causal_rows.append(tuple(weights + [0] * (len(x.rows) - len(weights))))
+    attention = Matrix(tuple(causal_rows))
     output = matrix(model["output_projection"], width)
     up = matrix(model["up"], hidden_width)
     down = matrix(model["down"], width)

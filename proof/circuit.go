@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	batch           = 2
 	fractionBits    = 16
 	valueBits       = 32
 	accumulatorBits = 120
@@ -160,9 +159,9 @@ func (c *projectionCircuit) defineStep(api frontend.API, project func(frontend.A
 	finalB := tensor{c.FinalB[:], inputWidth, rank}
 
 	// Statement tensor encoding proves the external entries are signed 32-bit.
-	// Widths up to 32, rank at most two, and batch two give fewer than 65
-	// signed triple-product terms per entry, plus the scaled frozen term.
-	// Their absolute values sum to less than 2^100,
+	// Widths up to 32, rank at most two, and batch at most four give up to
+	// 128 signed triple-product terms per entry, plus the scaled frozen term.
+	// Their absolute values sum to less than 2^101,
 	// so the field operations implement signed integers without modular aliasing.
 	quotients := [4][]frontend.Variable{c.Y[:], c.GradA[:], c.GradB[:], c.GradX[:]}
 	relations := project(api, base, a, b, x, g)
@@ -253,6 +252,9 @@ func configEncoding() []byte {
 	}
 	if poseidonStatements {
 		encoded = append(encoded, statementVersion...)
+	}
+	if batch != 2 {
+		encoded = binary.LittleEndian.AppendUint64(encoded, batch)
 	}
 	return encoded
 }
