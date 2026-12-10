@@ -1,4 +1,4 @@
-//go:build zkfed_reuse_statement && zkfed_poseidon_statement
+//go:build zkfed_reuse_statement && (zkfed_poseidon_statement || zkfed_packed_statement)
 
 package main
 

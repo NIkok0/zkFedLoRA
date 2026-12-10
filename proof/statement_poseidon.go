@@ -9,13 +9,18 @@ import (
 )
 
 const (
-	statementBaseDomain = 101 + iota
+	statementBaseDomain = statementDomainBase + iota
 	statementAdapterDomain
 	statementInputsDomain
 	statementStepDomain
 )
 
-const statementLimbBytes = 16
+const (
+	statementLimbBytes     = 16
+	statementValuesPerLimb = 7
+	statementValueRadix    = uint64(1) << valueBits
+	statementValueBias     = uint64(1) << (valueBits - 1)
+)
 
 func nativeStatementLimbs(data []byte) []fr.Element {
 	limbs := make([]fr.Element, 0, (len(data)+statementLimbBytes-1)/statementLimbBytes)
@@ -28,6 +33,19 @@ func nativeStatementLimbs(data []byte) []fr.Element {
 }
 
 func nativeStatementTensor(values []int64, rows, cols int) []fr.Element {
+	if packedStatementTensors {
+		fields := []fr.Element{fr.NewElement(uint64(rows)), fr.NewElement(uint64(cols))}
+		radix, bias := fr.NewElement(statementValueRadix), fr.NewElement(statementValueBias)
+		for start := 0; start < len(values); start += statementValuesPerLimb {
+			var limb, digit fr.Element
+			for _, value := range values[start:min(start+statementValuesPerLimb, len(values))] {
+				digit.SetInt64(value).Add(&digit, &bias)
+				limb.Mul(&limb, &radix).Add(&limb, &digit)
+			}
+			fields = append(fields, limb)
+		}
+		return fields
+	}
 	fields := make([]fr.Element, len(values)+2)
 	fields[0], fields[1] = fr.NewElement(uint64(rows)), fr.NewElement(uint64(cols))
 	for i, value := range values {
@@ -91,7 +109,20 @@ func circuitStatementTensor(api frontend.API, t tensor) []frontend.Variable {
 	for _, value := range t.values {
 		biasedBits(api, value, valueBits)
 	}
-	return append([]frontend.Variable{t.rows, t.cols}, t.values...)
+	fields := []frontend.Variable{t.rows, t.cols}
+	if !packedStatementTensors {
+		return append(fields, t.values...)
+	}
+	// The shape fixes the number of digits, including the final partial limb.
+	// Seven range-checked 32-bit digits fit below the BN254 scalar modulus.
+	for start := 0; start < len(t.values); start += statementValuesPerLimb {
+		var limb frontend.Variable = 0
+		for _, value := range t.values[start:min(start+statementValuesPerLimb, len(t.values))] {
+			limb = api.Add(api.Mul(limb, statementValueRadix), api.Add(value, statementValueBias))
+		}
+		fields = append(fields, limb)
+	}
+	return fields
 }
 
 func (c *projectionCircuit) bindPoseidonStatement(api frontend.API, base, a, b, x, g, finalA, finalB tensor) error {

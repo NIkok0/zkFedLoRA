@@ -15,21 +15,27 @@ from .decoder_rank_bench import verify_failure
 from .phase5_bench import append_csv, profiled_child
 
 
-def check_fixtures(fixtures: dict[str, Path], binaries: dict[str, Path], keys: dict[str, dict],
-                   env: dict[str, str]) -> str:
+def matching_training_fixture(fixtures) -> str:
     normalized = []
-    for name, fixture in fixtures.items():
+    for fixture in fixtures:
         witness = json.loads((fixture / "witness.json").read_text(encoding="utf-8"))
         witness.pop("salt")
         tokens = json.loads((fixture / "membership.json").read_text(encoding="utf-8"))["tokens"]
         model = json.loads((fixture / "model.json").read_text(encoding="utf-8"))
         normalized.append(dict(witness=witness, tokens=tokens, model=model))
+    if any(fixture != normalized[0] for fixture in normalized[1:]):
+        raise RuntimeError("statement versions use different arithmetic inputs or outputs")
+    return hashlib.sha256(json.dumps(normalized[0], sort_keys=True).encode()).hexdigest()
+
+
+def check_fixtures(fixtures: dict[str, Path], binaries: dict[str, Path], keys: dict[str, dict],
+                   env: dict[str, str]) -> str:
+    digest = matching_training_fixture(fixtures.values())
+    for name, fixture in fixtures.items():
         other = "sha256" if name == "poseidon2" else "poseidon2"
         verify_failure([str(binaries[other]), "verify-decoder-baseline", str(keys[other]["plain-low-rank"] / "vk.bin"),
                         str(fixture / "plan.bin"), str(fixture / "statement.bin"), str(fixture / "missing.bin")],
                        env, "invalid decoder statement framing")
-    if normalized[0] != normalized[1]:
-        raise RuntimeError("statement versions use different arithmetic inputs or outputs")
     fixture = fixtures["poseidon2"]
     raw = bytearray((fixture / "statement.bin").read_bytes())
     raw[-65:-33] = b"\xff" * 32
@@ -38,7 +44,7 @@ def check_fixtures(fixtures: dict[str, Path], binaries: dict[str, Path], keys: d
     verify_failure([str(binaries["poseidon2"]), "verify-decoder-baseline",
                     str(keys["poseidon2"]["plain-low-rank"] / "vk.bin"), str(fixture / "plan.bin"),
                     str(malformed), str(fixture / "missing.bin")], env, "non-canonical Poseidon2 statement digest")
-    return hashlib.sha256(json.dumps(normalized[0], sort_keys=True).encode()).hexdigest()
+    return digest
 
 
 def main(args: argparse.Namespace) -> None:
