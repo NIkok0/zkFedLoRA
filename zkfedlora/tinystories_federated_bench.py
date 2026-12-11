@@ -31,8 +31,8 @@ def encoded(adapter: Adapter) -> dict[str, list[int]]:
     return {"a": flatten(adapter.a), "b": flatten(adapter.b)}
 
 
-def adapter_from_json(data: dict) -> Adapter:
-    return Adapter(matrix(data["a"], WIDTH), matrix(data["b"], RANK))
+def adapter_from_json(data: dict, *, rank=RANK) -> Adapter:
+    return Adapter(matrix(data["a"], WIDTH), matrix(data["b"], rank))
 
 
 def read_json(path: Path):

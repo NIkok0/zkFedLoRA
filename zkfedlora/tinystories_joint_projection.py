@@ -5,12 +5,13 @@ import math
 from collections import defaultdict
 
 from .aggregation_error_bench import CONFIG
+from .arithmetic import Matrix
 from .decoder_round_parallel_bench import sha256
 from .decoder_round_smoke import write_json
 from .decoder_smoke import matrix
-from .layer import dense_step, low_rank_step
+from .layer import Adapter, dense_step, low_rank_step
 from .phase5_bench import append_csv
-from .tinystories_aggregation_loop import CLIENTS, DENOMINATOR, HELDOUT, STEPS, THRESHOLD, WIDTH, evaluate_windows
+from .tinystories_aggregation_loop import CLIENTS, DENOMINATOR, HELDOUT, RANK, STEPS, THRESHOLD, WIDTH, evaluate_windows
 from .tinystories_alignment_long_horizon import MODES, ROUNDS, csv_rows, digest_window, late_round_stability
 from .tinystories_alignment_replication import INITIAL_SEEDS, aggregate, initial_adapter, summarize
 from .tinystories_federated_bench import read_json
@@ -21,13 +22,13 @@ LAYERS = ("out_proj", "v_proj")
 AUDIT_ROUNDS = 2
 
 
-def joint_inputs(model_path, dataset, source, threads):
+def joint_inputs(model_path, dataset, source, threads, *, ranks=None):
     previous = read_json(source / "environment.json")
     for key, path in (("dataset_sha256", dataset), ("checkpoint_sha256", model_path / "pytorch_model.bin"),
                       ("tokenizer_sha256", model_path / "tokenizer.json")):
         if previous[key] != sha256(path):
             raise RuntimeError(f"joint experiment input differs from the long-horizon experiment: {key}")
-    model, tokenizer, projections, versions = load_training_projections(model_path, threads, LAYERS)
+    model, tokenizer, projections, versions = load_training_projections(model_path, threads, LAYERS, ranks=ranks)
     bases = {name: matrix(quantize(projection.layer.weight.T, CONFIG.scale), WIDTH)
              for name, projection in projections.items()}
     manifest = source / "data_windows.csv"
@@ -56,8 +57,20 @@ def joint_inputs(model_path, dataset, source, threads):
     return model, projections, bases, draws, [heldout[i] for i in range(HELDOUT)], metadata
 
 
-def joint_initial(seed):
-    return dict(zip(LAYERS, (initial_adapter(seed), initial_adapter(seed + 1000003)), strict=True))
+def joint_initial(seed, projections=None):
+    seeds = dict(zip(LAYERS, (seed, seed + 1000003), strict=True))
+    result = {}
+    for name, layer_seed in seeds.items():
+        adapter = initial_adapter(layer_seed)
+        rank = RANK if projections is None else projections[name].a.shape[0]
+        if rank == 2*RANK:
+            extra = initial_adapter(layer_seed + 2000003)
+            adapter = Adapter(Matrix(adapter.a.rows + extra.a.rows),
+                              Matrix(tuple(row + (0,)*RANK for row in adapter.b.rows)))
+        elif rank != RANK:
+            raise ValueError(f"joint initialization supports rank {RANK} or {2*RANK}")
+        result[name] = adapter
+    return result
 
 
 def set_joint(projections, adapters):
@@ -100,8 +113,8 @@ def joint_terminals(model, projections, bases, adapter, train, number, observe=N
     return terminals
 
 
-def simulate(model, projections, bases, seed, train, heldout, *, modes=MODES, rounds=ROUNDS):
-    initial = joint_initial(seed)
+def simulate(model, projections, bases, seed, train, heldout, *, modes=MODES, rounds=ROUNDS, diagnose=None):
+    initial = joint_initial(seed, projections)
     initial_nll = joint_nll(model, projections, initial, heldout)
     starts = dict.fromkeys(modes, initial)
     results, reference = [], []
@@ -119,8 +132,10 @@ def simulate(model, projections, bases, seed, train, heldout, *, modes=MODES, ro
             for name, (_, squared, drift) in choices.items():
                 row[f"{name}_squared_residual"] = squared
                 row[f"{name}_pre_q16_coordinate_drift"] = drift
+            if diagnose:
+                diagnose(row, terminals)
             results.append(row)
-            if mode == "aligned" and number <= AUDIT_ROUNDS:
+            if mode == "aligned":
                 reference.append((terminals, starts[mode], nll, choices))
     return results, reference
 

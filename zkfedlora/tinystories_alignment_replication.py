@@ -100,12 +100,13 @@ def numeric_terminals(model, projection, base, adapter, train, number):
 
 def aggregate(mode, terminals):
     target = weight_sum(terminals)
-    reference = adapter_from_json(factor_average(terminals))
+    rank = terminals[0].a.shape[0]
+    reference = adapter_from_json(factor_average(terminals), rank=rank)
     drift = 0.0
     if mode == "factor":
         candidate = reference
     else:
-        b, a = svd_factors(target, WEIGHTS, RANK)
+        b, a = svd_factors(target, WEIGHTS, rank)
         product = b @ a
         if mode != "balanced":
             _, a_ref = float_factors(reference)
@@ -113,7 +114,7 @@ def aggregate(mode, terminals):
             drift = float(np.linalg.norm(b @ a - product))
             if drift > 1e-12:
                 raise RuntimeError("coordinate change moved the pre-quantization weight update")
-        candidate = adapter_from_json(quantized_factors(b, a))
+        candidate = adapter_from_json(quantized_factors(b, a), rank=rank)
     squared = error_squared(target, candidate)
     if squared != gram_squared(terminals, candidate, WEIGHTS):
         raise RuntimeError("the integer Dense and Gram residuals differ")

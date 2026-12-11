@@ -141,7 +141,7 @@ def train_round(command, prove, workers, model, projection, base, adapter, train
 
 
 def finalize_round(command, local_keys, agg_keys, base, directory, private, schedule, next_plan, terminals, mode,
-                   *, candidate_builder=candidate_for):
+                   *, candidate_builder=candidate_for, rank=RANK):
     vk, agg_vk = local_keys / "vk.bin", agg_keys / "vk.bin"
     plan, submissions, receipt_path = (directory / name for name in ("plan.json", "submissions", "result.json"))
     if not receipt_path.exists():
@@ -155,11 +155,11 @@ def finalize_round(command, local_keys, agg_keys, base, directory, private, sche
     prove_ms, proof_bytes = 0.0, 0
     if mode == "gram":
         candidate_path = directory / "candidate.json"
-        candidate_raw = candidate_builder(target, WEIGHTS, RANK)
-        candidate = adapter_from_json(candidate_raw)
+        candidate_raw = candidate_builder(target, WEIGHTS, rank)
+        candidate = adapter_from_json(candidate_raw, rank=rank)
         squared = error_squared(target, candidate)
         if squared != gram_squared(terminals, candidate, WEIGHTS) or squared > THRESHOLD:
-            raise RuntimeError(f"rank-{RANK} candidate failed the preauthorized residual bound: {squared} > {THRESHOLD}")
+            raise RuntimeError(f"rank-{rank} candidate failed the preauthorized residual bound: {squared} > {THRESHOLD}")
         write_json(candidate_path, candidate_raw)
         agg_plan, proof = directory / "aggregation-plan.json", directory / "aggregation-proof.bin"
         private.mkdir(parents=True, exist_ok=True)
@@ -172,7 +172,7 @@ def finalize_round(command, local_keys, agg_keys, base, directory, private, sche
     else:
         candidate_path = directory / "candidate.json"
         write_json(candidate_path, receipt["adapter"])
-        candidate = adapter_from_json(receipt["adapter"])
+        candidate = adapter_from_json(receipt["adapter"], rank=rank)
         squared = error_squared(target, candidate)
         _, verify_advance_ms, _ = command("plan-next-decoder-round", vk, plan, submissions, receipt_path, schedule, next_plan)
     selected = read_json(next_plan)

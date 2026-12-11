@@ -37,7 +37,7 @@ def load_training_projection(model_path: Path, threads: int):
     return model, tokenizer, projections["out_proj"], versions
 
 
-def load_training_projections(model_path: Path, threads: int, names):
+def load_training_projections(model_path: Path, threads: int, names, *, ranks=None):
     import torch
     from torch import nn
     from transformers import AutoModelForCausalLM, AutoTokenizer, __version__ as transformers_version
@@ -53,11 +53,11 @@ def load_training_projections(model_path: Path, threads: int, names):
     scale = StepConfig().scale
 
     class LoRAProjection(nn.Module):
-        def __init__(self, layer):
+        def __init__(self, layer, rank):
             super().__init__()
             self.layer = layer
-            a = torch.randn((RANK, WIDTH), generator=generator, dtype=torch.float64) * 0.05
-            b = torch.randn((WIDTH, RANK), generator=generator, dtype=torch.float64) * 0.03
+            a = torch.randn((rank, WIDTH), generator=generator, dtype=torch.float64) * 0.05
+            b = torch.randn((WIDTH, rank), generator=generator, dtype=torch.float64) * 0.03
             self.a = nn.Parameter((a * scale + 0.5).floor() / scale)
             self.b = nn.Parameter((b * scale + 0.5).floor() / scale)
 
@@ -73,7 +73,7 @@ def load_training_projections(model_path: Path, threads: int, names):
         layer = getattr(attention, name)
         if (layer.in_features, layer.out_features) != (WIDTH, WIDTH):
             raise RuntimeError(f"expected a square width-{WIDTH} attention projection: {name}")
-        projections[name] = LoRAProjection(layer)
+        projections[name] = LoRAProjection(layer, RANK if ranks is None else ranks[name])
         setattr(attention, name, projections[name])
     return model, tokenizer, projections, dict(torch=torch.__version__, transformers=transformers_version)
 
