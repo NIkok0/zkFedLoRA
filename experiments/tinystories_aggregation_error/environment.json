@@ -1,0 +1,27 @@
+{
+  "width": 64,
+  "client_rank": 4,
+  "candidate_rank": 4,
+  "weights": [
+    1,
+    1
+  ],
+  "authorized_frobenius_tolerance": 0.002,
+  "gomaxprocs": 4,
+  "numpy": "2.3.5",
+  "constraints": {
+    "dense": 149380,
+    "low-rank": 106181
+  },
+  "executable_sha256": "f001f9bddbfd13237ede1610aff8aa6b5dc0501e41f7e6bd1b4d5b39e1d2d304",
+  "source_vk_sha256": "56ec266188daf5b333d20f716c2861fedc863340b238c4d57527c953143a78fe",
+  "source_genesis_sha256": "95a16c6f1a240e3a3bfde57b4cc864ed2d26ee97a19b9795e076b2b2a911d121",
+  "fft_domains": {
+    "dense": 262144,
+    "low-rank": 131072
+  },
+  "vk_sha256": {
+    "dense": "adf5367f7149af5339251f9dc34535e2a4bd93f57fdbfb3e66740c9bc598f0df",
+    "low-rank": "782994aaf9f4ba59d18637a7871ed643563faf761f202fa720ba9b0e142c56ea"
+  }
+}
