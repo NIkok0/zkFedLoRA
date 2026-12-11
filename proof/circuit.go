@@ -23,6 +23,7 @@ const (
 
 type projectionCircuit struct {
 	Dense         bool                 `gnark:"-"`
+	FixedBase     []int64              `gnark:"-"`
 	StatementHash [2]frontend.Variable `gnark:",public"`
 	Context       [contextSize]frontend.Variable
 	Salt          [32]frontend.Variable
@@ -151,6 +152,15 @@ func (c *projectionCircuit) defineStep(api frontend.API, project func(frontend.A
 	}
 
 	base := tensor{c.Base[:], inputWidth, outputWidth}
+	if c.FixedBase != nil {
+		if err := validateFixedBase(c.FixedBase); err != nil {
+			return err
+		}
+		for i, value := range c.FixedBase {
+			api.AssertIsEqual(base.values[i], value)
+		}
+		base = constantTensor(c.FixedBase, inputWidth, outputWidth)
+	}
 	a := tensor{c.A[:], rank, outputWidth}
 	b := tensor{c.B[:], inputWidth, rank}
 	x := tensor{c.X[:], batch, inputWidth}
@@ -186,7 +196,13 @@ func (c *projectionCircuit) defineStep(api frontend.API, project func(frontend.A
 	}
 
 	configHash := hashNative("unit-scale-centered-sgd", configEncoding())
-	baseHash := hash("base-projection", encodeTensor(api, bytesAPI, base))
+	var baseHash []uints.U8
+	if c.FixedBase != nil {
+		digest := baseProjectionDigest(c.FixedBase)
+		baseHash = uints.NewU8Array(digest[:])
+	} else {
+		baseHash = hash("base-projection", encodeTensor(api, bytesAPI, base))
+	}
 	startHash := hash("adapter", encodeTensor(api, bytesAPI, a), encodeTensor(api, bytesAPI, b))
 	inputHash := hash("projection-inputs", asBytes(bytesAPI, c.Salt[:]),
 		encodeTensor(api, bytesAPI, x), encodeTensor(api, bytesAPI, g))

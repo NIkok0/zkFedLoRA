@@ -1,0 +1,58 @@
+{
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "kernel": "6.18.64",
+  "gomaxprocs": 4,
+  "blocks": 6,
+  "warmups_per_mode": 1,
+  "initial_order": [
+    "plain-dense-variable",
+    "plain-low-rank-variable",
+    "linked-low-rank-variable",
+    "plain-dense-fixed",
+    "plain-low-rank-fixed",
+    "linked-low-rank-fixed"
+  ],
+  "sha256": {
+    "binary": "15b1163e2402ea38eace43cf54fd7e4bc5430b8481bad02e7ada56ffcaf02232",
+    "plain-dense-variable/circuit.bin": "3b4d33ce713af06374f420622770edcbe30cc01b92a26304aae9a89c3b6fa7e1",
+    "plain-dense-variable/pk.bin": "3989c59f7705e06bfe2216c7863c999991df3bbac8ba00403dba8db4429d9fef",
+    "plain-dense-variable/vk.bin": "f0b1bdd5f2f1a0bd545ac9ba31939646952c0885a5ba53ab241fdcb62e0d2aef",
+    "plain-low-rank-variable/circuit.bin": "13304a65db60226287e3559fe1a70829094f993405ab68eaa474cab2071761c7",
+    "plain-low-rank-variable/pk.bin": "f9bcb4e035519e22a9188389e0fd306eb03d519c754f5bb766882b7a86691399",
+    "plain-low-rank-variable/vk.bin": "bda31d0e9c9c17f8955fd56ce7d715eb75d810d9f4e1cad803bde41978600308",
+    "linked-low-rank-variable/circuit.bin": "50e18e777de04a030c06fe88aeeec04f20f1fd73131c12c4d9aea9f7a7a44341",
+    "linked-low-rank-variable/pk.bin": "ae32e83b146201e3f2e69d715b17c430bfef16ea4648abb693796d68475f80bc",
+    "linked-low-rank-variable/vk.bin": "9fb480943ab3f1ce69a861f8654a1d2a7984a54594bc1129de675ba7d49fa000",
+    "plain-dense-fixed/circuit.bin": "9a7065ac83b2e9b4dba68067e3d94666abcbdc87e3a8aafc897b2f72a0823089",
+    "plain-dense-fixed/pk.bin": "5a66d42130c7c58c0b8bde78fb7eef019495c8b4bd815bcaf225e4bf933f50a7",
+    "plain-dense-fixed/vk.bin": "dadb6636810aabb34eeab6d342237bfd7cd5c454ef005e1358ac7e518a2e187d",
+    "plain-low-rank-fixed/circuit.bin": "ddc64c153173cb369d0658ff54fe64b312de6fbab4cb17451c05d27bf72a042c",
+    "plain-low-rank-fixed/pk.bin": "7813adfaa1a8bc040e351a4ac0b239762a9626ab0928d666696f73a7f4356d91",
+    "plain-low-rank-fixed/vk.bin": "b3f3cc51101c599a9287527975e282583437d85414a6190fe21e6b7002fd0062",
+    "linked-low-rank-fixed/circuit.bin": "41e7baed04d4edb11bc35d01582c6324fe6378d2765abfe62f496643fa9448c7",
+    "linked-low-rank-fixed/pk.bin": "d4abc6571575c971599d190977779a0a5a84bc5cce7c3124913ca728c6259364",
+    "linked-low-rank-fixed/vk.bin": "5b1c32df53da30a7cd964d47a0983a82fc1f0e267b02779b3bb327fbaa885f02"
+  },
+  "fft_domain_cardinality": {
+    "plain-dense-variable": 524288,
+    "plain-low-rank-variable": 524288,
+    "linked-low-rank-variable": 524288,
+    "plain-dense-fixed": 262144,
+    "plain-low-rank-fixed": 262144,
+    "linked-low-rank-fixed": 524288
+  },
+  "positions": 8,
+  "token_window": [
+    2,
+    0,
+    1,
+    3,
+    0,
+    1,
+    2,
+    3,
+    0
+  ],
+  "fixed_base_file_sha256": "26fc9f43e0fa456178daca6358a3135bdc240df390b9b9e2e7a5e8927941bf92",
+  "normalized_fixture_sha256": "ed5d20b2b82b5bcb6dd9be650f2775a5672adb89112db0c6fdde228d40965dfb"
+}

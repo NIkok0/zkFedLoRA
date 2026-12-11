@@ -265,14 +265,14 @@ func run(args []string) error {
 	if len(args) == 2 && args[0] == "decoder-fixture" {
 		return decoderFixture(args[1])
 	}
-	if len(args) == 2 && args[0] == "setup-decoder" {
-		return setup(args[1], &decoderCircuit{})
+	if (len(args) == 2 || len(args) == 3) && args[0] == "setup-decoder" {
+		return setupDecoder(args[1], "linked", args[2:])
 	}
-	if len(args) == 3 && args[0] == "setup-decoder-baseline" {
+	if (len(args) == 3 || len(args) == 4) && args[0] == "setup-decoder-baseline" {
 		if args[2] != "dense" && args[2] != "low-rank" {
 			return fmt.Errorf("decoder baseline expects dense or low-rank")
 		}
-		return setup(args[1], &plainDecoderCircuit{Step: projectionCircuit{Dense: args[2] == "dense"}})
+		return setupDecoder(args[1], "plain-"+args[2], args[3:])
 	}
 	if len(args) == 2 && args[0] == "decoder-constraints" {
 		cs := groth16.NewCS(curve)
@@ -282,8 +282,12 @@ func run(args []string) error {
 		fmt.Printf("Decoder rank=%d constraints=%d\n", rank, cs.GetNbConstraints())
 		return nil
 	}
-	if len(args) == 2 && args[0] == "profile-decoder-constraints" {
-		return profileDecoderConstraints(args[1])
+	if (len(args) == 2 || len(args) == 3) && args[0] == "profile-decoder-constraints" {
+		base, err := readOptionalFixedBase(args[2:])
+		if err != nil {
+			return err
+		}
+		return profileDecoderConstraints(args[1], base)
 	}
 	if len(args) == 6 && args[0] == "prove-decoder" {
 		return proveDecoder(args[1], args[2], args[3], args[4], args[5])
@@ -321,7 +325,7 @@ func run(args []string) error {
 	if len(args) == 4 && args[0] == "verify" {
 		return verify(args[1], args[2], args[3])
 	}
-	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS | setup-decoder-baseline KEYS dense|low-rank | decoder-constraints KEYS | profile-decoder-constraints MODE | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | serve-decoder-prover KEYS | serve-decoder-baseline KEYS | verify-decoder VK PLAN STATEMENT BUNDLE | verify-decoder-baseline VK PLAN STATEMENT PROOF | decoder-round-fixture DIR | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR | init-decoder-store VK PLAN STORE | decoder-store-status STORE | decoder-store-plan STORE | open-decoder-store-round STORE SCHEDULE | finalize-decoder-store-round STORE ROUND SUBMISSIONS | audit-decoder-store VK GENESIS CHAIN_SCHEDULE STORE")
+	return fmt.Errorf("usage: zkfed-proof setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS [BASE_JSON] | setup-decoder-baseline KEYS dense|low-rank [BASE_JSON] | decoder-constraints KEYS | profile-decoder-constraints MODE [BASE_JSON] | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | serve-decoder-prover KEYS | serve-decoder-baseline KEYS | verify-decoder VK PLAN STATEMENT BUNDLE | verify-decoder-baseline VK PLAN STATEMENT PROOF | decoder-round-fixture DIR | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR | init-decoder-store VK PLAN STORE | decoder-store-status STORE | decoder-store-plan STORE | open-decoder-store-round STORE SCHEDULE | finalize-decoder-store-round STORE ROUND SUBMISSIONS | audit-decoder-store VK GENESIS CHAIN_SCHEDULE STORE")
 }
 
 func main() {

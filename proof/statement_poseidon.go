@@ -138,7 +138,17 @@ func (c *projectionCircuit) bindPoseidonStatement(api frontend.API, base, a, b, 
 		}
 		return hasher.Sum()
 	}
-	baseHash := hash(statementBaseDomain, circuitStatementTensor(api, base))
+	var baseHash frontend.Variable
+	if c.FixedBase != nil {
+		digest := baseProjectionDigest(c.FixedBase)
+		var value fr.Element
+		if err := value.SetBytesCanonical(digest[:]); err != nil {
+			return err
+		}
+		baseHash = value
+	} else {
+		baseHash = hash(statementBaseDomain, circuitStatementTensor(api, base))
+	}
 	startHash := hash(statementAdapterDomain, circuitStatementTensor(api, a), circuitStatementTensor(api, b))
 	inputHash := hash(statementInputsDomain, circuitStatementLimbs(api, c.Salt[:]),
 		circuitStatementTensor(api, x), circuitStatementTensor(api, g))

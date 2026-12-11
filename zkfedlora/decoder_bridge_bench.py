@@ -36,6 +36,7 @@ def key_domain_cardinality(path: Path) -> int:
 
 def run(args: argparse.Namespace, work: Path, configs: dict, env: dict[str, str], *,
         fixtures: dict[str, Path] | None = None,
+        fixed_bases: dict[str, Path] | None = None,
         compared: tuple[str, str] = ("full-bridge", "reuse-bridge"), width: int = 8) -> None:
     verifier = work / "verifier"
     if fixtures is None:
@@ -115,7 +116,9 @@ def run(args: argparse.Namespace, work: Path, configs: dict, env: dict[str, str]
         else:
             for one, other in (compared, compared[::-1]):
                 if fixtures[one] == fixtures[other]:
-                    verify_failure([*commands[one], str(first_proofs[other])], env, "invalid linked training frame")
+                    diagnostic = ("invalid decoder training proof" if fixed_bases is not None
+                                  else "invalid linked training frame")
+                    verify_failure([*commands[one], str(first_proofs[other])], env, diagnostic)
                 else:
                     verify_failure([*commands[one][:3], *commands[other][3:], str(first_proofs[other])],
                                    env, "invalid decoder statement framing")
@@ -134,11 +137,11 @@ def run(args: argparse.Namespace, work: Path, configs: dict, env: dict[str, str]
         }])
         exe, _ = configs[mode]
         circuit_mode = "linked"
-        if mode == "plain-dense":
-            circuit_mode = mode
+        if mode.startswith("plain-dense"):
+            circuit_mode = "plain-dense"
         elif mode.startswith("plain-"):
             circuit_mode = "plain-low-rank"
-        measured = profile(exe, width, circuit_mode, env)
+        measured = profile(exe, width, circuit_mode, env, (fixed_bases or {}).get(mode))
         if measured[-1]["cumulative"] != counts[mode]:
             raise RuntimeError("constraint profile does not match the proving key")
         append_csv(args.output / "constraints.csv", [{"bridge_mode": mode, **stage} for stage in measured])

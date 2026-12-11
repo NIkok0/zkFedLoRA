@@ -15,8 +15,11 @@ CSV_FIELDS = ("model_width", "projection_width", "rank", "mode", "stage", "const
 BRIDGE_STAGES = {"trace_hash_and_batch", "mask_hash", "bridge_response"}
 
 
-def profile(executable: Path, width: int, mode: str, env: dict[str, str]) -> list[dict]:
-    output, _, _ = profiled_child([str(executable.resolve()), "profile-decoder-constraints", mode], env)
+def profile(executable: Path, width: int, mode: str, env: dict[str, str], fixed_base: Path | None = None) -> list[dict]:
+    command = [str(executable.resolve()), "profile-decoder-constraints", mode]
+    if fixed_base is not None:
+        command.append(str(fixed_base.resolve()))
+    output, _, _ = profiled_child(command, env)
     previous = 0
     rows = []
     for line in output.splitlines():

@@ -63,19 +63,10 @@ func compileDecoderPrefix(circuit frontend.Circuit, stage string) (int, error) {
 	return cs.GetNbConstraints(), nil
 }
 
-func profileDecoderConstraints(mode string) error {
-	var makeCircuit func() frontend.Circuit
+func profileDecoderConstraints(mode string, fixedBase []int64) error {
 	stages := []string{"projection_products", "q16_rescale_and_sgd", "statement_hash_and_encoding"}
-	switch mode {
-	case "linked":
-		makeCircuit = func() frontend.Circuit { return &decoderCircuit{} }
+	if mode == "linked" {
 		stages = append(stages, "trace_hash_and_batch", "mask_hash", "bridge_response")
-	case "plain-low-rank", "plain-dense":
-		makeCircuit = func() frontend.Circuit {
-			return &plainDecoderCircuit{Step: projectionCircuit{Dense: mode == "plain-dense"}}
-		}
-	default:
-		return fmt.Errorf("unknown decoder constraint profile %q", mode)
 	}
 	stages = append(stages, "merkle_membership", "decoder_training")
 	previous := 0
@@ -84,7 +75,11 @@ func profileDecoderConstraints(mode string) error {
 		if i == len(stages)-1 {
 			cutoff = ""
 		}
-		cumulative, err := compileDecoderPrefix(makeCircuit(), cutoff)
+		circuit, err := decoderSetupCircuit(mode, fixedBase)
+		if err != nil {
+			return err
+		}
+		cumulative, err := compileDecoderPrefix(circuit, cutoff)
 		if err != nil {
 			return fmt.Errorf("compile through %s: %w", stage, err)
 		}
