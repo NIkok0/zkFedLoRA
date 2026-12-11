@@ -48,13 +48,19 @@ def check_training_reference(fixture: Path) -> None:
         return config.rescale(left.matmul(right), config.scale)
 
     causal_rows = []
+    exp_bits = model.get("attention_exp_fraction_bits")
     for position, query in enumerate(x.rows):
         exps = [
             math.exp(sum(q * k for q, k in zip(query[:2], key[:2], strict=True)) / (config.scale**2 * math.sqrt(2)))
             for key in x.rows[:position + 1]
         ]
-        total = sum(exps)
-        weights = [math.floor(config.scale * value / total + 0.5) for value in exps[:-1]]
+        if exp_bits is None:
+            total = sum(exps)
+            weights = [math.floor(config.scale * value / total + 0.5) for value in exps[:-1]]
+        else:
+            scores = [math.floor(value * (1 << exp_bits) + 0.5) for value in exps]
+            normalizer = sum(scores)
+            weights = [(2 * config.scale * value + normalizer) // (2 * normalizer) for value in scores[:-1]]
         weights.append(config.scale - sum(weights))
         causal_rows.append(tuple(weights + [0] * (len(x.rows) - len(weights))))
     attention = Matrix(tuple(causal_rows))

@@ -226,7 +226,10 @@ func (c *decoderCircuit) defineBatchTraining(api frontend.API, step *projectionC
 			api.AssertIsEqual(x.at(row, col), value)
 		}
 	}
-	attn := c.circuitAttention(api, choices)
+	attn, err := c.circuitAttention(api, choices)
+	if err != nil {
+		return err
+	}
 	labels := tensor{make([]frontend.Variable, 0, batch*decoderVocab), batch, decoderVocab}
 	for i := 1; i < decoderTokens; i++ {
 		for _, chosen := range choices[i] {
@@ -245,7 +248,10 @@ func (c *decoderCircuit) defineBatchTraining(api frontend.API, step *projectionC
 	return nil
 }
 
-func (c *decoderCircuit) circuitAttention(api frontend.API, choices [decoderTokens][decoderVocab]frontend.Variable) tensor {
+func (c *decoderCircuit) circuitAttention(api frontend.API, choices [decoderTokens][decoderVocab]frontend.Variable) (tensor, error) {
+	if batch == 8 {
+		return circuitFixedAttention(api, choices)
+	}
 	q := frontend.Variable(0)
 	for i, row := range decoderAttention {
 		for j, value := range row {
@@ -254,7 +260,7 @@ func (c *decoderCircuit) circuitAttention(api frontend.API, choices [decoderToke
 	}
 	secondRowLast := api.Sub(scale, q)
 	if batch == 2 {
-		return tensor{[]frontend.Variable{scale, 0, q, secondRowLast}, batch, batch}
+		return tensor{[]frontend.Variable{scale, 0, q, secondRowLast}, batch, batch}, nil
 	}
 
 	values := make([]frontend.Variable, batch*batch)
@@ -296,7 +302,7 @@ func (c *decoderCircuit) circuitAttention(api frontend.API, choices [decoderToke
 			values[row*batch+col] = api.FromBinary(bits[col*weightBits : (col+1)*weightBits]...)
 		}
 	}
-	return tensor{values, batch, batch}
+	return tensor{values, batch, batch}, nil
 }
 
 func decoderInput(tokens []int) []int64 {
@@ -313,7 +319,12 @@ func decoderReference(tokens []int, y []frontend.Variable) (g, trace []frontend.
 	x := constantTensor(decoderInput(tokens), batch, inputWidth)
 	weights := make([]int64, batch*batch)
 	for row := 0; row < batch; row++ {
-		copy(weights[row*batch:], decoderAttentionRow(tokens[:row+1]))
+		prefix := tokens[:row+1]
+		if batch == 8 {
+			copy(weights[row*batch:], decoderFixedAttentionRow(prefix))
+		} else {
+			copy(weights[row*batch:], decoderAttentionRow(prefix))
+		}
 	}
 	attn := constantTensor(weights, batch, batch)
 	labelValues := make([]int64, batch*decoderVocab)

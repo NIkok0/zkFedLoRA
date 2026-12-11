@@ -161,11 +161,15 @@ func decoderFixture(directory string) error {
 	if _, err := writeDecoderFixture(directory, corpus, slot, context); err != nil {
 		return err
 	}
-	return saveFixtureJSON(filepath.Join(directory, "model.json"), map[string]any{
+	model := map[string]any{
 		"input_width": inputWidth, "output_width": outputWidth, "hidden_width": decoderHidden, "vocab": decoderVocab,
 		"embeddings": decoderEmbeddings, "position": decoderPosition, "output_projection": decoderOutput,
 		"up": decoderUp, "down": decoderDown, "head": decoderHead,
-	})
+	}
+	if batch == 8 {
+		model["attention_exp_fraction_bits"] = decoderExpFractionBits
+	}
+	return saveFixtureJSON(filepath.Join(directory, "model.json"), model)
 }
 
 type decoderFixtureArtifacts struct {
