@@ -1,0 +1,17 @@
+bridge_mode,model_width,projection_width,rank,mode,stage,constraints,cumulative
+sponge,32,32,2,linked,projection_products,1024,1024
+sponge,32,32,2,linked,q16_rescale_and_sgd,48640,49664
+sponge,32,32,2,linked,statement_hash_and_encoding,51722,101386
+sponge,32,32,2,linked,trace_hash_and_batch,20832,122218
+sponge,32,32,2,linked,mask_hash,22969,145187
+sponge,32,32,2,linked,bridge_response,512,145699
+sponge,32,32,2,linked,merkle_membership,2798,148497
+sponge,32,32,2,linked,decoder_training,99922,248419
+merkle-damgard,32,32,2,linked,projection_products,1024,1024
+merkle-damgard,32,32,2,linked,q16_rescale_and_sgd,48640,49664
+merkle-damgard,32,32,2,linked,statement_hash_and_encoding,51722,101386
+merkle-damgard,32,32,2,linked,trace_hash_and_batch,42324,143710
+merkle-damgard,32,32,2,linked,mask_hash,47989,191699
+merkle-damgard,32,32,2,linked,bridge_response,512,192211
+merkle-damgard,32,32,2,linked,merkle_membership,2798,195009
+merkle-damgard,32,32,2,linked,decoder_training,99922,294931

@@ -34,6 +34,7 @@ def main(args: argparse.Namespace) -> None:
                                  fixed_base_file_sha256=hashlib.sha256(base_bytes).hexdigest(),
                                  normalized_fixture_sha256=matching_training_fixture((fixture,)))
         run(args, work, configs, env, fixtures=dict.fromkeys(configs, fixture), fixed_bases=fixed_bases,
+            cross_proof_diagnostic="invalid decoder training proof",
             compared=("linked-low-rank-variable", "linked-low-rank-fixed"), width=32)
 
 

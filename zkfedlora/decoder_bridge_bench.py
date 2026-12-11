@@ -37,6 +37,7 @@ def key_domain_cardinality(path: Path) -> int:
 def run(args: argparse.Namespace, work: Path, configs: dict, env: dict[str, str], *,
         fixtures: dict[str, Path] | None = None,
         fixed_bases: dict[str, Path] | None = None,
+        cross_proof_diagnostic: str = "invalid linked training frame",
         compared: tuple[str, str] = ("full-bridge", "reuse-bridge"), width: int = 8) -> None:
     verifier = work / "verifier"
     if fixtures is None:
@@ -116,9 +117,7 @@ def run(args: argparse.Namespace, work: Path, configs: dict, env: dict[str, str]
         else:
             for one, other in (compared, compared[::-1]):
                 if fixtures[one] == fixtures[other]:
-                    diagnostic = ("invalid decoder training proof" if fixed_bases is not None
-                                  else "invalid linked training frame")
-                    verify_failure([*commands[one], str(first_proofs[other])], env, diagnostic)
+                    verify_failure([*commands[one], str(first_proofs[other])], env, cross_proof_diagnostic)
                 else:
                     verify_failure([*commands[one][:3], *commands[other][3:], str(first_proofs[other])],
                                    env, "invalid decoder statement framing")

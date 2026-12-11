@@ -9,7 +9,6 @@ import (
 	"github.com/consensys/gnark-crypto/ecc"
 	"github.com/consensys/gnark-crypto/ecc/bn254"
 	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
-	nativePoseidon "github.com/consensys/gnark-crypto/ecc/bn254/fr/poseidon2"
 	"github.com/consensys/gnark/backend/groth16"
 	"github.com/consensys/gnark/frontend"
 
@@ -81,41 +80,39 @@ func matrixInputs(step projectionCircuit) (opening.ProjectionInputs, error) {
 }
 
 func nativeTraceDigest(c *linkedCircuit, salt fr.Element) (fr.Element, error) {
-	h := nativePoseidon.NewHasher()
+	fields := []fr.Element{fr.NewElement(traceDomain), salt}
 	if packedBridgeTrace {
 		relations, err := nativeEffectiveTrace(c)
 		if err != nil {
 			return fr.Element{}, err
 		}
-		h.WriteElements(fr.NewElement(traceDomain), salt, fr.NewElement(uint64(len(relations))))
+		fields = append(fields, fr.NewElement(uint64(len(relations))))
 		for _, relation := range relations {
 			packed, err := nativePackedTrace(relation)
 			if err != nil {
 				return fr.Element{}, err
 			}
-			h.WriteElement(fr.NewElement(uint64(len(relation))))
-			h.WriteElements(packed...)
+			fields = append(fields, fr.NewElement(uint64(len(relation))))
+			fields = append(fields, packed...)
 		}
-		return h.SumDigest(), nil
+		return nativeBridgeDigest(fields), nil
 	}
 	trace := c.trace()[firstTraceHashedTensor:]
-	h.WriteElements(fr.NewElement(traceDomain), salt, fr.NewElement(uint64(len(trace))))
+	fields = append(fields, fr.NewElement(uint64(len(trace))))
 	for _, values := range trace {
 		converted, err := nativeValues(values)
 		if err != nil {
 			return fr.Element{}, err
 		}
-		h.WriteElement(fr.NewElement(uint64(len(values))))
-		h.WriteElements(converted...)
+		fields = append(fields, fr.NewElement(uint64(len(values))))
+		fields = append(fields, converted...)
 	}
-	return h.SumDigest(), nil
+	return nativeBridgeDigest(fields), nil
 }
 
 func nativeMaskDigest(mask []fr.Element, salt fr.Element) fr.Element {
-	h := nativePoseidon.NewHasher()
-	h.WriteElements(fr.NewElement(maskDomain), salt, fr.NewElement(uint64(len(mask))))
-	h.WriteElements(mask...)
-	return h.SumDigest()
+	fields := []fr.Element{fr.NewElement(maskDomain), salt, fr.NewElement(uint64(len(mask)))}
+	return nativeBridgeDigest(append(fields, mask...))
 }
 
 func linkChallenge(label string, message []byte) (fr.Element, error) {

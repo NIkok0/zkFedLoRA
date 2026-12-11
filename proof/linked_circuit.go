@@ -1,14 +1,10 @@
 package main
 
-import (
-	"github.com/consensys/gnark/frontend"
-	"github.com/consensys/gnark/std/hash/poseidon2"
-)
+import "github.com/consensys/gnark/frontend"
 
 const (
 	bridgeWidth      = outputWidth
 	bridgeVectorSize = batch * bridgeWidth
-	maskDomain       = 2
 )
 
 // The eight tensors are ordered as X, G, A, B, DeltaY, GradA, GradB, DeltaX.
@@ -87,7 +83,7 @@ func (c *linkedCircuit) Define(api frontend.API) error {
 
 func (c *linkedCircuit) bindTrace(api frontend.API, relations [4]tensor) error {
 	trace := c.trace()
-	traceHasher, err := poseidon2.New(api)
+	traceHasher, err := newBridgeCircuitHasher(api)
 	if err != nil {
 		return err
 	}
@@ -117,7 +113,7 @@ func (c *linkedCircuit) bindTrace(api frontend.API, relations [4]tensor) error {
 	if err := checkpointConstraints(api, "trace_hash_and_batch"); err != nil {
 		return err
 	}
-	maskHasher, err := poseidon2.New(api)
+	maskHasher, err := newBridgeCircuitHasher(api)
 	if err != nil {
 		return err
 	}

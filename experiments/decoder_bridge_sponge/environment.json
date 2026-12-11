@@ -1,0 +1,45 @@
+{
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "kernel": "6.18.64",
+  "gomaxprocs": 4,
+  "blocks": 8,
+  "warmups_per_mode": 1,
+  "initial_order": [
+    "merkle-damgard",
+    "sponge"
+  ],
+  "sha256": {
+    "merkle-damgard": "3426ff1518e14f624dd413a9dfc4a0a3cf72b4c00e995b23f383dd44c54f19c4",
+    "sponge": "0cbb288427c9d9f3d3d7b55a8f041f299a75198a392b91c23c188f481bebaaa3",
+    "merkle-damgard/circuit.bin": "41e7baed04d4edb11bc35d01582c6324fe6378d2765abfe62f496643fa9448c7",
+    "merkle-damgard/pk.bin": "4aa7e0e7e237050d9d8b28bfa1012111dd195cdf9f739e6ab3fddc157597578a",
+    "merkle-damgard/vk.bin": "797f70aac150bdcbeb2f5f995ad65035079c6952e632dd753e92d02d7ee36fa3",
+    "sponge/circuit.bin": "2b1794689c590579bf49d8be4aba12f4103a6743a10d741a1e0b82abc6f52cdf",
+    "sponge/pk.bin": "dbc26927e85566f21317a73f8c1996f8018042ecccfead021f4d7ba22cbb64b9",
+    "sponge/vk.bin": "417817c64028a42515203adb87a31798cd6481fb0e318f370202d1696c912013"
+  },
+  "fft_domain_cardinality": {
+    "merkle-damgard": 524288,
+    "sponge": 262144
+  },
+  "positions": 8,
+  "token_window": [
+    2,
+    0,
+    1,
+    3,
+    0,
+    1,
+    2,
+    3,
+    0
+  ],
+  "fixed_base_file_sha256": "26fc9f43e0fa456178daca6358a3135bdc240df390b9b9e2e7a5e8927941bf92",
+  "normalized_fixture_sha256": "ed5d20b2b82b5bcb6dd9be650f2775a5672adb89112db0c6fdde228d40965dfb",
+  "sponge_parameters": {
+    "width": 4,
+    "rate": 3,
+    "full_rounds": 8,
+    "partial_rounds": 56
+  }
+}
