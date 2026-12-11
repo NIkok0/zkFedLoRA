@@ -32,22 +32,28 @@ def transform_factors(b, a, change):
     return np.linalg.solve(change.T, b.T).T, change @ a
 
 
+def coordinate_map(a, a_ref, mode):
+    if mode == "orthogonal":
+        u, _, vh = np.linalg.svd(a_ref @ a.T, full_matrices=False)
+        change = u @ vh
+    elif mode == "aligned":
+        change = np.linalg.lstsq(a.T, a_ref.T, rcond=None)[0].T
+    else:
+        raise ValueError(f"unknown coordinate alignment: {mode}")
+    if not np.isfinite(change).all() or np.linalg.cond(change) > 1e4:
+        raise RuntimeError(f"ill-conditioned LoRA coordinate map: {mode}")
+    return change
+
+
 def first_round_variants(target, factor, balanced_raw, output):
     b, a = svd_factors(target, WEIGHTS, RANK)
     b_ref, a_ref = float_factors(factor)
     if quantized_factors(b, a) != balanced_raw:
         raise RuntimeError("SVD reconstruction differs from the audited balanced candidate")
-    u, _, vh = np.linalg.svd(a_ref @ a.T, full_matrices=False)
-    rotation = u @ vh
-    maps = {
-        "orthogonal": rotation,
-        "aligned": np.linalg.lstsq(a.T, a_ref.T, rcond=None)[0].T,
-    }
+    maps = {mode: coordinate_map(a, a_ref, mode) for mode in ("orthogonal", "aligned")}
     expected_product = b @ a
     candidates = {"factor": factor, "balanced": adapter_from_json(balanced_raw)}
     for mode, change in maps.items():
-        if not np.isfinite(change).all() or np.linalg.cond(change) > 1e4:
-            raise RuntimeError(f"ill-conditioned LoRA coordinate map: {mode}")
         candidates[mode] = adapter_from_json(quantized_factors(*transform_factors(b, a, change)))
     balanced = candidates["balanced"]
     weighted_balanced = balanced.b.matmul(balanced.a).map(lambda value: len(CLIENTS)*value)
