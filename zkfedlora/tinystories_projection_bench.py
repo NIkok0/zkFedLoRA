@@ -68,15 +68,22 @@ def load_training_projection(model_path: Path, threads: int):
     return model, tokenizer, projection, dict(torch=torch.__version__, transformers=transformers_version)
 
 
+def set_projection_adapter(projection, adapter: Adapter) -> None:
+    import torch
+
+    scale = StepConfig().scale
+    with torch.no_grad():
+        projection.a.copy_(torch.tensor(adapter.a.rows, dtype=torch.float64) / scale)
+        projection.b.copy_(torch.tensor(adapter.b.rows, dtype=torch.float64) / scale)
+
+
 def training_trace(model, projection, ids: list[int], adapter: Adapter | None = None):
     import torch
     from torch.nn import functional as fs
 
     scale = StepConfig().scale
     if adapter is not None:
-        with torch.no_grad():
-            projection.a.copy_(torch.tensor(adapter.a.rows, dtype=torch.float64) / scale)
-            projection.b.copy_(torch.tensor(adapter.b.rows, dtype=torch.float64) / scale)
+        set_projection_adapter(projection, adapter)
     inputs = torch.tensor([ids[:-1]], dtype=torch.long)
     labels = torch.tensor(ids[1:], dtype=torch.long)
     model.zero_grad(set_to_none=True)

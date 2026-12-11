@@ -236,36 +236,45 @@ func benchmarkResidentAggregationError(keys, plan, witness, output string, repea
 }
 
 func verifyAggregationError(key, receiptPath, planPath, candidatePath, proofPath string) error {
-	p, c, err := loadAggregationErrorPlan(planPath)
-	if err != nil {
-		return err
-	}
 	var receipt roundResult
 	if err := readRoundJSON(receiptPath, maxRoundJSON, &receipt); err != nil {
 		return err
 	}
-	if p.RoundState != receipt.StateDigest || len(receipt.Accepted) != len(p.Clients) {
-		return fmt.Errorf("plan differs from the audited round receipt")
-	}
-	for i, source := range receipt.Accepted {
-		if source.ID != p.Clients[i].ID || source.AdapterDigest != p.Clients[i].AdapterDigest {
-			return fmt.Errorf("plan differs from the audited round clients")
-		}
-	}
-	var candidate roundAdapter
-	if err := readRoundJSON(candidatePath, maxRoundAdapterJSON, &candidate); err != nil {
-		return err
-	}
-	if !candidate.valid() || p.CandidateDigest != hexDigest(candidate.digest()) {
-		return fmt.Errorf("published adapter differs from the authorized candidate")
-	}
-	proof, err := readLimited(proofPath, maxArithmeticProof)
+	p, c, err := loadAggregationErrorPlan(planPath)
 	if err != nil {
 		return err
 	}
-	if err := verifyGroth16(key, &c, proof); err != nil {
-		return fmt.Errorf("invalid aggregation error proof: %w", err)
+	if _, err := checkAggregationError(key, receipt, p, &c, candidatePath, proofPath); err != nil {
+		return err
 	}
 	fmt.Printf("ACCEPT AGGREGATION ERROR %s threshold=%s\n", p.RoundState, p.MaxSquaredResidual)
 	return nil
+}
+
+func checkAggregationError(key string, receipt roundResult, p aggregationErrorPlan, c *aggregationErrorCircuit,
+	candidatePath, proofPath string,
+) (roundAdapter, error) {
+	var candidate roundAdapter
+	if p.RoundState != receipt.StateDigest || len(receipt.Accepted) != len(p.Clients) {
+		return candidate, fmt.Errorf("plan differs from the audited round receipt")
+	}
+	for i, source := range receipt.Accepted {
+		if source.ID != p.Clients[i].ID || source.AdapterDigest != p.Clients[i].AdapterDigest {
+			return candidate, fmt.Errorf("plan differs from the audited round clients")
+		}
+	}
+	if err := readRoundJSON(candidatePath, maxRoundAdapterJSON, &candidate); err != nil {
+		return candidate, err
+	}
+	if !candidate.valid() || p.CandidateDigest != hexDigest(candidate.digest()) {
+		return candidate, fmt.Errorf("published adapter differs from the authorized candidate")
+	}
+	proof, err := readLimited(proofPath, maxArithmeticProof)
+	if err != nil {
+		return candidate, err
+	}
+	if err := verifyGroth16(key, c, proof); err != nil {
+		return candidate, fmt.Errorf("invalid aggregation error proof: %w", err)
+	}
+	return candidate, nil
 }

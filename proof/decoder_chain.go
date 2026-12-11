@@ -87,6 +87,12 @@ func decoderRoundDir(root string, round uint64) string {
 }
 
 func verifyDecoderChain(keyPath, genesisPath, schedulePath, root string) error {
+	return verifyDecoderChainWith(keyPath, genesisPath, schedulePath, root, nil)
+}
+
+func verifyDecoderChainWith(keyPath, genesisPath, schedulePath, root string,
+	finalize func(roundResult, string) (roundResult, error),
+) error {
 	expected, err := readRoundAuthorization(genesisPath)
 	if err != nil {
 		return err
@@ -115,6 +121,12 @@ func verifyDecoderChain(keyPath, genesisPath, schedulePath, root string) error {
 		result, err := checkRoundResult(vk, expected, filepath.Join(directory, "submissions"), filepath.Join(directory, "result.json"))
 		if err != nil {
 			return fmt.Errorf("round %d: %w", round, err)
+		}
+		if finalize != nil {
+			result, err = finalize(result, directory)
+			if err != nil {
+				return fmt.Errorf("round %d aggregation: %w", round, err)
+			}
 		}
 		if i == len(schedule.Rounds) {
 			fmt.Printf("ACCEPT CHAIN %d rounds, head round %d state %s\n", i+1, round, result.StateDigest)

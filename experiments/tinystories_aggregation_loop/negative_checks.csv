@@ -1,0 +1,5 @@
+case,rejected
+verifier_threshold_mismatch,1
+modified_candidate,1
+proof_replay_from_next_round,1
+round_two_from_factor_adapter,1
