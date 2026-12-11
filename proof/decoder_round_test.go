@@ -58,7 +58,7 @@ func TestRoundPlanUsesAuthorizedModelAndContext(t *testing.T) {
 			t.Fatalf("client %d authorization differs from the proving statement", client.ID)
 		}
 		var adapter roundAdapter
-		if err := readRoundJSON(filepath.Join(clientDir(filepath.Join(directory, "clients"), client.ID), "adapter.json"), 2048, &adapter); err != nil {
+		if err := readRoundJSON(filepath.Join(clientDir(filepath.Join(directory, "clients"), client.ID), "adapter.json"), maxRoundAdapterJSON, &adapter); err != nil {
 			t.Fatal(err)
 		}
 		digest := adapter.digest()
@@ -91,7 +91,7 @@ func TestRoundArtifactValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	var a roundAdapter
-	if err := readRoundJSON(path, 2048, &a); err != nil {
+	if err := readRoundJSON(path, maxRoundAdapterJSON, &a); err != nil {
 		t.Fatal(err)
 	}
 	if a.valid() {
@@ -104,7 +104,7 @@ func TestRoundArtifactValidation(t *testing.T) {
 	if err := os.WriteFile(path, append(raw, '{', '}'), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := readRoundJSON(path, 2048, &a); err == nil {
+	if err := readRoundJSON(path, maxRoundAdapterJSON, &a); err == nil {
 		t.Fatal("accepted an appended JSON document")
 	}
 }

@@ -19,6 +19,7 @@ const (
 	decoderRoundVersion = "zkfedlora/decoder-round/" + statementVersion
 	maxRoundClients     = 64
 	maxRoundJSON        = 64 * 1024
+	maxRoundAdapterJSON = max(2048, 64+20*rank*(inputWidth+outputWidth))
 )
 
 type roundPlan struct {
@@ -197,7 +198,7 @@ func admitRoundClient(vk groth16.VerifyingKey, directory string, id uint64, expe
 	if !bytes.Equal(expected, statement.plan()) {
 		return receipt, adapter, "unauthorized_statement"
 	}
-	if err := readRoundJSON(filepath.Join(directory, "adapter.json"), 2048, &adapter); err != nil || !adapter.valid() {
+	if err := readRoundJSON(filepath.Join(directory, "adapter.json"), maxRoundAdapterJSON, &adapter); err != nil || !adapter.valid() {
 		return receipt, adapter, "invalid_adapter"
 	}
 	adapterDigest := adapter.digest()

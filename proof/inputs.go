@@ -11,7 +11,12 @@ import (
 	"github.com/consensys/gnark/frontend"
 )
 
-const statementSize = len(statementPrefix) + contextSize + 5*32
+const (
+	statementSize = len(statementPrefix) + contextSize + 5*32
+	witnessValues = inputWidth*outputWidth + 3*rank*(inputWidth+outputWidth) + 2*batch*(inputWidth+outputWidth)
+	// Allow signed int64 JSON entries and indentation within a shape-dependent cap.
+	maxPrivateWitnessJSON = max(16*1024, 1024+32*witnessValues)
+)
 
 type privateInputs struct {
 	Salt   string  `json:"salt"`
@@ -73,7 +78,7 @@ func privateAssignment(statement []byte, witnessPath string) (projectionCircuit,
 	if err != nil {
 		return assignment, err
 	}
-	data, err := readLimited(witnessPath, 16*1024)
+	data, err := readLimited(witnessPath, maxPrivateWitnessJSON)
 	if err != nil {
 		return assignment, err
 	}

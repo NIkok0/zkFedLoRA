@@ -38,7 +38,7 @@ func freezeStoreSubmissions(directory string, plan roundPlan, incoming string) e
 		name  string
 		limit int64
 	}{
-		{"statement.bin", int64(decoderStatementSize)}, {"adapter.json", 2048}, {"decoder.bin", int64(maxLinkedBytes)},
+		{"statement.bin", int64(decoderStatementSize)}, {"adapter.json", maxRoundAdapterJSON}, {"decoder.bin", int64(maxLinkedBytes)},
 	}
 	for _, client := range plan.Clients {
 		dest := clientDir(directory, client.ID)
