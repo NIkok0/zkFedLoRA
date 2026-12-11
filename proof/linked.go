@@ -256,8 +256,20 @@ func (b *linkedBundle) respond(openings []opening.TensorOpening, indices [len(li
 	b.BlindResponse.Mul(&e, &blind).Add(&b.BlindResponse, &maskBlind)
 }
 
-func (b *linkedBundle) verifyLink(system *opening.MatrixProofSystem, rho, e fr.Element) bool {
-	indices, err := bridgeIndices(system.TensorNames())
+// These public parameters are read-only. Each call still constructs its own
+// transcript, Fiat–Shamir challenges, and proof verification state.
+type linkedVerificationParameters struct {
+	matrix *opening.MatrixProofSystem
+	mask   opening.HiddenParameters
+}
+
+func newLinkedVerificationParameters(matrix *opening.MatrixProofSystem) (linkedVerificationParameters, error) {
+	mask, err := opening.NewHiddenParameters(bridgeVectorSize)
+	return linkedVerificationParameters{matrix: matrix, mask: mask}, err
+}
+
+func (b *linkedBundle) verifyLink(parameters linkedVerificationParameters, rho, e fr.Element) bool {
+	indices, err := bridgeIndices(parameters.matrix.TensorNames())
 	if err != nil {
 		return false
 	}
@@ -272,8 +284,7 @@ func (b *linkedBundle) verifyLink(system *opening.MatrixProofSystem, rho, e fr.E
 	}
 	claim.ScalarMultiplication(&mixed, e.BigInt(new(big.Int)))
 	claim.Add(&claim, &b.MaskCommitment)
-	parameters, err := opening.NewHiddenParameters(bridgeVectorSize)
-	return err == nil && parameters.VerifyVectorOpening(claim, b.Response[:], b.BlindResponse)
+	return parameters.mask.VerifyVectorOpening(claim, b.Response[:], b.BlindResponse)
 }
 
 func proveLinked(directory, statementPath, witnessPath, proofPath string) error {
@@ -344,19 +355,23 @@ func (b *linkedBundle) checkedPublic(statement, step []byte) (linkedCircuit, err
 	if err != nil {
 		return linkedCircuit{}, err
 	}
-	return b.checkedPublicWith(system, statement, step)
+	parameters, err := newLinkedVerificationParameters(system)
+	if err != nil {
+		return linkedCircuit{}, err
+	}
+	return b.checkedPublicWith(parameters, statement, step)
 }
 
-func (b *linkedBundle) checkedPublicWith(system *opening.MatrixProofSystem, statement, step []byte) (linkedCircuit, error) {
+func (b *linkedBundle) checkedPublicWith(parameters linkedVerificationParameters, statement, step []byte) (linkedCircuit, error) {
 	rho, e, err := b.challenges(statement)
 	if err != nil {
 		return linkedCircuit{}, err
 	}
-	if !b.verifyLink(system, rho, e) {
+	if !b.verifyLink(parameters, rho, e) {
 		return linkedCircuit{}, fmt.Errorf("invalid linked tensor opening")
 	}
 	matrix := opening.MatrixStatement{Context: matrixStepContext(statement), TensorCommitments: b.Commitments[:]}
-	if !system.Verify(matrix, b.MatrixProof) {
+	if !parameters.matrix.Verify(matrix, b.MatrixProof) {
 		return linkedCircuit{}, fmt.Errorf("invalid LoRA matrix proof")
 	}
 	assignment, err := publicAssignment(step)

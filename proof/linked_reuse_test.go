@@ -25,6 +25,10 @@ func TestReusedBridgeChecksStatementInputAndAdapterDigests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	parameters, err := newLinkedVerificationParameters(system)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cs, err := frontend.Compile(curve.ScalarField(), r1cs.NewBuilder, &decoderCircuit{})
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +44,7 @@ func TestReusedBridgeChecksStatementInputAndAdapterDigests(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := bundle.checkedPublicWith(system, s.bytes(), s.Step); err != nil {
+		if _, err := bundle.checkedPublicWith(parameters, s.bytes(), s.Step); err != nil {
 			t.Fatal(err)
 		}
 		a.Linked = linked

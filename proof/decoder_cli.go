@@ -131,7 +131,7 @@ func verifyDecoder(key, planPath, statementPath, bundlePath string) error {
 	if err != nil {
 		return err
 	}
-	bundle, err := checkDecoderBundle(vk, statement, raw)
+	bundle, err := checkDecoderBundle(vk, statement, raw, decoderVerificationParameters)
 	if err != nil {
 		return err
 	}
@@ -145,16 +145,26 @@ func printDecoderAcceptance(statement decoderStatement, matrixBytes, arithmeticB
 		digest, matrixBytes, arithmeticBytes, bundleBytes)
 }
 
-func checkDecoderBundle(vk groth16.VerifyingKey, statement decoderStatement, raw []byte) (linkedBundle, error) {
+func decoderVerificationParameters() (linkedVerificationParameters, error) {
+	system, err := decoderMatrixSystem("")
+	if err != nil {
+		return linkedVerificationParameters{}, err
+	}
+	return newLinkedVerificationParameters(system)
+}
+
+func checkDecoderBundle(vk groth16.VerifyingKey, statement decoderStatement, raw []byte,
+	loadParameters func() (linkedVerificationParameters, error),
+) (linkedBundle, error) {
 	bundle, err := decodeLinked(raw)
 	if err != nil {
 		return bundle, err
 	}
-	system, err := decoderMatrixSystem("")
+	parameters, err := loadParameters()
 	if err != nil {
 		return bundle, err
 	}
-	linked, err := bundle.checkedPublicWith(system, statement.bytes(), statement.Step)
+	linked, err := bundle.checkedPublicWith(parameters, statement.bytes(), statement.Step)
 	if err != nil {
 		return bundle, err
 	}

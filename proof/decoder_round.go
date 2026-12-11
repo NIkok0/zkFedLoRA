@@ -191,7 +191,9 @@ func clientDir(root string, id uint64) string {
 	return filepath.Join(root, fmt.Sprintf("client-%d", id))
 }
 
-func admitRoundClient(vk groth16.VerifyingKey, directory string, id uint64, expected []byte) (acceptedClient, roundAdapter, string) {
+func admitRoundClient(vk groth16.VerifyingKey, directory string, id uint64, expected []byte,
+	loadParameters func() (linkedVerificationParameters, error),
+) (acceptedClient, roundAdapter, string) {
 	receipt := acceptedClient{ID: id}
 	var adapter roundAdapter
 	statement, err := readDecoderStatement(filepath.Join(directory, "statement.bin"))
@@ -212,7 +214,7 @@ func admitRoundClient(vk groth16.VerifyingKey, directory string, id uint64, expe
 	if err != nil {
 		return receipt, adapter, "invalid_proof"
 	}
-	if _, err := checkDecoderBundle(vk, statement, bundle); err != nil {
+	if _, err := checkDecoderBundle(vk, statement, bundle, loadParameters); err != nil {
 		return receipt, adapter, "invalid_proof"
 	}
 	receipt.StatementDigest = hexDigest(hashNative("decoder-statement", statement.bytes()))
@@ -287,6 +289,17 @@ func collectAuthorizedRound(vk groth16.VerifyingKey, authorized roundAuthorizati
 	if err != nil {
 		return roundResult{}, err
 	}
+	loadParameters := decoderVerificationParameters
+	switch os.Getenv("ZKFED_ROUND_REUSE_PARAMETERS") {
+	case "", "1":
+		// Initialize lazily for the first decodable proof and discard at the
+		// end of the round. OnceValues also shares errors with concurrent workers.
+		loadParameters = sync.OnceValues(loadParameters)
+	case "0":
+		// Baseline for measurements that reconstruct parameters per proof.
+	default:
+		return roundResult{}, fmt.Errorf("ZKFED_ROUND_REUSE_PARAMETERS must be 0 or 1")
+	}
 	type admission struct {
 		receipt   acceptedClient
 		adapter   roundAdapter
@@ -295,7 +308,8 @@ func collectAuthorizedRound(vk groth16.VerifyingKey, authorized roundAuthorizati
 	admissions := make([]admission, len(plan.Clients))
 	verify := func(index int) {
 		client := plan.Clients[index]
-		receipt, adapter, rejection := admitRoundClient(vk, clientDir(submissions, client.ID), client.ID, authorized.clientPlans[client.ID])
+		receipt, adapter, rejection := admitRoundClient(vk, clientDir(submissions, client.ID), client.ID,
+			authorized.clientPlans[client.ID], loadParameters)
 		admissions[index] = admission{receipt, adapter, rejection}
 	}
 	if workers == 1 {

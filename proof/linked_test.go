@@ -55,6 +55,10 @@ func TestLinkBindsGroupAndCircuit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	parameters, err := newLinkedVerificationParameters(system)
+	if err != nil {
+		t.Fatal(err)
+	}
 	public := []byte("fixed bridge context")
 	bundle, assignment, err := linkedWitness(public, bridgeFixture(), system)
 	if err != nil {
@@ -62,7 +66,7 @@ func TestLinkBindsGroupAndCircuit(t *testing.T) {
 	}
 	context := opening.MatrixStatement{Context: matrixStepContext(public), TensorCommitments: bundle.Commitments[:]}
 	rho, e, err := bundle.challenges(public)
-	if err != nil || !bundle.verifyLink(system, rho, e) || !system.Verify(context, bundle.MatrixProof) {
+	if err != nil || !bundle.verifyLink(parameters, rho, e) || !system.Verify(context, bundle.MatrixProof) {
 		t.Fatalf("graph proof or group binding failed: %v", err)
 	}
 	cs, err := frontend.Compile(curve.ScalarField(), r1cs.NewBuilder, &bridgeConstraints{}, frontend.IgnoreUnconstrainedInputs())
@@ -111,12 +115,8 @@ func TestLinkBindsGroupAndCircuit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	maskParameters, err := opening.NewHiddenParameters(bridgeVectorSize)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var maskBlind fr.Element
-	rebound.MaskCommitment, maskBlind, err = maskParameters.CommitVector(mask)
+	rebound.MaskCommitment, maskBlind, err = parameters.mask.CommitVector(mask)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestLinkBindsGroupAndCircuit(t *testing.T) {
 		t.Fatal(err)
 	}
 	rebound.respond(openings, indices, reRho, reE, mask, maskBlind)
-	if !rebound.verifyLink(system, reRho, reE) || !system.Verify(secondStatement, secondProof) {
+	if !rebound.verifyLink(parameters, reRho, reE) || !system.Verify(secondStatement, secondProof) {
 		t.Fatal("adversarial fixture must have a valid matrix proof and group response")
 	}
 	different.Rho, different.Challenge, different.TraceDigest = reRho, reE, rebound.TraceDigest
@@ -149,7 +149,7 @@ func TestLinkBindsGroupAndCircuit(t *testing.T) {
 	}
 	bundle.Commitments = other.Commitments
 	otherRho, otherE, err := bundle.challenges(public)
-	if err != nil || bundle.verifyLink(system, otherRho, otherE) {
+	if err != nil || bundle.verifyLink(parameters, otherRho, otherE) {
 		t.Fatalf("accepted group response after replacing tensor commitments: %v", err)
 	}
 }

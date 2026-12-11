@@ -18,10 +18,13 @@ from .resident_prover import resident_decoder_prover
 
 CLIENT_COUNTS = (2, 4, 8, 16)
 WORKER_COUNTS = (1, 2, 4)
+PARALLEL_MODES = tuple((workers, False) for workers in WORKER_COUNTS)
+REUSE_MODES = ((1, False), (4, False), (1, True), (4, True))
 
 
-def worker_environment(env: dict[str, str], workers: int) -> dict[str, str]:
-    return {**env, "ZKFED_ROUND_VERIFY_WORKERS": str(workers)}
+def worker_environment(env: dict[str, str], workers: int, reuse_parameters: bool = False) -> dict[str, str]:
+    return {**env, "ZKFED_ROUND_VERIFY_WORKERS": str(workers),
+            "ZKFED_ROUND_REUSE_PARAMETERS": str(int(reuse_parameters))}
 
 
 def sha256(path: Path) -> str:
@@ -66,7 +69,8 @@ def check_fedavg(receipt: dict, clients: list[dict], submissions: Path) -> None:
         raise RuntimeError("round receipt disagrees with independently averaged adapters")
 
 
-def check_mixed_round(executable: Path, key: Path, work: Path, plan: dict, env: dict[str, str]) -> None:
+def check_mixed_round(executable: Path, key: Path, work: Path, plan: dict, env: dict[str, str],
+                      modes: tuple[tuple[int, bool], ...] = PARALLEL_MODES) -> None:
     mixed = work / "mixed-submissions"
     shutil.copytree(work / "submissions", mixed)
     ids = [client["client_id"] for client in plan["clients"]]
@@ -82,14 +86,14 @@ def check_mixed_round(executable: Path, key: Path, work: Path, plan: dict, env: 
     write_json(plan_file, {**plan, "min_accepted": len(ids) - 3, "clients": plan["clients"][::-1]})
     aggregate = [str(executable), "aggregate-decoder-round", str(key), str(plan_file), str(mixed)]
     expected = None
-    for workers in WORKER_COUNTS:
-        result = work / f"mixed-{workers}.json"
-        profiled_child([*aggregate, str(result)], worker_environment(env, workers))
+    for workers, reuse in modes:
+        result = work / f"mixed-{workers}-{int(reuse)}.json"
+        profiled_child([*aggregate, str(result)], worker_environment(env, workers, reuse))
         raw = result.read_bytes()
         if expected is None:
             expected = raw
         if raw != expected:
-            raise RuntimeError("worker count changed the mixed round result")
+            raise RuntimeError("verification mode changed the mixed round result")
     receipt = json.loads(expected)
     rejected = [dict(client_id=client, reason=reason) for client, reason in
                 ((replay_id, "unauthorized_statement"), (adapter_id, "adapter_mismatch"), (proof_id, "invalid_proof"))]
@@ -98,23 +102,27 @@ def check_mixed_round(executable: Path, key: Path, work: Path, plan: dict, env: 
     check_fedavg({**receipt, "rejected": []}, plan["clients"][:-3], mixed)
     write_json(plan_file, {**plan, "min_accepted": len(ids)})
     blocked = work / "blocked.json"
-    for workers in WORKER_COUNTS:
-        verify_failure([*aggregate, str(blocked)], worker_environment(env, workers),
+    for workers, reuse in modes:
+        verify_failure([*aggregate, str(blocked)], worker_environment(env, workers, reuse),
                        f"round needs {len(ids)} valid clients, accepted {len(ids) - 3}")
     if blocked.exists():
         raise RuntimeError("failed round published a result")
-    print("Mixed admissions and threshold failures agreed in all worker configurations", flush=True)
+    print("Mixed admissions and threshold failures agreed in all verification modes", flush=True)
 
 
-def measure(executable: Path, keys: Path, work: Path, output: Path, blocks: int, env: dict[str, str]) -> None:
+def measure(executable: Path, keys: Path, work: Path, output: Path, blocks: int, env: dict[str, str], *,
+            compare_reuse: bool = False) -> None:
     submissions = work / "submissions"
     key = keys / "vk.bin"
     plan = json.loads((work / "fixture" / "round.json").read_text(encoding="utf-8"))
     proofs = [submissions / f"client-{client['client_id']}" / "decoder.bin" for client in plan["clients"]]
     cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
                 if line.startswith("model name")), platform.machine())
+    modes = REUSE_MODES if compare_reuse else PARALLEL_MODES
     metadata = dict(cpu=cpu, kernel=platform.release(), gomaxprocs=int(env["GOMAXPROCS"]),
-                    clients=CLIENT_COUNTS, workers=WORKER_COUNTS, blocks=blocks, warmups_per_configuration=1,
+                    clients=CLIENT_COUNTS, workers=sorted({workers for workers, _ in modes}),
+                    verification_modes=[dict(workers=workers, reuse_parameters=reuse) for workers, reuse in modes],
+                    blocks=blocks, warmups_per_configuration=1,
                     verifier_sha256=sha256(executable), vk_sha256=sha256(key), proof_sha256=[sha256(p) for p in proofs])
     (output / "environment.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     for count in CLIENT_COUNTS:
@@ -122,39 +130,43 @@ def measure(executable: Path, keys: Path, work: Path, output: Path, blocks: int,
         plan_file = work / f"plan-{count}.json"
         write_json(plan_file, {**plan, "clients": clients, "min_accepted": count})
         aggregate = [str(executable), "aggregate-decoder-round", str(key), str(plan_file), str(submissions)]
-        rows = {workers: [] for workers in WORKER_COUNTS}
+        rows = {mode: [] for mode in modes}
         canonical = None
+        canonical_result = None
         for block in range(blocks + 1):
-            shift = block % len(WORKER_COUNTS)
-            order = WORKER_COUNTS[shift:] + WORKER_COUNTS[:shift]
-            for position, workers in enumerate(order, 1):
-                result = work / f"round-{count}-{workers}-{block}.json"
-                _, elapsed, stderr = profiled_child([*aggregate, str(result)], worker_environment(env, workers))
+            shift = block % len(modes)
+            order = modes[shift:] + modes[:shift]
+            for position, (workers, reuse) in enumerate(order, 1):
+                result = work / f"round-{count}-{workers}-{int(reuse)}-{block}.json"
+                _, elapsed, stderr = profiled_child([*aggregate, str(result)], worker_environment(env, workers, reuse))
                 raw = result.read_bytes()
                 if canonical is None:
                     canonical = raw
+                    canonical_result = result
                     check_fedavg(json.loads(raw), clients, submissions)
                 if canonical != raw:
-                    raise RuntimeError("worker count or trial changed the confirmed round result")
+                    raise RuntimeError("verification mode or trial changed the confirmed round result")
                 if block:
-                    row = dict(clients=count, workers=workers, block=block, order=position, wall_ms=elapsed,
+                    fields = {"reuse_parameters": int(reuse)} if compare_reuse else {}
+                    row = dict(clients=count, workers=workers, **fields, block=block, order=position, wall_ms=elapsed,
                                peak_rss_kib=reported_rss(stderr), receipt_sha256=hashlib.sha256(raw).hexdigest())
-                    rows[workers].append(row)
+                    rows[(workers, reuse)].append(row)
                     append_csv(output / "round_trials.csv", [row])
-        serial = statistics.median(row["wall_ms"] for row in rows[1])
-        for workers, trials in rows.items():
+        serial = statistics.median(row["wall_ms"] for row in rows[(1, False)])
+        for (workers, reuse), trials in rows.items():
             elapsed = statistics.median(row["wall_ms"] for row in trials)
+            fields = {"reuse_parameters": int(reuse)} if compare_reuse else {}
             append_csv(output / "round_medians.csv", [
-                dict(clients=count, workers=workers, samples=len(trials), wall_ms=elapsed,
+                dict(clients=count, workers=workers, **fields, samples=len(trials), wall_ms=elapsed,
                      speedup=serial / elapsed, peak_rss_kib=statistics.median(row["peak_rss_kib"] for row in trials)),
             ])
         audit = [str(executable), "verify-decoder-round", str(key), str(plan_file), str(submissions),
-                 str(work / f"round-{count}-1-0.json")]
-        message, _, _ = profiled_child(audit, worker_environment(env, 4))
+                 str(canonical_result)]
+        message, _, _ = profiled_child(audit, worker_environment(env, 4, compare_reuse))
         if f"ACCEPT ROUND 1 {json.loads(canonical)['state_digest']}" not in message:
             raise RuntimeError("parallel audit disagreed with the serial receipt")
-        print(f"Compared worker counts and audited the same result for {count} clients", flush=True)
-    check_mixed_round(executable, key, work, plan, env)
+        print(f"Compared verification modes and audited the same result for {count} clients", flush=True)
+    check_mixed_round(executable, key, work, plan, env, modes)
 
 
 def main(args: argparse.Namespace) -> None:
@@ -167,7 +179,7 @@ def main(args: argparse.Namespace) -> None:
     with TemporaryDirectory(prefix="zkfed-round-parallel-") as directory:
         work = Path(directory)
         prepare_round(executable, keys, work, env)
-        measure(executable, keys, work, args.output, args.blocks, env)
+        measure(executable, keys, work, args.output, args.blocks, env, compare_reuse=args.compare_reuse)
 
 
 if __name__ == "__main__":
@@ -176,4 +188,5 @@ if __name__ == "__main__":
         parser.add_argument(f"--{name}", required=True, type=Path)
     parser.add_argument("--blocks", type=int, default=6)
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--compare-reuse", action="store_true", help="compare rebuilding and reuse at one and four workers")
     main(parser.parse_args())

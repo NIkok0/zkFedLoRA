@@ -1,0 +1,55 @@
+{
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "kernel": "6.18.64",
+  "gomaxprocs": 4,
+  "clients": [
+    2,
+    4,
+    8,
+    16
+  ],
+  "workers": [
+    1,
+    4
+  ],
+  "verification_modes": [
+    {
+      "workers": 1,
+      "reuse_parameters": false
+    },
+    {
+      "workers": 4,
+      "reuse_parameters": false
+    },
+    {
+      "workers": 1,
+      "reuse_parameters": true
+    },
+    {
+      "workers": 4,
+      "reuse_parameters": true
+    }
+  ],
+  "blocks": 8,
+  "warmups_per_configuration": 1,
+  "verifier_sha256": "0236432035847f68f24f147905401e173e8ebc0e8a30e19e3c3843c35dbc0709",
+  "vk_sha256": "ca29594c9b04c3d1aa70ffd7cc06848076c0c2d98c0c59771e3f5463f4e50fca",
+  "proof_sha256": [
+    "a641e69aa0bf86b1b3282e1df45844df7ae046349974e06069d30f30de3b3251",
+    "85e52cd085fc19bc97bb0859eca8ca42858d2d9a9ca7f3f009676235081edbec",
+    "57003935fc61f103169e9578c0fb504e8dc5037ee35f22481e9bc06ab98d5503",
+    "1716f9b82cadcb834aeeb179eeaff0c990af26e8a3c4059132be4609171eab00",
+    "ec9ad2300569c0bdf64131169ea26d6274c3d7071f19da0a8cb50093bed68190",
+    "887dcb14c24b29e9ad9324fdfe1393df981234e641e411787b73c7a736edaa4b",
+    "b541f736305b5892ad0736666b80f0487b4dbaa43adaf7fa5f2b568e2e315b69",
+    "7c7c1b7bb093bd0fcf9eef3f0e01cae46c64500590f10ac02f35a7409d96ccb0",
+    "a63dcc1e63f7832b75e52e1da08f4bcf9f5baa4d913d044344a8724a93ef4f0b",
+    "1e9771bed62eb08669446dcd3494dfdf2b896a5edc72aefdb1d7a9b430306867",
+    "866f783b5e730fa2f0f295880c0482fefadbb6e6583dc6d864b481d756b5cafa",
+    "74da64d8f3da2998464a6406b5aa7faceb25737c23667b573bb403413a16b526",
+    "c50f867e4c792c7410d4b4d7b58b495da07e4168e82cce7e503a6dbcb7cec786",
+    "e1614848ac7f185dcb949a7765dd8909b767d76e6c5d86a6f66eed6d5364fe5d",
+    "ad610e4cd485c57d17948e3efb063d4ab2335838b333f9f5d96744deb5f5d091",
+    "c0f5c28e24039fa8eb99bdac727ae2bcd24677efd62c0e7263ce5454ace58c71"
+  ]
+}
