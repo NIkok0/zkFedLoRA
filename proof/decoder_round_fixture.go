@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -17,11 +18,21 @@ func saveFixtureJSON(path string, value any) error {
 }
 
 func decoderRoundFixture(directory string) error {
+	return decoderRoundFixtureWithClients(directory, 3)
+}
+
+func decoderRoundFixtureWithClients(directory string, count int) error {
+	if count < 1 || count > maxRoundClients {
+		return fmt.Errorf("fixture client count must be in [1,%d]", maxRoundClients)
+	}
 	run := hashNative("decoder-round-fixture-run", []byte("three-clients"))
+	if count != 3 {
+		run = hashNative("decoder-round-fixture-run", lengthBytes(count))
+	}
 	parent := hashNative("decoder-round-fixture-parent", []byte("genesis"))
 	plan := roundPlan{
 		Version: decoderRoundVersion, RunID: hexDigest(run), Round: 1,
-		ParentState: hexDigest(parent), MinAccepted: 2,
+		ParentState: hexDigest(parent), MinAccepted: min(2, count),
 	}
 	corpora := [3][decoderSlots][3]int{
 		{{0, 1, 2}, {1, 2, 3}, {2, 0, 1}, {3, 1, 0}},
@@ -35,10 +46,22 @@ func decoderRoundFixture(directory string) error {
 	if err := os.Mkdir(clients, 0700); err != nil {
 		return err
 	}
-	for i, id := range []uint64{7, 9, 11} {
-		slot := i
+	for i := range count {
+		id := uint64(7 + 2*i)
+		slot := i % decoderSlots
 		client := clientDir(clients, id)
-		artifact, err := writeDecoderFixture(client, extendDecoderCorpus(corpora[i]), slot, roundStepContext(run, parent, plan.Round, id))
+		var corpus [decoderSlots][decoderTokens]int
+		if i < len(corpora) {
+			corpus = extendDecoderCorpus(corpora[i])
+		} else {
+			for leaf := range corpus {
+				seed := hashNative("decoder-round-fixture-corpus", binary.LittleEndian.AppendUint64(nil, id), lengthBytes(leaf))
+				for pos := range corpus[leaf] {
+					corpus[leaf][pos] = int(seed[pos]) % decoderVocab
+				}
+			}
+		}
+		artifact, err := writeDecoderFixture(client, corpus, slot, roundStepContext(run, parent, plan.Round, id))
 		if err != nil {
 			return err
 		}

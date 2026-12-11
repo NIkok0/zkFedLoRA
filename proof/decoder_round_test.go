@@ -108,3 +108,24 @@ func TestRoundArtifactValidation(t *testing.T) {
 		t.Fatal("accepted an appended JSON document")
 	}
 }
+
+func TestParallelRoundPreservesRejectionOrder(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "fixture")
+	if err := decoderRoundFixtureWithClients(directory, 8); err != nil {
+		t.Fatal(err)
+	}
+	authorized, err := readRoundAuthorization(filepath.Join(directory, "round.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(authorized.plan.Clients) != 8 || len(authorized.clientPlans) != 8 {
+		t.Fatal("missing authorization for scaled fixture")
+	}
+	t.Setenv("ZKFED_ROUND_VERIFY_WORKERS", "1")
+	_, serial := collectAuthorizedRound(nil, authorized, directory)
+	t.Setenv("ZKFED_ROUND_VERIFY_WORKERS", "4")
+	_, parallel := collectAuthorizedRound(nil, authorized, directory)
+	if serial == nil || parallel == nil || serial.Error() != parallel.Error() {
+		t.Fatalf("parallel rejection changed: serial=%v, parallel=%v", serial, parallel)
+	}
+}

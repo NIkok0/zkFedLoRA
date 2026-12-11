@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
+	"sync"
 
 	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
 	"github.com/consensys/gnark/backend/groth16"
@@ -266,22 +269,65 @@ func collectRound(keyPath, planPath, submissions string) (roundResult, error) {
 	return collectAuthorizedRound(vk, authorized, submissions)
 }
 
+func roundVerifyWorkers(clients int) (int, error) {
+	raw := os.Getenv("ZKFED_ROUND_VERIFY_WORKERS")
+	if raw == "" {
+		return 1, nil
+	}
+	workers, err := strconv.Atoi(raw)
+	if err != nil || workers < 1 || workers > maxRoundClients {
+		return 0, fmt.Errorf("ZKFED_ROUND_VERIFY_WORKERS must be an integer in [1,%d]", maxRoundClients)
+	}
+	return min(workers, clients), nil
+}
+
 func collectAuthorizedRound(vk groth16.VerifyingKey, authorized roundAuthorization, submissions string) (roundResult, error) {
 	plan := authorized.plan
+	workers, err := roundVerifyWorkers(len(plan.Clients))
+	if err != nil {
+		return roundResult{}, err
+	}
+	type admission struct {
+		receipt   acceptedClient
+		adapter   roundAdapter
+		rejection string
+	}
+	admissions := make([]admission, len(plan.Clients))
+	verify := func(index int) {
+		client := plan.Clients[index]
+		receipt, adapter, rejection := admitRoundClient(vk, clientDir(submissions, client.ID), client.ID, authorized.clientPlans[client.ID])
+		admissions[index] = admission{receipt, adapter, rejection}
+	}
+	if workers == 1 {
+		for index := range admissions {
+			verify(index)
+		}
+	} else {
+		// The key and authorization are read-only. Each worker writes its
+		// own result slots. Receipt construction below uses canonical order.
+		var group sync.WaitGroup
+		for first := range workers {
+			group.Go(func() {
+				for index := first; index < len(admissions); index += workers {
+					verify(index)
+				}
+			})
+		}
+		group.Wait()
+	}
 	result := roundResult{
 		Version: decoderRoundVersion, PlanDigest: hexDigest(authorized.digest), RunID: plan.RunID,
 		Round: plan.Round, ParentState: plan.ParentState,
 		Accepted: make([]acceptedClient, 0, len(plan.Clients)), Rejected: make([]rejectedClient, 0, len(plan.Clients)),
 	}
 	adapters := make([]roundAdapter, 0, len(plan.Clients))
-	for _, client := range authorized.plan.Clients {
-		receipt, adapter, rejection := admitRoundClient(vk, clientDir(submissions, client.ID), client.ID, authorized.clientPlans[client.ID])
-		if rejection != "" {
-			result.Rejected = append(result.Rejected, rejectedClient{client.ID, rejection})
+	for _, one := range admissions {
+		if one.rejection != "" {
+			result.Rejected = append(result.Rejected, rejectedClient{one.receipt.ID, one.rejection})
 			continue
 		}
-		result.Accepted = append(result.Accepted, receipt)
-		adapters = append(adapters, adapter)
+		result.Accepted = append(result.Accepted, one.receipt)
+		adapters = append(adapters, one.adapter)
 	}
 	if len(adapters) < plan.MinAccepted {
 		return roundResult{}, fmt.Errorf("round needs %d valid clients, accepted %d; rejected %v",
