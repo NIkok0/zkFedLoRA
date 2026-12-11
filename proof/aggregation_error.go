@@ -2,20 +2,18 @@ package main
 
 import (
 	"fmt"
+	"math/bits"
 
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/std/hash/poseidon2"
 )
 
 const (
-	aggregationErrorDomain = 301
-	aggregationClientCount = 2
-	aggregationWeightBits  = 16
-	// At rank <= 8 each factor product entry has magnitude at most 2^65.
-	// Two 16-bit weights sum to less than 2^17, so the residual numerator
-	// entry has magnitude less than 2^83. Summing its squares over at most
-	// 64*64 entries gives a norm below 2^178, safely below the BN254 modulus.
-	aggregationNormBits = 178
+	aggregationErrorDomain       = 301
+	aggregationMultiClientDomain = 302
+	defaultAggregationClients    = 2
+	maxAggregationClients        = 8
+	aggregationWeightBits        = 16
 )
 
 type aggregationFactors struct {
@@ -27,16 +25,46 @@ type aggregationErrorCircuit struct {
 	LowRank       bool              `gnark:"-"`
 	Authorization frontend.Variable `gnark:",public"`
 	RoundState    [2]frontend.Variable
-	ClientIDs     [aggregationClientCount]frontend.Variable
-	Weights       [aggregationClientCount]frontend.Variable
+	ClientIDs     []frontend.Variable
+	Weights       []frontend.Variable
 	Threshold     frontend.Variable
-	Clients       [aggregationClientCount]aggregationFactors
+	Clients       []aggregationFactors
 	Candidate     aggregationFactors
+}
+
+func newAggregationErrorCircuit(clientCount int) (aggregationErrorCircuit, error) {
+	if clientCount < defaultAggregationClients || clientCount > maxAggregationClients {
+		return aggregationErrorCircuit{}, fmt.Errorf("aggregation errors require %d–%d clients", defaultAggregationClients, maxAggregationClients)
+	}
+	return aggregationErrorCircuit{
+		ClientIDs: make([]frontend.Variable, clientCount),
+		Weights:   make([]frontend.Variable, clientCount),
+		Clients:   make([]aggregationFactors, clientCount),
+	}, nil
+}
+
+func aggregationErrorNormBits(clientCount int) int {
+	// Each product entry is at most 2^65 in magnitude at rank <= 8.
+	// The residual entry is less than 2 * 2^65 * clientCount * 2^16.
+	// Up to 64*64 such squares fit in at most 182 bits for eight clients.
+	return 176 + 2*bits.Len(uint(clientCount-1))
+}
+
+func aggregationErrorHashShape(clientCount int) []uint64 {
+	if clientCount == defaultAggregationClients {
+		return []uint64{aggregationErrorDomain}
+	}
+	return []uint64{aggregationMultiClientDomain, uint64(clientCount)}
 }
 
 func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 	if !packedStatementTensors || inputWidth > 64 || outputWidth > 64 || rank > 8 {
 		return fmt.Errorf("aggregation errors require packed statements, widths at most 64 and rank at most 8")
+	}
+	clientCount := len(c.Clients)
+	if clientCount < defaultAggregationClients || clientCount > maxAggregationClients ||
+		len(c.ClientIDs) != clientCount || len(c.Weights) != clientCount {
+		return fmt.Errorf("invalid aggregation circuit shape")
 	}
 	hasher, err := poseidon2.New(api)
 	if err != nil {
@@ -50,7 +78,11 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 		return hasher.Sum()
 	}
 
-	fields := []frontend.Variable{aggregationErrorDomain, c.RoundState[0], c.RoundState[1]}
+	fields := make([]frontend.Variable, 0, 6+3*clientCount)
+	for _, field := range aggregationErrorHashShape(clientCount) {
+		fields = append(fields, field)
+	}
+	fields = append(fields, c.RoundState[0], c.RoundState[1])
 	total := frontend.Variable(0)
 	for i, weight := range c.Weights {
 		api.ToBinary(weight, aggregationWeightBits)
@@ -58,7 +90,8 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 		total = api.Add(total, weight)
 		fields = append(fields, c.ClientIDs[i], weight, digest(&c.Clients[i]))
 	}
-	api.ToBinary(c.Threshold, aggregationNormBits)
+	normBits := aggregationErrorNormBits(clientCount)
+	api.ToBinary(c.Threshold, normBits)
 	fields = append(fields, digest(&c.Candidate), c.Threshold)
 	hasher.Reset()
 	hasher.Write(fields...)
@@ -66,22 +99,22 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 
 	// The factors represent R = sum_i w_i B_i A_i - (sum_i w_i) B_g A_g.
 	// For Q16 factors the unscaled error is ||R||_F / (sum_i w_i * 2^32).
-	const inner = (aggregationClientCount + 1) * rank
+	inner := (clientCount + 1) * rank
 	u := tensor{make([]frontend.Variable, inputWidth*inner), inputWidth, inner}
 	v := tensor{make([]frontend.Variable, inner*outputWidth), inner, outputWidth}
 	for i, factors := range c.Clients {
 		appendAggregationFactors(api, u, v, i, c.Weights[i], &factors)
 	}
-	appendAggregationFactors(api, u, v, aggregationClientCount, api.Neg(total), &c.Candidate)
+	appendAggregationFactors(api, u, v, clientCount, api.Neg(total), &c.Candidate)
 	var squared frontend.Variable
 	if c.LowRank {
 		squared = gramAggregationError(api, u, v)
 	} else {
 		squared = denseAggregationError(api, u, v)
 	}
-	// Both operands are bounded below 2^178. A negative integer difference
-	// cannot become a small nonnegative integer by reducing modulo BN254.
-	api.ToBinary(api.Sub(c.Threshold, squared), aggregationNormBits)
+	// Both operands are below 2^normBits, so a negative difference cannot
+	// become a small nonnegative integer by reducing modulo BN254.
+	api.ToBinary(api.Sub(c.Threshold, squared), normBits)
 	return nil
 }
 

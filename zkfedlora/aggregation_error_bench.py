@@ -26,19 +26,19 @@ TOLERANCE_DENOMINATOR = 500
 CONFIG = StepConfig()
 
 
-def candidate_for(target: Matrix) -> dict:
-    mean = np.asarray(target.rows, dtype=np.float64) / (sum(WEIGHTS) * CONFIG.scale**2)
+def candidate_for(target: Matrix, weights=WEIGHTS, rank=RANK) -> dict:
+    mean = np.asarray(target.rows, dtype=np.float64) / (sum(weights) * CONFIG.scale**2)
     u, singular, vh = np.linalg.svd(mean, full_matrices=False)
-    sigma = np.sqrt(singular[:RANK])
+    sigma = np.sqrt(singular[:rank])
     return {name: np.floor(values * CONFIG.scale + 0.5).astype(np.int64).ravel().tolist()
-            for name, values in (("a", sigma[:, None] * vh[:RANK]), ("b", u[:, :RANK] * sigma))}
+            for name, values in (("a", sigma[:, None] * vh[:rank]), ("b", u[:, :rank] * sigma))}
 
 
-def gram_squared(adapters, candidate) -> int:
+def gram_squared(adapters, candidate, weights=WEIGHTS) -> int:
     terms = [*adapters, candidate]
-    weights = (*WEIGHTS, -sum(WEIGHTS))
+    weights = (*weights, -sum(weights))
     u = Matrix(tuple(tuple(v * w for adapter, w in zip(terms, weights, strict=True) for v in adapter.b.rows[row])
-                     for row in range(WIDTH)))
+                     for row in range(candidate.b.shape[0])))
     v = Matrix(tuple(row for adapter in terms for row in adapter.a.rows))
     return sum(a * b for a, b in zip(flatten(u.transpose().matmul(u)), flatten(v.matmul(v.transpose())), strict=True))
 

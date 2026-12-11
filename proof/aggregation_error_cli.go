@@ -3,9 +3,17 @@ package main
 import (
 	"fmt"
 	"math/big"
+	"os"
+	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
+	"github.com/consensys/gnark/backend/groth16"
+	"github.com/consensys/gnark/frontend"
+	"github.com/consensys/gnark/frontend/cs/r1cs"
+
+	"zkfedlora/proof/internal/processmetrics"
 )
 
 const aggregationErrorVersion = "zkfedlora/aggregation-error/v1"
@@ -30,15 +38,18 @@ type aggregationErrorWitness struct {
 }
 
 func (p aggregationErrorPlan) assignment() (aggregationErrorCircuit, error) {
-	var c aggregationErrorCircuit
+	c, err := newAggregationErrorCircuit(len(p.Clients))
+	if err != nil {
+		return c, err
+	}
 	if !packedStatementTensors {
 		return c, fmt.Errorf("aggregation errors require packed statements")
 	}
-	if p.Version != aggregationErrorVersion || len(p.Clients) != aggregationClientCount {
-		return c, fmt.Errorf("expected a two-client aggregation error plan")
+	if p.Version != aggregationErrorVersion {
+		return c, fmt.Errorf("unsupported aggregation error plan version")
 	}
 	threshold, ok := new(big.Int).SetString(p.MaxSquaredResidual, 10)
-	if !ok || threshold.Sign() < 0 || threshold.BitLen() > aggregationNormBits || threshold.String() != p.MaxSquaredResidual {
+	if !ok || threshold.Sign() < 0 || threshold.BitLen() > aggregationErrorNormBits(len(p.Clients)) || threshold.String() != p.MaxSquaredResidual {
 		return c, fmt.Errorf("invalid integer aggregation threshold")
 	}
 	state, err := canonicalDigest(p.RoundState)
@@ -48,7 +59,11 @@ func (p aggregationErrorPlan) assignment() (aggregationErrorCircuit, error) {
 	limbs := nativeStatementLimbs(state[:])
 	c.RoundState[0], c.RoundState[1] = limbs[0], limbs[1]
 	c.Threshold = threshold
-	fields := []fr.Element{fr.NewElement(aggregationErrorDomain), limbs[0], limbs[1]}
+	fields := make([]fr.Element, 0, 6+3*len(p.Clients))
+	for _, field := range aggregationErrorHashShape(len(p.Clients)) {
+		fields = append(fields, fr.NewElement(field))
+	}
+	fields = append(fields, limbs[0], limbs[1])
 	var last uint64
 	for i, client := range p.Clients {
 		if client.ID <= last || client.Weight == 0 || client.Weight >= 1<<aggregationWeightBits {
@@ -94,30 +109,29 @@ func fillAggregationFactors(target *aggregationFactors, source roundAdapter) err
 	return nil
 }
 
-func planAggregationError(receiptPath, candidatePath, firstWeight, secondWeight, threshold, output string) error {
+func planAggregationError(receiptPath, candidatePath string, rawWeights []string, threshold, output string) error {
 	var receipt roundResult
 	if err := readRoundJSON(receiptPath, maxRoundJSON, &receipt); err != nil {
 		return err
 	}
-	var weights [aggregationClientCount]uint64
-	for i, raw := range []string{firstWeight, secondWeight} {
-		var err error
-		weights[i], err = strconv.ParseUint(raw, 10, aggregationWeightBits)
-		if err != nil || weights[i] == 0 {
-			return fmt.Errorf("expected a positive %d-bit client weight", aggregationWeightBits)
-		}
+	if len(receipt.Accepted) != len(rawWeights) {
+		return fmt.Errorf("expected one weight per accepted client")
 	}
 	var candidate roundAdapter
 	if err := readRoundJSON(candidatePath, maxRoundAdapterJSON, &candidate); err != nil {
 		return err
 	}
-	if !candidate.valid() || len(receipt.Accepted) != aggregationClientCount {
-		return fmt.Errorf("expected two accepted clients and a signed fixed-shape candidate")
+	if !candidate.valid() {
+		return fmt.Errorf("expected a signed fixed-shape candidate")
 	}
 	p := aggregationErrorPlan{Version: aggregationErrorVersion, RoundState: receipt.StateDigest,
 		CandidateDigest: hexDigest(candidate.digest()), MaxSquaredResidual: threshold}
 	for i, client := range receipt.Accepted {
-		p.Clients = append(p.Clients, aggregationErrorClient{client.ID, client.AdapterDigest, weights[i]})
+		weight, err := strconv.ParseUint(rawWeights[i], 10, aggregationWeightBits)
+		if err != nil || weight == 0 {
+			return fmt.Errorf("expected a positive %d-bit client weight", aggregationWeightBits)
+		}
+		p.Clients = append(p.Clients, aggregationErrorClient{client.ID, client.AdapterDigest, weight})
 	}
 	if _, err := p.assignment(); err != nil {
 		return err
@@ -125,23 +139,50 @@ func planAggregationError(receiptPath, candidatePath, firstWeight, secondWeight,
 	return saveFixtureJSON(output, p)
 }
 
-func setupAggregationError(directory, mode string) error {
-	if mode != "dense" && mode != "low-rank" {
-		return fmt.Errorf("unknown aggregation error circuit %q", mode)
+func aggregationErrorForMode(mode string, clientCount int) (aggregationErrorCircuit, error) {
+	c, err := newAggregationErrorCircuit(clientCount)
+	if err != nil {
+		return c, err
 	}
-	return setup(directory, &aggregationErrorCircuit{LowRank: mode == "low-rank"})
+	if mode != "dense" && mode != "low-rank" {
+		return c, fmt.Errorf("unknown aggregation error circuit %q", mode)
+	}
+	c.LowRank = mode == "low-rank"
+	return c, nil
 }
 
-func proveAggregationError(keys, plan, witness, output string) error {
+func setupAggregationError(directory, mode string, clientCount int) error {
+	c, err := aggregationErrorForMode(mode, clientCount)
+	if err != nil {
+		return err
+	}
+	return setup(directory, &c)
+}
+
+func profileAggregationErrorConstraints(mode string, clientCount int) error {
+	c, err := aggregationErrorForMode(mode, clientCount)
+	if err != nil {
+		return err
+	}
+	cs, err := frontend.Compile(curve.ScalarField(), r1cs.NewBuilder, &c)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("AGGREGATION CONSTRAINTS width=%dx%d rank=%d clients=%d mode=%s count=%d\n",
+		inputWidth, outputWidth, rank, clientCount, mode, cs.GetNbConstraints())
+	return nil
+}
+
+func proveAggregationErrorWith(plan, witness, output string, prove proveDecoderArithmetic) error {
 	_, c, err := loadAggregationErrorPlan(plan)
 	if err != nil {
 		return err
 	}
 	var input aggregationErrorWitness
-	if err := readRoundJSON(witness, (aggregationClientCount+1)*maxRoundAdapterJSON, &input); err != nil {
+	if err := readRoundJSON(witness, int64((len(c.Clients)+1)*maxRoundAdapterJSON+128), &input); err != nil {
 		return err
 	}
-	if len(input.Clients) != aggregationClientCount {
+	if len(input.Clients) != len(c.Clients) {
 		return fmt.Errorf("incorrect aggregation witness client count")
 	}
 	for i, client := range input.Clients {
@@ -152,11 +193,46 @@ func proveAggregationError(keys, plan, witness, output string) error {
 	if err := fillAggregationFactors(&c.Candidate, input.Candidate); err != nil {
 		return err
 	}
-	proof, err := proveGroth16(keys, &c)
+	proof, err := prove(&c, nil)
 	if err != nil {
 		return err
 	}
 	return save(output, proof)
+}
+
+func proveAggregationError(keys, plan, witness, output string) error {
+	return proveAggregationErrorWith(plan, witness, output, func(c frontend.Circuit, profile *decoderProfile) (groth16.Proof, error) {
+		return proveGroth16Profiled(keys, c, profile)
+	})
+}
+
+func benchmarkResidentAggregationError(keys, plan, witness, output string, repeats int) error {
+	if repeats < 1 || repeats > 20 {
+		return fmt.Errorf("expected 1–20 resident samples")
+	}
+	if err := os.Mkdir(output, 0700); err != nil {
+		return err
+	}
+	start := time.Now()
+	prover, err := loadGroth16Prover(keys, nil)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("AGGREGATION RESIDENT STARTUP ms=%.6f\n", float64(time.Since(start))/float64(time.Millisecond))
+	for trial := 0; trial <= repeats; trial++ {
+		path := filepath.Join(output, fmt.Sprintf("proof-%d.bin", trial))
+		start := time.Now()
+		if err := proveAggregationErrorWith(plan, witness, path, prover.proveAssignment); err != nil {
+			return err
+		}
+		elapsed := float64(time.Since(start)) / float64(time.Millisecond)
+		rss, err := processmetrics.PeakRSSKiB()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("AGGREGATION RESIDENT trial=%d ms=%.6f peak_kib=%d\n", trial, elapsed, rss)
+	}
+	return nil
 }
 
 func verifyAggregationError(key, receiptPath, planPath, candidatePath, proofPath string) error {

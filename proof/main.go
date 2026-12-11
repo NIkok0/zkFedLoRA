@@ -327,14 +327,37 @@ func run(args []string) error {
 	if len(args) == 3 && args[0] == "projection-round-bindings" {
 		return printProjectionRoundBindings(args[1], args[2])
 	}
-	if len(args) == 3 && args[0] == "setup-aggregation-error" {
-		return setupAggregationError(args[1], args[2])
+	if (len(args) == 3 || len(args) == 4) && args[0] == "setup-aggregation-error" {
+		clients := defaultAggregationClients
+		if len(args) == 4 {
+			var err error
+			clients, err = strconv.Atoi(args[3])
+			if err != nil {
+				return fmt.Errorf("invalid aggregation client count: %w", err)
+			}
+		}
+		return setupAggregationError(args[1], args[2], clients)
 	}
-	if len(args) == 7 && args[0] == "plan-aggregation-error" {
-		return planAggregationError(args[1], args[2], args[3], args[4], args[5], args[6])
+	if len(args) == 3 && args[0] == "profile-aggregation-constraints" {
+		clients, err := strconv.Atoi(args[2])
+		if err != nil {
+			return fmt.Errorf("invalid aggregation client count: %w", err)
+		}
+		return profileAggregationErrorConstraints(args[1], clients)
+	}
+	if len(args) >= 7 && args[0] == "plan-aggregation-error" {
+		end := len(args) - 2
+		return planAggregationError(args[1], args[2], args[3:end], args[end], args[end+1])
 	}
 	if len(args) == 5 && args[0] == "prove-aggregation-error" {
 		return proveAggregationError(args[1], args[2], args[3], args[4])
+	}
+	if len(args) == 6 && args[0] == "bench-resident-aggregation-error" {
+		repeats, err := strconv.Atoi(args[5])
+		if err != nil {
+			return fmt.Errorf("invalid resident sample count: %w", err)
+		}
+		return benchmarkResidentAggregationError(args[1], args[2], args[3], args[4], repeats)
 	}
 	if len(args) == 6 && args[0] == "verify-aggregation-error" {
 		return verifyAggregationError(args[1], args[2], args[3], args[4], args[5])
@@ -360,7 +383,7 @@ func run(args []string) error {
 	if len(args) == 4 && args[0] == "verify" {
 		return verify(args[1], args[2], args[3])
 	}
-	return fmt.Errorf("usage: zkfed-proof setup-aggregation-error KEYS dense|low-rank | plan-aggregation-error AUDITED_RECEIPT CANDIDATE W1 W2 MAX_SQUARED_RESIDUAL PLAN | prove-aggregation-error KEYS PLAN WITNESS PROOF | verify-aggregation-error VK AUDITED_RECEIPT PLAN CANDIDATE PROOF | setup-projection KEYS dense|low-rank|linked [BASE_JSON] | projection-statement CONTEXT WITNESS STATEMENT | projection-round-bindings BASE_JSON ADAPTER_JSON | setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS [BASE_JSON] | setup-decoder-baseline KEYS dense|low-rank [BASE_JSON] | decoder-constraints KEYS | profile-decoder-constraints MODE [BASE_JSON] | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | serve-decoder-prover KEYS | serve-decoder-baseline KEYS | verify-decoder VK PLAN STATEMENT BUNDLE | verify-decoder-baseline VK PLAN STATEMENT PROOF | decoder-round-fixture DIR [CLIENTS [LOCAL_STEPS]] | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR | init-decoder-store VK PLAN STORE | decoder-store-status STORE | decoder-store-plan STORE | open-decoder-store-round STORE SCHEDULE | finalize-decoder-store-round STORE ROUND SUBMISSIONS | audit-decoder-store VK GENESIS CHAIN_SCHEDULE STORE")
+	return fmt.Errorf("usage: zkfed-proof setup-aggregation-error KEYS dense|low-rank [CLIENTS] | profile-aggregation-constraints MODE CLIENTS | plan-aggregation-error AUDITED_RECEIPT CANDIDATE W1 W2 [W3 ...] MAX_SQUARED_RESIDUAL PLAN | prove-aggregation-error KEYS PLAN WITNESS PROOF | bench-resident-aggregation-error KEYS PLAN WITNESS OUTPUT_DIR SAMPLES | verify-aggregation-error VK AUDITED_RECEIPT PLAN CANDIDATE PROOF | setup-projection KEYS dense|low-rank|linked [BASE_JSON] | projection-statement CONTEXT WITNESS STATEMENT | projection-round-bindings BASE_JSON ADAPTER_JSON | setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS [BASE_JSON] | setup-decoder-baseline KEYS dense|low-rank [BASE_JSON] | decoder-constraints KEYS | profile-decoder-constraints MODE [BASE_JSON] | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | serve-decoder-prover KEYS | serve-decoder-baseline KEYS | verify-decoder VK PLAN STATEMENT BUNDLE | verify-decoder-baseline VK PLAN STATEMENT PROOF | decoder-round-fixture DIR [CLIENTS [LOCAL_STEPS]] | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR | init-decoder-store VK PLAN STORE | decoder-store-status STORE | decoder-store-plan STORE | open-decoder-store-round STORE SCHEDULE | finalize-decoder-store-round STORE ROUND SUBMISSIONS | audit-decoder-store VK GENESIS CHAIN_SCHEDULE STORE")
 }
 
 func main() {
