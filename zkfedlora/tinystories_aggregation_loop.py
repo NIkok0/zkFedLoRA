@@ -62,10 +62,14 @@ def token_windows(dataset, tokenizer, output):
 
 
 def evaluate(model, projection, adapter, windows):
+    set_projection_adapter(projection, adapter)
+    return evaluate_windows(model, windows)
+
+
+def evaluate_windows(model, windows):
     import torch
     from torch.nn import functional as fs
 
-    set_projection_adapter(projection, adapter)
     ids = torch.tensor(windows, dtype=torch.long)
     with torch.inference_mode():
         logits = torch.cat([model(batch[:, :-1], use_cache=False).logits for batch in ids.split(16)])

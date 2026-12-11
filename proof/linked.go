@@ -288,6 +288,12 @@ func (b *linkedBundle) verifyLink(parameters linkedVerificationParameters, rho, 
 }
 
 func proveLinked(directory, statementPath, witnessPath, proofPath string) error {
+	return proveLinkedWith(statementPath, witnessPath, proofPath, func(assignment frontend.Circuit, profile *decoderProfile) (groth16.Proof, error) {
+		return proveGroth16Profiled(directory, assignment, profile)
+	})
+}
+
+func proveLinkedWith(statementPath, witnessPath, proofPath string, prove proveDecoderArithmetic) error {
 	statement, err := readStatement(statementPath)
 	if err != nil {
 		return err
@@ -304,15 +310,11 @@ func proveLinked(directory, statementPath, witnessPath, proofPath string) error 
 	if err != nil {
 		return err
 	}
-	return writeLinked(directory, proofPath, &bundle, &assignment)
-}
-
-func writeLinked(directory, proofPath string, bundle *linkedBundle, assignment frontend.Circuit) error {
-	proof, err := proveGroth16(directory, assignment)
+	proof, err := prove(&assignment, nil)
 	if err != nil {
 		return err
 	}
-	return saveLinkedProof(proofPath, bundle, proof)
+	return saveLinkedProof(proofPath, &bundle, proof)
 }
 
 func saveLinkedProof(proofPath string, bundle *linkedBundle, proof groth16.Proof) error {

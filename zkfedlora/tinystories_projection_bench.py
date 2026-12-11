@@ -33,6 +33,11 @@ def relative_error(reference, actual) -> float:
 
 
 def load_training_projection(model_path: Path, threads: int):
+    model, tokenizer, projections, versions = load_training_projections(model_path, threads, ("out_proj",))
+    return model, tokenizer, projections["out_proj"], versions
+
+
+def load_training_projections(model_path: Path, threads: int, names):
     import torch
     from torch import nn
     from transformers import AutoModelForCausalLM, AutoTokenizer, __version__ as transformers_version
@@ -63,9 +68,14 @@ def load_training_projection(model_path: Path, threads: int):
                 self.output.retain_grad()
             return self.output
 
-    projection = LoRAProjection(attention.out_proj)
-    attention.out_proj = projection
-    return model, tokenizer, projection, dict(torch=torch.__version__, transformers=transformers_version)
+    projections = {}
+    for name in names:
+        layer = getattr(attention, name)
+        if (layer.in_features, layer.out_features) != (WIDTH, WIDTH):
+            raise RuntimeError(f"expected a square width-{WIDTH} attention projection: {name}")
+        projections[name] = LoRAProjection(layer)
+        setattr(attention, name, projections[name])
+    return model, tokenizer, projections, dict(torch=torch.__version__, transformers=transformers_version)
 
 
 def set_projection_adapter(projection, adapter: Adapter) -> None:

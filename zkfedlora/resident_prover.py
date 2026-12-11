@@ -41,9 +41,11 @@ class ResidentDecoderProver:
                     raise RuntimeError("decoder prover response exceeded the protocol limit")
         return json.loads(line)
 
-    def prove(self, statement: Path, witness: Path, membership: Path, bundle: Path, *, variant: str | None = None) -> None:
+    def prove(self, statement: Path, witness: Path, membership: Path | None, bundle: Path, *, variant: str | None = None) -> None:
         """Submit one proof request. Calls on the same worker must be sequential."""
-        paths = dict(statement=statement, witness=witness, membership=membership, bundle=bundle)
+        paths = dict(statement=statement, witness=witness, bundle=bundle)
+        if membership is not None:
+            paths["membership"] = membership
         request = {name: str(path.absolute()) for name, path in paths.items()}
         if variant is not None:
             request["variant"] = variant
@@ -61,9 +63,11 @@ class ResidentDecoderProver:
 
 @contextmanager
 def resident_decoder_prover(executable: Path, keys: Path, *, env: dict | None = None, timeout: float = 180,
-                            baseline: bool = False):
+                            baseline: bool = False, projection: bool = False):
     """Start one worker, wait for the key to load, and close it on exit."""
-    command = "serve-decoder-baseline" if baseline else "serve-decoder-prover"
+    if baseline and projection:
+        raise ValueError("choose only one prover mode")
+    command = "serve-projection-prover" if projection else ("serve-decoder-baseline" if baseline else "serve-decoder-prover")
     with TemporaryFile() as log, subprocess.Popen(
         [str(executable.resolve()), command, str(keys.resolve())],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, env=env,
