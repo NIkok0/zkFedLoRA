@@ -1,0 +1,4 @@
+local_steps,clients,verified_proofs,proof_bytes_per_client,aggregation_ms
+1,2,2,23900,93.71388049993357
+2,2,4,47800,162.21497650002448
+4,2,8,95600,291.6687620000289

@@ -1,0 +1,13 @@
+{
+  "gomaxprocs": 4,
+  "workers": 2,
+  "local_steps": [
+    1,
+    2,
+    4
+  ],
+  "clients": 2,
+  "stateful_rounds": 2,
+  "executable_sha256": "53316a8a7027d5e89a8677c1ce6752fcae0e03bee316b55c8b96d34d07165864",
+  "vk_sha256": "417817c64028a42515203adb87a31798cd6481fb0e318f370202d1696c912013"
+}

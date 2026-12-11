@@ -45,10 +45,23 @@ func freezeStoreSubmissions(directory string, plan roundPlan, incoming string) e
 		if err := os.Mkdir(dest, 0700); err != nil {
 			return err
 		}
-		for _, file := range files {
-			rel := filepath.Join(filepath.Base(dest), file.name)
-			if err := storeSnapshotFile(root, rel, filepath.Join(dest, file.name), file.limit); err != nil {
-				return err
+		for step := range max(1, plan.LocalSteps) {
+			target := localStepDir(dest, step, plan.LocalSteps)
+			if plan.LocalSteps > 1 {
+				if err := os.Mkdir(target, 0700); err != nil {
+					return err
+				}
+			}
+			for _, file := range files {
+				rel := filepath.Join(localStepDir(filepath.Base(dest), step, plan.LocalSteps), file.name)
+				if err := storeSnapshotFile(root, rel, filepath.Join(target, file.name), file.limit); err != nil {
+					return err
+				}
+			}
+			if plan.LocalSteps > 1 {
+				if err := syncDirectory(target); err != nil {
+					return err
+				}
 			}
 		}
 		if err := syncDirectory(dest); err != nil {

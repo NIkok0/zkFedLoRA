@@ -19,7 +19,7 @@ func decoderNextFixture(previousDirectory, previousResultPath, output string) er
 	}
 	schedule := nextDecoderSchedule{
 		Version: nextDecoderRoundVersion, Round: previous.plan.Round + 1,
-		MinAccepted: previous.plan.MinAccepted, Clients: previous.plan.Clients,
+		MinAccepted: previous.plan.MinAccepted, LocalSteps: previous.plan.LocalSteps, Clients: previous.plan.Clients,
 	}
 	next, err := deriveNextDecoderPlan(previous, result, schedule)
 	if err != nil {
@@ -48,7 +48,7 @@ func decoderNextFixture(previousDirectory, previousResultPath, output string) er
 	}
 	for _, client := range next.plan.Clients {
 		previousFixture := clientDir(filepath.Join(previousDirectory, "clients"), client.ID)
-		membership, err := readDecoderMembership(filepath.Join(previousFixture, "membership.json"))
+		membership, err := readDecoderMembership(filepath.Join(localStepDir(previousFixture, 0, previous.plan.LocalSteps), "membership.json"))
 		if err != nil {
 			return err
 		}
@@ -57,12 +57,9 @@ func decoderNextFixture(previousDirectory, previousResultPath, output string) er
 			return err
 		}
 		directory := clientDir(clients, client.ID)
-		artifact, err := writeDecoderStepFixture(directory, root, membership, client.Slot,
-			roundStepContext(run, parent, next.plan.Round, client.ID), base, result.Adapter)
+		_, err = writeLocalStepFixtures(directory, root, membership, client.Slot,
+			roundStepContext(run, parent, next.plan.Round, client.ID), base, result.Adapter, next.plan.LocalSteps)
 		if err != nil {
-			return err
-		}
-		if err := saveFixtureJSON(filepath.Join(directory, "adapter.json"), roundAdapter{artifact.input.FinalA, artifact.input.FinalB}); err != nil {
 			return err
 		}
 	}

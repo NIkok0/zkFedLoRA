@@ -1,0 +1,26 @@
+{
+  "model": "roneneldan/TinyStories-1M",
+  "model_revision": "77f1b168e219585646439073245fe87e56b3023e",
+  "checkpoint_sha256": "07f9609ea882b8163ff3b23d40e2b82cb715d409631beb15c84b164f3877dae7",
+  "tokenizer_sha256": "f6ed3d307010c244c22aeffbde05f419cf277c23e64cf98b673cac5449cfeff5",
+  "data_revision": "f54c09fd23315a6f9c86f9dc80f725de7d8f9c64",
+  "dataset_file": "TinyStoriesV2-GPT4-valid.txt",
+  "dataset_sha256": "6874bae9a4c1a4e7edcf0e53b86c17817e9cf881fc75ff2368da457b80c0585d",
+  "source_dataset": "roneneldan/TinyStories",
+  "layer": "transformer.h.7.attn.attention.out_proj",
+  "model_layers": 8,
+  "vocab_size": 50257,
+  "width": 64,
+  "rank": 4,
+  "positions": 8,
+  "torch": "2.10.0+cpu",
+  "transformers": "4.57.6",
+  "gomaxprocs": 4,
+  "executable_sha256": "26ed23c2d9280835d31a1522897a3e69fad96613b0f230417e90a080edb768d2",
+  "sample_count": 6,
+  "vk_sha256": {
+    "dense": "b3272d326a566daee361363c1408366d8bba1f107d34087d068d84f76a14da9d",
+    "low-rank": "53d859021f056491b3109c6168fef696539a0c72517ad3f3baaed2eda8d68b74",
+    "linked": "56ec266188daf5b333d20f716c2861fedc863340b238c4d57527c953143a78fe"
+  }
+}
