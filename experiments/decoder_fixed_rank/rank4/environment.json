@@ -1,0 +1,45 @@
+{
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "kernel": "6.18.64",
+  "gomaxprocs": 4,
+  "blocks": 6,
+  "warmups_per_mode": 1,
+  "initial_order": [
+    "plain-dense",
+    "plain-low-rank",
+    "linked-low-rank"
+  ],
+  "sha256": {
+    "binary": "73d635b748570d3692b6a35be18f65488f37f7786d63a3cb6baaa76e37bad931",
+    "plain-dense/circuit.bin": "6576b8c8ce2e850cef5529b4d84fa6bf04f89678bb78b5d3104dde79771d140b",
+    "plain-dense/pk.bin": "2247bd192514df60f7a71bd11aaf27dff9b3d41b6c3dfc9aa4b329d90c728337",
+    "plain-dense/vk.bin": "7d2146a0f4f75a4aee36193491aedca6b5b29730f0732c23a388fd512225ab7b",
+    "plain-low-rank/circuit.bin": "4deb2af3c9b28d808212263901340a9774048d80b4728f555a6104864048d387",
+    "plain-low-rank/pk.bin": "312e7a1ef9aba1724313f176e0c6febe52b915b5d2e650d53f6f72600d9fbe28",
+    "plain-low-rank/vk.bin": "64b4abf78dff6850e7850a0245ecce5f7e027a159a418920caa40c5a00e6cd3c",
+    "linked-low-rank/circuit.bin": "7b1fcc3616f292ec29f0eaec302c084e0fdb22a5027bede825fd82738503da5c",
+    "linked-low-rank/pk.bin": "757d82d9278f5e462c9d560bfbd246458d7accd3aa521f8cb3230ccb5a296bd2",
+    "linked-low-rank/vk.bin": "ca29594c9b04c3d1aa70ffd7cc06848076c0c2d98c0c59771e3f5463f4e50fca"
+  },
+  "fft_domain_cardinality": {
+    "plain-dense": 1048576,
+    "plain-low-rank": 524288,
+    "linked-low-rank": 1048576
+  },
+  "token_window": [
+    2,
+    0,
+    1,
+    3,
+    0,
+    1,
+    2,
+    3,
+    0
+  ],
+  "positions": 8,
+  "rank": 4,
+  "model_width": 64,
+  "fixed_base_file_sha256": "50d1001d98c638640c17efd30369adb50231ef58e510432f7990625dca82618d",
+  "normalized_fixture_sha256": "f9fac24c4f0f2f9342cd37010032cf81cd059605bd91a096937a49fdb6ac6686"
+}

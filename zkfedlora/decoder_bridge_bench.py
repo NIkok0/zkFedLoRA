@@ -38,6 +38,7 @@ def run(args: argparse.Namespace, work: Path, configs: dict, env: dict[str, str]
         fixtures: dict[str, Path] | None = None,
         fixed_bases: dict[str, Path] | None = None,
         cross_proof_diagnostic: str = "invalid linked training frame",
+        expected_rank: int = 2,
         compared: tuple[str, str] = ("full-bridge", "reuse-bridge"), width: int = 8) -> None:
     verifier = work / "verifier"
     if fixtures is None:
@@ -56,8 +57,8 @@ def run(args: argparse.Namespace, work: Path, configs: dict, env: dict[str, str]
         inputs[mode] = tuple(fixture / name for name in ("statement.bin", "witness.json", "membership.json"))
         stdout, _, _ = profiled_child([str(exe), "decoder-constraints", str(keys)], env)
         match = CONSTRAINTS.search(stdout)
-        if not match or int(match[1]) != 2:
-            raise RuntimeError("expected a rank-two decoder")
+        if not match or int(match[1]) != expected_rank:
+            raise RuntimeError(f"expected a rank-{expected_rank} decoder")
         counts[mode] = int(match[2])
         local = verifier / mode
         local.mkdir()
@@ -140,7 +141,7 @@ def run(args: argparse.Namespace, work: Path, configs: dict, env: dict[str, str]
             circuit_mode = "plain-dense"
         elif mode.startswith("plain-"):
             circuit_mode = "plain-low-rank"
-        measured = profile(exe, width, circuit_mode, env, (fixed_bases or {}).get(mode))
+        measured = profile(exe, width, circuit_mode, env, (fixed_bases or {}).get(mode), expected_rank=expected_rank)
         if measured[-1]["cumulative"] != counts[mode]:
             raise RuntimeError("constraint profile does not match the proving key")
         append_csv(args.output / "constraints.csv", [{"bridge_mode": mode, **stage} for stage in measured])

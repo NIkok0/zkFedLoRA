@@ -92,10 +92,10 @@ func demoBase() []int64 {
 }
 
 func demoInitialAdapter() roundAdapter {
-	if rank == 2 {
+	if rank >= 2 {
 		return roundAdapter{
 			A: widenWeights([]int64{27000, 20000, -19000, 8000, -6200, 4200, 2100, 3700}, 4, rank, outputWidth, 8),
-			B: widenWeights([]int64{16000, -4400, -21000, 8200, 27000, 5100}, rank, inputWidth, rank, 9),
+			B: widenWeights([]int64{16000, -4400, -21000, 8200, 27000, 5100}, 2, inputWidth, rank, 9),
 		}
 	}
 	return roundAdapter{

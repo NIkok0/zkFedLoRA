@@ -15,7 +15,8 @@ CSV_FIELDS = ("model_width", "projection_width", "rank", "mode", "stage", "const
 BRIDGE_STAGES = {"trace_hash_and_batch", "mask_hash", "bridge_response"}
 
 
-def profile(executable: Path, width: int, mode: str, env: dict[str, str], fixed_base: Path | None = None) -> list[dict]:
+def profile(executable: Path, width: int, mode: str, env: dict[str, str], fixed_base: Path | None = None, *,
+            expected_rank: int = 2) -> list[dict]:
     command = [str(executable.resolve()), "profile-decoder-constraints", mode]
     if fixed_base is not None:
         command.append(str(fixed_base.resolve()))
@@ -28,7 +29,8 @@ def profile(executable: Path, width: int, mode: str, env: dict[str, str], fixed_
         row = dict(zip(CSV_FIELDS, line.split(",")[1:], strict=True))
         for field in ("model_width", "projection_width", "rank", "constraints", "cumulative"):
             row[field] = int(row[field])
-        if (row["model_width"], row["projection_width"], row["rank"], row["mode"]) != (width, max(4, width), 2, mode):
+        if ((row["model_width"], row["projection_width"], row["rank"], row["mode"])
+                != (width, max(4, width), expected_rank, mode)):
             raise RuntimeError("profile executable reported a different architecture")
         if row["constraints"] < 0 or previous + row["constraints"] != row["cumulative"]:
             raise RuntimeError("inconsistent prefix constraint count")

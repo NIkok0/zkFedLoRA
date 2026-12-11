@@ -169,7 +169,7 @@ func (c *projectionCircuit) defineStep(api frontend.API, project func(frontend.A
 	finalB := tensor{c.FinalB[:], inputWidth, rank}
 
 	// Statement tensor encoding proves the external entries are signed 32-bit.
-	// Widths up to 64, rank at most two, and batch at most eight give up to
+	// Widths up to 64, rank and batch at most eight give up to
 	// 512 signed triple-product terms per entry, plus the scaled frozen term.
 	// Their absolute values sum to less than 2^103,
 	// so the field operations implement signed integers without modular aliasing.
