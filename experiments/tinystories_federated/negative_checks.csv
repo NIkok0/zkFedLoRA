@@ -1,0 +1,4 @@
+case,reason,published
+missing_step,local_step_1_invalid_statement,0
+reordered_step,local_step_1_unauthorized_statement,0
+valid_proof_wrong_predecessor,local_step_1_unauthorized_statement,0

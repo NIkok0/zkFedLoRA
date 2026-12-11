@@ -32,14 +32,12 @@ def relative_error(reference, actual) -> float:
     return (reference - actual).norm().div(reference.norm()).item()
 
 
-def prepare(model_path: Path, dataset: Path, work: Path, tool: Path, env: dict[str, str]) -> dict:
+def load_training_projection(model_path: Path, threads: int):
     import torch
     from torch import nn
-    from torch.nn import functional as fs
     from transformers import AutoModelForCausalLM, AutoTokenizer, __version__ as transformers_version
 
-    torch.set_num_threads(int(env["GOMAXPROCS"]))
-    config = StepConfig()
+    torch.set_num_threads(threads)
     model = AutoModelForCausalLM.from_pretrained(model_path, local_files_only=True, use_safetensors=False)
     if (model.config.model_type, model.config.hidden_size, model.config.num_layers) != ("gpt_neo", WIDTH, 8):
         raise RuntimeError("expected the eight-layer, width-64 TinyStories-1M model")
@@ -47,7 +45,7 @@ def prepare(model_path: Path, dataset: Path, work: Path, tool: Path, env: dict[s
     model = model.double().eval().requires_grad_(False)
     attention = model.transformer.h[-1].attn.attention
     generator = torch.Generator().manual_seed(2026)
-    scale = config.scale
+    scale = StepConfig().scale
 
     class LoRAProjection(nn.Module):
         def __init__(self, layer):
@@ -67,6 +65,44 @@ def prepare(model_path: Path, dataset: Path, work: Path, tool: Path, env: dict[s
 
     projection = LoRAProjection(attention.out_proj)
     attention.out_proj = projection
+    return model, tokenizer, projection, dict(torch=torch.__version__, transformers=transformers_version)
+
+
+def training_trace(model, projection, ids: list[int], adapter: Adapter | None = None):
+    import torch
+    from torch.nn import functional as fs
+
+    scale = StepConfig().scale
+    if adapter is not None:
+        with torch.no_grad():
+            projection.a.copy_(torch.tensor(adapter.a.rows, dtype=torch.float64) / scale)
+            projection.b.copy_(torch.tensor(adapter.b.rows, dtype=torch.float64) / scale)
+    inputs = torch.tensor([ids[:-1]], dtype=torch.long)
+    labels = torch.tensor(ids[1:], dtype=torch.long)
+    model.zero_grad(set_to_none=True)
+    loss = fs.cross_entropy(model(inputs, use_cache=False).logits[0], labels)
+    loss.backward()
+    return (loss.item(), matrix(quantize(projection.input, scale), WIDTH),
+            matrix(quantize(projection.output.grad, scale), WIDTH))
+
+
+def projection_witness(base, adapter, x, g, result) -> dict:
+    values = {
+        "base": base, "a": adapter.a, "b": adapter.b, "x": x, "g": g,
+        "y": result.values.forward, "grad_a": result.values.grad_a, "grad_b": result.values.grad_b,
+        "grad_x": result.values.grad_x, "final_a": result.updated.a, "final_b": result.updated.b,
+    }
+    witness = {name: flatten(tensor) for name, tensor in values.items()}
+    witness["salt"] = os.urandom(32).hex()
+    return witness
+
+
+def prepare(model_path: Path, dataset: Path, work: Path, tool: Path, env: dict[str, str]) -> dict:
+    import torch
+
+    model, tokenizer, projection, versions = load_training_projection(model_path, int(env["GOMAXPROCS"]))
+    config = StepConfig()
+    scale = config.scale
     base_values = quantize(projection.layer.weight.T, scale)
     base = matrix(base_values, WIDTH)
     initial = Adapter(matrix(quantize(projection.a, scale), WIDTH), matrix(quantize(projection.b, scale), RANK))
@@ -78,23 +114,11 @@ def prepare(model_path: Path, dataset: Path, work: Path, tool: Path, env: dict[s
             continue
         case = work / str(len(rows))
         case.mkdir()
-        inputs = torch.tensor([ids[:-1]], dtype=torch.long)
-        labels = torch.tensor(ids[1:], dtype=torch.long)
-        model.zero_grad(set_to_none=True)
-        loss = fs.cross_entropy(model(inputs, use_cache=False).logits[0], labels)
-        loss.backward()
-        x = matrix(quantize(projection.input, scale), WIDTH)
-        g = matrix(quantize(projection.output.grad, scale), WIDTH)
+        loss, x, g = training_trace(model, projection, ids)
         low = low_rank_step(config, base, initial, x, g).result
         if low != dense_step(config, base, initial, x, g):
             raise RuntimeError("dense and low-rank Q16 calculations disagree")
-        values = {
-            "base": base, "a": initial.a, "b": initial.b, "x": x, "g": g,
-            "y": low.values.forward, "grad_a": low.values.grad_a, "grad_b": low.values.grad_b,
-            "grad_x": low.values.grad_x, "final_a": low.updated.a, "final_b": low.updated.b,
-        }
-        witness = {name: flatten(tensor) for name, tensor in values.items()}
-        witness["salt"] = os.urandom(32).hex()
+        witness = projection_witness(base, initial, x, g, low)
         (case / "witness.json").write_text(json.dumps(witness), encoding="utf-8")
         context = StepContext(hashlib.sha256(MODEL_REVISION.encode()).digest(), 1, len(rows) + 1, 0, bytes(32))
         (case / "context.bin").write_bytes(context.encode())
@@ -102,12 +126,12 @@ def prepare(model_path: Path, dataset: Path, work: Path, tool: Path, env: dict[s
                         str(case / "statement.bin")], env)
         errors = {}
         for name, factor in (("a", projection.a), ("b", projection.b)):
-            gradient = torch.tensor(values[f"grad_{name}"].rows, dtype=torch.float64) / scale
-            final = torch.tensor(values[f"final_{name}"].rows, dtype=torch.float64) / scale
+            gradient = torch.tensor(getattr(low.values, f"grad_{name}").rows, dtype=torch.float64) / scale
+            final = torch.tensor(getattr(low.updated, name).rows, dtype=torch.float64) / scale
             delta = factor.detach() - final
             errors[f"grad_{name}_relative_l2"] = relative_error(factor.grad, gradient)
             errors[f"sgd_{name}_relative_l2"] = relative_error(factor.grad * config.learning_rate_q / scale, delta)
-        rows.append(dict(window=len(rows), dataset_row=source_row, next_token_loss=loss.item(), **errors))
+        rows.append(dict(window=len(rows), dataset_row=source_row, next_token_loss=loss, **errors))
         if len(rows) == SAMPLES:
             break
     if len(rows) != SAMPLES:
@@ -117,7 +141,7 @@ def prepare(model_path: Path, dataset: Path, work: Path, tool: Path, env: dict[s
                 tokenizer_sha256=sha256(model_path / "tokenizer.json"), data_revision=DATA_REVISION,
                 dataset_file=dataset.name, dataset_sha256=sha256(dataset), source_dataset="roneneldan/TinyStories",
                 layer=LAYER, model_layers=model.config.num_layers, vocab_size=model.config.vocab_size,
-                width=WIDTH, rank=RANK, positions=POSITIONS, torch=torch.__version__, transformers=transformers_version)
+                width=WIDTH, rank=RANK, positions=POSITIONS, **versions)
 
 
 def measure(tool: Path, keys: Path, work: Path, output: Path, env: dict[str, str], metadata: dict) -> None:

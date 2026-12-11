@@ -13,6 +13,9 @@ func decoderNextFixture(previousDirectory, previousResultPath, output string) er
 	if err != nil {
 		return err
 	}
+	if previous.plan.ProofScope == projectionProofScope {
+		return fmt.Errorf("projection rounds require externally computed training witnesses")
+	}
 	var result roundResult
 	if err := readRoundJSON(previousResultPath, maxRoundJSON, &result); err != nil {
 		return err

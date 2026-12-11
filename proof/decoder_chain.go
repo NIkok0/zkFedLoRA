@@ -45,7 +45,7 @@ func deriveNextDecoderPlan(previous roundAuthorization, result roundResult, sche
 	return authorizeRound(roundPlan{
 		Version: decoderRoundVersion, RunID: previous.plan.RunID, Round: schedule.Round,
 		ParentState: result.StateDigest, FrozenBase: previous.plan.FrozenBase, InitialAdapter: result.AdapterDigest,
-		MinAccepted: schedule.MinAccepted, LocalSteps: schedule.LocalSteps, Clients: schedule.Clients,
+		MinAccepted: schedule.MinAccepted, LocalSteps: schedule.LocalSteps, ProofScope: previous.plan.ProofScope, Clients: schedule.Clients,
 	})
 }
 

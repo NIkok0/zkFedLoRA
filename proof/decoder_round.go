@@ -25,6 +25,7 @@ const (
 	localStepContextOffset = 32 + 2*8
 	maxRoundJSON           = 64 * 1024
 	maxRoundAdapterJSON    = max(2048, 64+20*rank*(inputWidth+outputWidth))
+	projectionProofScope   = "projection"
 )
 
 type roundPlan struct {
@@ -36,6 +37,7 @@ type roundPlan struct {
 	InitialAdapter string        `json:"initial_adapter"`
 	MinAccepted    int           `json:"min_accepted"`
 	LocalSteps     int           `json:"local_steps,omitempty"`
+	ProofScope     string        `json:"proof_scope,omitempty"`
 	Clients        []roundClient `json:"clients"`
 }
 
@@ -128,7 +130,8 @@ func authorizeRound(plan roundPlan) (roundAuthorization, error) {
 	var result roundAuthorization
 	if plan.Version != decoderRoundVersion || plan.Round == 0 || len(plan.Clients) > maxRoundClients ||
 		plan.MinAccepted < 1 || plan.MinAccepted > len(plan.Clients) ||
-		plan.LocalSteps < 0 || plan.LocalSteps > maxLocalSteps {
+		plan.LocalSteps < 0 || plan.LocalSteps > maxLocalSteps ||
+		(plan.ProofScope != "" && plan.ProofScope != projectionProofScope) {
 		return result, fmt.Errorf("invalid round version, size, or acceptance threshold")
 	}
 	fields := []string{plan.RunID, plan.ParentState, plan.FrozenBase, plan.InitialAdapter}
@@ -151,15 +154,22 @@ func authorizeRound(plan roundPlan) (roundAuthorization, error) {
 		if _, ok := clientPlans[client.ID]; ok {
 			return result, fmt.Errorf("duplicate round client %d", client.ID)
 		}
-		root, err := decodeField(client.DatasetRoot)
-		if err != nil || fieldHex(root) != client.DatasetRoot {
-			return result, fmt.Errorf("invalid dataset root for client %d", client.ID)
-		}
 		step := append([]byte(statementPrefix), roundStepContext(parsed[0], parsed[1], plan.Round, client.ID)...)
 		for _, value := range [3][32]byte{config, parsed[2], parsed[3]} {
 			step = append(step, value[:]...)
 		}
-		clientPlans[client.ID] = (decoderStatement{Step: step, Root: root, Slot: uint8(client.Slot)}).plan()
+		if plan.ProofScope == projectionProofScope {
+			if client.DatasetRoot != "" || client.Slot != 0 {
+				return result, fmt.Errorf("projection rounds do not authorize dataset membership")
+			}
+			clientPlans[client.ID] = projectionStepPlan(step)
+		} else {
+			root, err := decodeField(client.DatasetRoot)
+			if err != nil || fieldHex(root) != client.DatasetRoot {
+				return result, fmt.Errorf("invalid dataset root for client %d", client.ID)
+			}
+			clientPlans[client.ID] = (decoderStatement{Step: step, Root: root, Slot: uint8(client.Slot)}).plan()
+		}
 	}
 	encoded, err := json.Marshal(plan)
 	if err != nil {
@@ -203,16 +213,34 @@ func localStepDir(directory string, step, steps int) string {
 	return filepath.Join(directory, fmt.Sprintf("step-%d", step))
 }
 
-func admitRoundClient(vk groth16.VerifyingKey, directory string, id uint64, expected []byte,
+func projectionStepPlan(step []byte) []byte {
+	return step[len(statementPrefix) : len(statementPrefix)+contextSize+3*32]
+}
+
+func admitRoundClient(vk groth16.VerifyingKey, directory string, id uint64, expected []byte, scope string,
 	loadParameters func() (linkedVerificationParameters, error),
 ) (acceptedClient, roundAdapter, string) {
 	receipt := acceptedClient{ID: id}
 	var adapter roundAdapter
-	statement, err := readDecoderStatement(filepath.Join(directory, "statement.bin"))
+	path := filepath.Join(directory, "statement.bin")
+	var statement decoderStatement
+	var actualPlan, statementBytes []byte
+	var err error
+	if scope == projectionProofScope {
+		statement.Step, err = readStatement(path)
+		if err == nil {
+			actualPlan, statementBytes = projectionStepPlan(statement.Step), statement.Step
+		}
+	} else {
+		statement, err = readDecoderStatement(path)
+		if err == nil {
+			actualPlan, statementBytes = statement.plan(), statement.bytes()
+		}
+	}
 	if err != nil {
 		return receipt, adapter, "invalid_statement"
 	}
-	if !bytes.Equal(expected, statement.plan()) {
+	if !bytes.Equal(expected, actualPlan) {
 		return receipt, adapter, "unauthorized_statement"
 	}
 	if err := readRoundJSON(filepath.Join(directory, "adapter.json"), maxRoundAdapterJSON, &adapter); err != nil || !adapter.valid() {
@@ -226,30 +254,35 @@ func admitRoundClient(vk groth16.VerifyingKey, directory string, id uint64, expe
 	if err != nil {
 		return receipt, adapter, "invalid_proof"
 	}
-	if _, err := checkDecoderBundle(vk, statement, bundle, loadParameters); err != nil {
+	if scope == projectionProofScope {
+		err = checkProjectionBundle(vk, statement.Step, bundle, loadParameters)
+	} else {
+		_, err = checkDecoderBundle(vk, statement, bundle, loadParameters)
+	}
+	if err != nil {
 		return receipt, adapter, "invalid_proof"
 	}
-	receipt.StatementDigest = hexDigest(hashNative("decoder-statement", statement.bytes()))
+	receipt.StatementDigest = hexDigest(hashNative("decoder-statement", statementBytes))
 	receipt.ProofDigest = hexDigest(hashNative("decoder-round-client-proof", bundle))
 	receipt.AdapterDigest = hexDigest(adapterDigest)
 	return receipt, adapter, ""
 }
 
-func admitClientLocalSteps(vk groth16.VerifyingKey, directory string, id uint64, expected []byte, steps int,
+func admitClientLocalSteps(vk groth16.VerifyingKey, directory string, id uint64, expected []byte, steps int, scope string,
 	loadParameters func() (linkedVerificationParameters, error),
 ) (acceptedClient, roundAdapter, string) {
 	if steps <= 1 {
-		return admitRoundClient(vk, directory, id, expected, loadParameters)
+		return admitRoundClient(vk, directory, id, expected, scope, loadParameters)
 	}
 	expected = slices.Clone(expected)
 	var terminal acceptedClient
 	var adapter roundAdapter
 	chain := make([]byte, 0, steps*3*64)
 	for step := range steps {
-		const indexOffset = fr.Bytes + 1 + localStepContextOffset
+		indexOffset := len(expected) - (contextSize + 3*32) + localStepContextOffset
 		binary.LittleEndian.PutUint64(expected[indexOffset:], uint64(step))
 		var rejection string
-		terminal, adapter, rejection = admitRoundClient(vk, localStepDir(directory, step, steps), id, expected, loadParameters)
+		terminal, adapter, rejection = admitRoundClient(vk, localStepDir(directory, step, steps), id, expected, scope, loadParameters)
 		if rejection != "" {
 			return acceptedClient{ID: id}, roundAdapter{}, fmt.Sprintf("local_step_%d_%s", step, rejection)
 		}
@@ -331,6 +364,9 @@ func collectAuthorizedRound(vk groth16.VerifyingKey, authorized roundAuthorizati
 		return roundResult{}, err
 	}
 	loadParameters := decoderVerificationParameters
+	if plan.ProofScope == projectionProofScope {
+		loadParameters = projectionVerificationParameters
+	}
 	switch os.Getenv("ZKFED_ROUND_REUSE_PARAMETERS") {
 	case "", "1":
 		// Initialize lazily for the first decodable proof and discard at the
@@ -350,7 +386,7 @@ func collectAuthorizedRound(vk groth16.VerifyingKey, authorized roundAuthorizati
 	verify := func(index int) {
 		client := plan.Clients[index]
 		receipt, adapter, rejection := admitClientLocalSteps(vk, clientDir(submissions, client.ID), client.ID,
-			authorized.clientPlans[client.ID], plan.LocalSteps, loadParameters)
+			authorized.clientPlans[client.ID], plan.LocalSteps, plan.ProofScope, loadParameters)
 		admissions[index] = admission{receipt, adapter, rejection}
 	}
 	if workers == 1 {

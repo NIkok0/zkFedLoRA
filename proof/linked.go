@@ -351,15 +351,37 @@ func verifyLinked(keyPath, statementPath, bundlePath string) error {
 }
 
 func (b *linkedBundle) checkedPublic(statement, step []byte) (linkedCircuit, error) {
-	system, err := linkedMatrixSystem()
-	if err != nil {
-		return linkedCircuit{}, err
-	}
-	parameters, err := newLinkedVerificationParameters(system)
+	parameters, err := projectionVerificationParameters()
 	if err != nil {
 		return linkedCircuit{}, err
 	}
 	return b.checkedPublicWith(parameters, statement, step)
+}
+
+func projectionVerificationParameters() (linkedVerificationParameters, error) {
+	system, err := linkedMatrixSystem()
+	if err != nil {
+		return linkedVerificationParameters{}, err
+	}
+	return newLinkedVerificationParameters(system)
+}
+
+func checkProjectionBundle(vk groth16.VerifyingKey, statement, raw []byte,
+	loadParameters func() (linkedVerificationParameters, error),
+) error {
+	bundle, err := decodeLinked(raw)
+	if err != nil {
+		return err
+	}
+	parameters, err := loadParameters()
+	if err != nil {
+		return err
+	}
+	public, err := bundle.checkedPublicWith(parameters, statement, statement)
+	if err != nil {
+		return err
+	}
+	return verifyGroth16WithKey(vk, &public, bundle.ArithmeticProof)
 }
 
 func (b *linkedBundle) checkedPublicWith(parameters linkedVerificationParameters, statement, step []byte) (linkedCircuit, error) {

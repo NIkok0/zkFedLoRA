@@ -3,8 +3,30 @@ package main
 import (
 	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 )
+
+func printProjectionRoundBindings(basePath, adapterPath string) error {
+	base, err := readOptionalFixedBase([]string{basePath})
+	if err != nil {
+		return err
+	}
+	var adapter roundAdapter
+	if err := readRoundJSON(adapterPath, maxRoundAdapterJSON, &adapter); err != nil {
+		return err
+	}
+	if !adapter.valid() {
+		return fmt.Errorf("invalid initial projection adapter")
+	}
+	result, err := json.Marshal(map[string]string{
+		"frozen_base": hexDigest(baseProjectionDigest(base)), "initial_adapter": hexDigest(adapter.digest()),
+	})
+	if err == nil {
+		fmt.Println(string(result))
+	}
+	return err
+}
 
 // Export the statement for an externally computed, quantized projection witness.
 // Proving still checks every arithmetic output against the committed inputs.
