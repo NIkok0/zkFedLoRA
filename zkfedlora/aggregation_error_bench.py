@@ -26,12 +26,20 @@ TOLERANCE_DENOMINATOR = 500
 CONFIG = StepConfig()
 
 
-def candidate_for(target: Matrix, weights=WEIGHTS, rank=RANK) -> dict:
+def svd_factors(target: Matrix, weights=WEIGHTS, rank=RANK):
     mean = np.asarray(target.rows, dtype=np.float64) / (sum(weights) * CONFIG.scale**2)
     u, singular, vh = np.linalg.svd(mean, full_matrices=False)
     sigma = np.sqrt(singular[:rank])
+    return u[:, :rank] * sigma, sigma[:, None] * vh[:rank]
+
+
+def quantized_factors(b, a) -> dict:
     return {name: np.floor(values * CONFIG.scale + 0.5).astype(np.int64).ravel().tolist()
-            for name, values in (("a", sigma[:, None] * vh[:rank]), ("b", u[:, :rank] * sigma))}
+            for name, values in (("a", a), ("b", b))}
+
+
+def candidate_for(target: Matrix, weights=WEIGHTS, rank=RANK) -> dict:
+    return quantized_factors(*svd_factors(target, weights, rank))
 
 
 def gram_squared(adapters, candidate, weights=WEIGHTS) -> int:

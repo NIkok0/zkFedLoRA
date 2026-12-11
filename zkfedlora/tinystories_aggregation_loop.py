@@ -136,7 +136,8 @@ def train_round(command, prove, workers, model, projection, base, adapter, train
     return terminals
 
 
-def finalize_round(command, local_keys, agg_keys, base, directory, private, schedule, next_plan, terminals, mode):
+def finalize_round(command, local_keys, agg_keys, base, directory, private, schedule, next_plan, terminals, mode,
+                   *, candidate_builder=candidate_for):
     vk, agg_vk = local_keys / "vk.bin", agg_keys / "vk.bin"
     plan, submissions, receipt_path = (directory / name for name in ("plan.json", "submissions", "result.json"))
     if not receipt_path.exists():
@@ -150,7 +151,7 @@ def finalize_round(command, local_keys, agg_keys, base, directory, private, sche
     prove_ms, proof_bytes = 0.0, 0
     if mode == "gram":
         candidate_path = directory / "candidate.json"
-        candidate_raw = candidate_for(target, WEIGHTS, RANK)
+        candidate_raw = candidate_builder(target, WEIGHTS, RANK)
         candidate = adapter_from_json(candidate_raw)
         squared = error_squared(target, candidate)
         if squared != gram_squared(terminals, candidate, WEIGHTS) or squared > THRESHOLD:
