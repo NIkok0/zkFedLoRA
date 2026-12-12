@@ -1,6 +1,6 @@
 """Replay the certified seed 20261211 prefix and train across the v_proj 4 -> 5 transition.
 
-Run with TOOLCHAIN WORK OUTPUT. TOOLCHAIN contains the paired-prefix and rank-lift
+Run with TOOLCHAIN WORK OUTPUT [R3_R4_WORK]. Supply R3_R4_WORK to extend through R8. TOOLCHAIN contains the paired-prefix and rank-lift
 audit directories, switch4 and switch5 (same projection build tags except rank),
 switch-local5 (setup-projection linked with rank-lift-audit-4/base.json) and
 switch-agg5 (setup-aggregation-error low-rank 4 in switch5).
@@ -29,7 +29,7 @@ from .tinystories_projection_bench import projection_witness
 from .tinystories_rank_lift import lift_value_target
 
 
-def run(root, work, output):
+def run(root, work, output, resume=None):
     work.mkdir()
     output.mkdir()
     seed = 20261211
@@ -71,7 +71,28 @@ def run(root, work, output):
                      ("lift-proof.bin", "aggregation-proof.bin"), ("lift-candidate.json", "candidate.json")):
         shutil.copyfile(lift / src, v / dst)
 
-    for number in (3, 4):
+    if resume:
+        # Re-derive both successor plans from the verified prefix, never trust a saved R5 plan.
+        for number in (3, 4):
+            for name in LAYERS:
+                previous = resume / name / f"round-{number}"
+                current = directory(name, number)
+                if read_json(previous / "plan.json") != read_json(current / "plan.json"):
+                    raise RuntimeError("disconnected prefix")
+                value = name == "v_proj"
+                lifted = value and number == 3
+                if value and number == 4:
+                    tools[name], keys[name], ranks[name] = root / "switch5", root / "switch-local5", 5
+                agg = (root / "rank-lift-keys-5" if lifted else root / "switch-agg5") if value else gram
+                schedule = work / f"schedule-{number+1}.json"
+                write_json(schedule, dict(read_json(prefix / "schedule-3.json"), round=number+1))
+                successor = directory(name, number+1)
+                successor.mkdir()
+                command(name, "plan-next-lifted-round" if lifted else "plan-next-aggregation-round",
+                        keys[name] / "vk.bin", agg / "vk.bin", current / "plan.json", previous,
+                        schedule, THRESHOLD, successor / "plan.json")
+                adapters[name] = adapter_from_json(read_json(previous / "candidate.json"), rank=5 if value else 4)
+    for number in (range(5, 9) if resume else (3, 4)):
         if number == 4:
             ranks["v_proj"] = 5
             tools["v_proj"] = root / "switch5"
@@ -150,11 +171,11 @@ def run(root, work, output):
             adapters[name] = candidate
             append_csv(output / "transitions.csv", [dict(
                 seed=seed, round=number, layer=name, input_rank=ranks[name], output_rank=candidate.a.shape[0],
-                squared=squared, threshold=THRESHOLD, local_steps=8, reused=int(name not in active),
+                squared=squared, aggregation_ms=receipt["aggregation_proof_ms"] if name in active else "", threshold=THRESHOLD, local_steps=8, reused=int(name not in active),
                 initial=plans[name]["initial_adapter"], successor=read_json(next_plan)["initial_adapter"],
                 parent=read_json(next_plan)["parent_state"], local_vk=sha256(keys[name] / "vk.bin"),
                 agg_vk=sha256(agg / "vk.bin"), proof_bytes=(d / "aggregation-proof.bin").stat().st_size)])
-    write_json(output / "evaluation.json", dict(seed=seed, round=4, heldout=len(heldout),
+    write_json(output / "evaluation.json", dict(seed=seed, round=number, heldout=len(heldout),
                                                nll=joint_nll(model, projections, adapters, heldout)))
 
 

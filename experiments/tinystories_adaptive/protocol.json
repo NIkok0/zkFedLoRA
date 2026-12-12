@@ -1,0 +1,20 @@
+{
+  "model": "roneneldan/TinyStories-1M",
+  "inputs": "experiments/tinystories_alignment_long_horizon/data_windows.csv",
+  "baseline_rank4": "experiments/tinystories_joint_projection/per_split.csv",
+  "baseline_rank8": "experiments/tinystories_value_rank/per_split.csv",
+  "out_proj_rank": 4,
+  "adaptive_initial_v_rank": 4,
+  "v_rank_limit": 8,
+  "threshold_squared_integer": 1180591620717411,
+  "threshold_frobenius": 0.002,
+  "adaptive": "Use aligned SVD on both projections. If the fixed-point v_proj residual exceeds the threshold, refactor the same target using balanced SVD at rank r+1. Carry both output factors forward.",
+  "adaptive_svd": "Same lift rule with ordinary balanced SVD on both projections throughout.",
+  "metrics": "NLL includes all 12 seed endpoints, including control trajectories continued numerically after a failed gate. Complete counts uninterrupted 8-round trajectories. Bootstrap intervals resample paired seeds 20000 times and are exploratory.",
+  "payload_model": "Eight rounds, four clients, two step submissions per client per projection. Signed int32 factors, four unicast downloads, measured statement and bundle lengths, two 164-byte certificates published once per round. No transport, JSON, keys or setup. Full-schedule estimate even if a strategy would halt.",
+  "cpu_model": "Median resident process CPU seconds from four verified v_proj samples per rank, reused for out_proj at rank 4. Excludes startup, aggregation, verification and training. Timings taken under concurrent workload.",
+  "audited_strategy": "adaptive",
+  "audited_seed": 20261211,
+  "audit_scope": "Two scheduled projection chains, supplied activations and adjoints, signed Q16 steps and bounded aggregation. No proof of SVD optimality, mandatory lift, dataset membership or full Transformer.",
+  "audit_files": "audit.csv covers rounds 1-8. client_steps.csv and transitions.csv cover newly generated rounds 5-8. evaluation.json is this single trajectory."
+}
