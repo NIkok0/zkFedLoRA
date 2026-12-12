@@ -1,0 +1,22 @@
+{
+  "scope": "Paired recertification of two archived, previously admitted value projection lifts. Historical run domains are unchanged. A verifier must pin the new VK separately to enforce both inequalities.",
+  "relation": "M=sum_i B_i A_i over four unit-weight clients. SSE=||M-4BA||_F^2. Prove SSE<=T with rank-5 factors and sum(b_5,b_6,b_7)>T. Each positive b_k is below sigma_k(M)^2 by positive definite prefix compression. Thus all rank <=4 approximations have squared error above T.",
+  "width": 64,
+  "client_rank": 4,
+  "candidate_rank": 5,
+  "factor_bits_signed": 32,
+  "direction_bits_signed": 27,
+  "bound_bits_unsigned": 64,
+  "gram_constraints": 197286,
+  "joint_constraints": 244130,
+  "private_witness": "Up to seven integer directions. Bounds not supplied are set to zero. An unavailable witness is inconclusive. Subspace search and SVD are external.",
+  "benchmark": "Three trials per key and archived round. GOMAXPROCS=8. CLI wall times include process startup, key loading and I/O. Excludes setup, witness search and client admission. Verification timings use verify-aggregation-error against prior receipts. Next plans independently recheck client admissions.",
+  "build_tags": "zkfed_width64,zkfed_rank4,zkfed_packed_statement,zkfed_reuse_statement,zkfed_sequence8,zkfed_pack_bridge_trace,zkfed_bridge_sponge",
+  "steps": [
+    "Build proof as TOOLCHAIN/minimum with the listed Go tags.",
+    "TOOLCHAIN/minimum setup-minimum-rank TOOLCHAIN/min-keys",
+    "TOOLCHAIN/minimum profile-aggregation-constraints low-rank 4 5",
+    "Use the archived svd-chain and transition2, rank-lift-audit-4, joint-value-keys and rank-lift-keys-5 inputs.",
+    "OPENBLAS_NUM_THREADS=1 python -m zkfedlora.tinystories_minimum_rank TOOLCHAIN WORK OUTPUT"
+  ]
+}
