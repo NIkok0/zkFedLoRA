@@ -36,6 +36,25 @@ func TestNextPlanDerivesParentAndInitialAdapter(t *testing.T) {
 		t.Fatal("old client authorization reusable")
 	}
 
+	lifted := result
+	lifted.Adapter = roundAdapter{
+		A: make([]int64, (rank+1)*outputWidth),
+		B: make([]int64, (rank+1)*inputWidth),
+	}
+	lifted.AdapterDigest = hexDigest(lifted.Adapter.digestAtRank(rank+1))
+	if _, err := deriveNextDecoderPlan(previous, lifted, schedule); err == nil {
+		t.Fatal("fixed-rank planner accepted a lifted adapter")
+	}
+	advanced, err := deriveNextDecoderPlanAtRank(previous, lifted, schedule, rank+1)
+	if err != nil || advanced.plan.InitialAdapter != lifted.AdapterDigest ||
+		advanced.plan.FrozenBase != previous.plan.FrozenBase || advanced.plan.ParentState != lifted.StateDigest {
+		t.Fatalf("wrong lifted checkpoint: %v", err)
+	}
+	lifted.Adapter.A[len(lifted.Adapter.A)-1]++
+	if _, err := deriveNextDecoderPlanAtRank(previous, lifted, schedule, rank+1); err == nil {
+		t.Fatal("changed extra row accepted")
+	}
+
 	out := filepath.Join(t.TempDir(), "next-fixture")
 	if err := saveFixtureJSON(filepath.Join(fixture, "result.json"), result); err != nil {
 		t.Fatal(err)

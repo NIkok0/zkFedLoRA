@@ -29,14 +29,18 @@ type decoderChainSchedule struct {
 }
 
 func deriveNextDecoderPlan(previous roundAuthorization, result roundResult, schedule nextDecoderSchedule) (roundAuthorization, error) {
+	return deriveNextDecoderPlanAtRank(previous, result, schedule, rank)
+}
+
+func deriveNextDecoderPlanAtRank(previous roundAuthorization, result roundResult, schedule nextDecoderSchedule, target int) (roundAuthorization, error) {
 	if schedule.Version != nextDecoderRoundVersion || previous.plan.Round == math.MaxUint64 ||
 		schedule.Round != previous.plan.Round+1 {
 		return roundAuthorization{}, fmt.Errorf("schedule must authorize exactly the next round")
 	}
 	if result.Version != decoderRoundVersion || result.Round != previous.plan.Round ||
 		result.PlanDigest != hexDigest(previous.digest) || result.RunID != previous.plan.RunID ||
-		result.ParentState != previous.plan.ParentState || !result.Adapter.valid() ||
-		result.AdapterDigest != hexDigest(result.Adapter.digest()) {
+		result.ParentState != previous.plan.ParentState || !result.Adapter.validAtRank(target) ||
+		result.AdapterDigest != hexDigest(result.Adapter.digestAtRank(target)) {
 		return roundAuthorization{}, fmt.Errorf("previous result does not match its authorized round or adapter")
 	}
 	if _, err := canonicalDigest(result.StateDigest); err != nil {

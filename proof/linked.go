@@ -27,8 +27,11 @@ type linkedBundle struct {
 }
 
 func linkedMatrixSystem() (*opening.MatrixProofSystem, error) {
+	if openingRank() > batch {
+		return nil, fmt.Errorf("matrix opening rank %d exceeds bridge capacity %d", openingRank(), batch)
+	}
 	return opening.NewMatrixProofSystem(opening.MatrixConfig{
-		Tokens: batch, Width: bridgeWidth, Rank: rank, BatchOpenings: true,
+		Tokens: batch, Width: bridgeWidth, Rank: openingRank(), BatchOpenings: true,
 	})
 }
 
@@ -76,6 +79,8 @@ func matrixInputs(step projectionCircuit) (opening.ProjectionInputs, error) {
 	}
 	input.X = padRows(input.X, batch, inputWidth, fr.Element{})
 	input.B = append(input.B, make([]fr.Element, (bridgeWidth-inputWidth)*rank)...)
+	input.A = paddedFactor(input.A, false, fr.Element{})
+	input.B = paddedFactor(input.B, true, fr.Element{})
 	return input, nil
 }
 
@@ -192,8 +197,8 @@ func linkedWitnessProfiled(statement []byte, step projectionCircuit, system *ope
 	b.MatrixProof = proof
 	raw := [4][]frontend.Variable{c.DeltaY[:], c.RawGradA[:], c.RawGradB[:], c.DeltaX[:]}
 	for i, entries := range raw {
-		for j, value := range openings[indices[i+4]].Values {
-			entries[j] = value
+		for j := range entries {
+			entries[j] = openings[indices[i+4]].Values[openingIndex(j, i == 2)]
 		}
 	}
 

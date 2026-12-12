@@ -1,6 +1,10 @@
 package main
 
-import "github.com/consensys/gnark/frontend"
+import (
+	"fmt"
+
+	"github.com/consensys/gnark/frontend"
+)
 
 const (
 	bridgeWidth      = outputWidth
@@ -37,6 +41,37 @@ func padRows[T any](values []T, rows, width int, zero T) []T {
 	return entries
 }
 
+// The matrix opening protocol works on Boolean hypercubes. Pad only the
+// opening vectors. The statement, SGD and packed trace keep the logical rank.
+func openingRank() int {
+	r := 1
+	for r < rank {
+		r *= 2
+	}
+	return r
+}
+
+func paddedFactor[T any](values []T, transpose bool, zero T) []T {
+	if openingRank() == rank {
+		return values
+	}
+	out := make([]T, bridgeWidth*openingRank())
+	for i := range out {
+		out[i] = zero
+	}
+	for i, v := range values {
+		out[openingIndex(i, transpose)] = v
+	}
+	return out
+}
+
+func openingIndex(i int, transpose bool) int {
+	if transpose {
+		return i/rank*openingRank() + i%rank
+	}
+	return i
+}
+
 func (c *linkedCircuit) trace() [][]frontend.Variable {
 	b := make([]frontend.Variable, bridgeWidth*rank)
 	copy(b, c.Step.B[:])
@@ -45,7 +80,8 @@ func (c *linkedCircuit) trace() [][]frontend.Variable {
 	}
 	return [][]frontend.Variable{
 		padRows(c.Step.X[:], batch, inputWidth, frontend.Variable(0)),
-		c.Step.G[:], c.Step.A[:], b, c.DeltaY[:], c.RawGradA[:], c.RawGradB[:], c.DeltaX[:],
+		c.Step.G[:], paddedFactor(c.Step.A[:], false, frontend.Variable(0)), paddedFactor(b, true, frontend.Variable(0)),
+		c.DeltaY[:], paddedFactor(c.RawGradA[:], false, frontend.Variable(0)), paddedFactor(c.RawGradB[:], true, frontend.Variable(0)), c.DeltaX[:],
 	}
 }
 
@@ -82,6 +118,9 @@ func (c *linkedCircuit) Define(api frontend.API) error {
 }
 
 func (c *linkedCircuit) bindTrace(api frontend.API, relations [4]tensor) error {
+	if openingRank() > batch {
+		return fmt.Errorf("matrix opening rank %d exceeds bridge capacity %d", openingRank(), batch)
+	}
 	trace := c.trace()
 	traceHasher, err := newBridgeCircuitHasher(api)
 	if err != nil {
