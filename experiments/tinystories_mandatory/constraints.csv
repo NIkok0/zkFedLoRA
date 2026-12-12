@@ -1,0 +1,11 @@
+rank,circuit,terms,constraints,fit,total
+4,dense,0,257612,,
+4,low-rank,0,197286,,
+4,minimum,1,222974,5,10
+4,minimum,2,232693,9,10
+4,minimum,3,244130,10,10
+8,dense,0,494116,,
+8,low-rank,0,433142,,
+8,minimum,1,506126,4,6
+8,minimum,2,526113,6,6
+8,minimum,3,548671,6,6

@@ -9,10 +9,10 @@ import (
 )
 
 func TestMinimumRank(t *testing.T) {
-	if rank != 4 || !packedStatementTensors || inputWidth != 64 || outputWidth != 64 {
-		t.Skip("64x64 packed rank 4")
+	if (rank != 4 && rank != 8) || !packedStatementTensors || inputWidth != 64 || outputWidth != 64 {
+		t.Skip("64x64 packed rank 4 or 8")
 	}
-	u, err := aggregationErrorForMode("low-rank", 4, 5)
+	u, err := aggregationErrorForMode("low-rank", 4, rank+1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,18 +21,18 @@ func TestMinimumRank(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("joint constraints %d", cs.GetNbConstraints())
-	// Sum of products is diag(4,4,4,4,4,0,...). The best rank-4 SSE
-	// is 16, and four times the rank-5 candidate is the exact target.
+	// Sum of products is 4I on rank+1 directions. The best rank-r SSE
+	// is 16, and four times the rank-(r+1) candidate is the exact target.
 	var clients [4]roundAdapter
-	candidate := roundAdapter{make([]int64, 5*outputWidth), make([]int64, 5*inputWidth)}
+	candidate := roundAdapter{make([]int64, (rank+1)*outputWidth), make([]int64, (rank+1)*inputWidth)}
 	for i := range clients {
-		clients[i] = roundAdapter{make([]int64, 4*outputWidth), make([]int64, 4*inputWidth)}
+		clients[i] = roundAdapter{make([]int64, rank*outputWidth), make([]int64, rank*inputWidth)}
 	}
-	for i := range 5 {
-		clients[i/4].A[i%4*outputWidth+i] = 2
-		clients[i/4].B[i*4+i%4] = 2
+	for i := range rank + 1 {
+		clients[i/rank].A[i%rank*outputWidth+i] = 2
+		clients[i/rank].B[i*rank+i%rank] = 2
 		candidate.A[i*outputWidth+i] = 1
-		candidate.B[i*5+i] = 1
+		candidate.B[i*(rank+1)+i] = 1
 	}
 	for _, name := range []string{"valid", "equal_gate", "zero_margin", "zero_columns", "negative_cross", "positive_cross", "out_of_range", "forged_tail", "wrong_candidate", "zero_terms", "bound_overflow"} {
 		t.Run(name, func(t *testing.T) {
@@ -40,7 +40,7 @@ func TestMinimumRank(t *testing.T) {
 			if name == "wrong_candidate" {
 				output.A[0] = 0
 			}
-			p := aggregationErrorPlan{Version: aggregationMixedRankVersion, OutputRank: 5, RoundState: strings.Repeat("00", 32), MaxSquaredResidual: "14", CandidateDigest: hexDigest(output.digestAtRank(5))}
+			p := aggregationErrorPlan{Version: aggregationMixedRankVersion, OutputRank: rank + 1, RoundState: strings.Repeat("00", 32), MaxSquaredResidual: "14", CandidateDigest: hexDigest(output.digestAtRank(rank + 1))}
 			for i, v := range clients {
 				p.Clients = append(p.Clients, aggregationErrorClient{uint64(i + 1), hexDigest(v.digest()), 1})
 			}
@@ -49,18 +49,22 @@ func TestMinimumRank(t *testing.T) {
 				t.Fatal(err)
 			}
 			for i, v := range clients {
-				if err := fillAggregationFactors(upper.Clients[i].A[:], upper.Clients[i].B[:], v, 4); err != nil {
+				if err := fillAggregationFactors(upper.Clients[i].A[:], upper.Clients[i].B[:], v, rank); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if err := fillAggregationFactors(upper.Candidate.A, upper.Candidate.B, output, 5); err != nil {
+			if err := fillAggregationFactors(upper.Candidate.A, upper.Candidate.B, output, rank+1); err != nil {
 				t.Fatal(err)
 			}
-			c := minimumRankCircuit{Upper: upper, Bounds: [3]frontend.Variable{15, 0, 0}}
+			c := minimumRankCircuit{Upper: upper}
+			for i := range c.Bounds {
+				c.Bounds[i] = 0
+			}
+			c.Bounds[0] = 15
 			for i := range c.Q {
 				c.Q[i] = 0
 			}
-			for i := range 5 {
+			for i := range rank + 1 {
 				c.Q[i*maxDirections+i] = 1
 			}
 			switch name {
@@ -78,7 +82,9 @@ func TestMinimumRank(t *testing.T) {
 				c.Q[0] = 1 << 26
 			case "forged_tail":
 				c.Bounds[0] = 10
-				c.Bounds[1] = 5
+				if minimumTerms > 1 {
+					copy(c.Bounds[1:], []frontend.Variable{5})
+				}
 			case "zero_terms":
 				c.Bounds[0] = 0
 			case "bound_overflow":

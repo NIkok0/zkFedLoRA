@@ -1,7 +1,6 @@
 """Run the TinyStories Adaptive SVD chain with the transition toolchain."""
 import json
 import os
-import sys
 from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
@@ -23,18 +22,32 @@ from .tinystories_joint_projection_audit import canonical_hash, genesis_for, run
 
 SEED = 20261214
 TRACE = ROOT / "tinystories_adaptive/adaptive_svd.csv"
+MINIMUM_VERSION = "adaptive-svd/mandatory-minimum/v2"
 
 
-def policy(root):
+def policy(root, minimum=False):
     local = {"out4": "closing-real-keys/linked", "v4": "joint-value-keys", "v5": "switch-local5"}
     gram = {"4-4": "aggregation-closed-loop/gram-keys", "4-5": "rank-lift-keys-5", "5-5": "switch-agg5"}
+    if minimum:
+        gram["4-5"] = "min-keys"
     return {k: root/v for k, v in {**local, **gram}.items()}
 
 
-def run(root, work, output):
+def require_minimum_domain(domain):
+    # Anchor this experiment independently of all files in the supplied run.
+    reference = read_json(ROOT/"tinystories_svd_chain/domain.json")
+    pinned, = {r["vk_sha256"] for r in csv_rows(ROOT/"tinystories_minimum_rank/timings.csv")
+               if r["joint"] == "1"}
+    reference["version"] = MINIMUM_VERSION
+    reference["keys"]["4-5"] = pinned
+    if canonical_hash(domain) != canonical_hash(reference):
+        raise ValueError("wrong minimum-rank domain or verification key")
+
+
+def run(root, work, output, *, minimum=False):
     work.mkdir()
     output.mkdir()
-    keys = policy(root)
+    keys = policy(root, minimum)
     seed = SEED
     env = dict(os.environ, GOMAXPROCS="8", ZKFED_ROUND_VERIFY_WORKERS="2", ZKFED_ROUND_REUSE_PARAMETERS="1")
     trace = [r for r in csv_rows(TRACE) if int(r["seed"]) == seed]
@@ -50,7 +63,8 @@ def run(root, work, output):
     adapters = joint_initial(seed)
 
     def invoke(rank, *args):
-        return profiled_child([str(root/f"switch{rank}"), *map(str, args)], env)
+        tool = root/"minimum" if minimum and rank == 4 else root/f"switch{rank}"
+        return profiled_child([str(tool), *map(str, args)], env)
 
     def directory(name, number):
         return work/name/f"round-{number}"
@@ -66,10 +80,12 @@ def run(root, work, output):
             directory(name, number).mkdir()
     options = dict(clients=[dict(client_id=c, dataset_root="", slot=0) for c in CLIENTS],
                    min_accepted=len(CLIENTS), local_steps=STEPS)
-    domain = dict(version="adaptive-svd/v1", seed=seed, rounds=8, threshold=THRESHOLD,
+    domain = dict(version=MINIMUM_VERSION if minimum else "adaptive-svd/v1", seed=seed, rounds=8, threshold=THRESHOLD,
                   trace=sha256(TRACE), options=options, bindings=bindings,
                   keys={k: sha256(path/"vk.bin") for k, path in keys.items()},
                   **{k: metadata[k] for k in ("checkpoint_sha256", "dataset_sha256", "source_windows_sha256")})
+    if minimum:
+        require_minimum_domain(domain)
     shared = canonical_hash(domain)
     write_json(output/"domain.json", domain)
     plans = {n: genesis_for(n, shared, bindings[n], options) for n in LAYERS}
@@ -124,15 +140,20 @@ def run(root, work, output):
                 source = ranks[name]
                 target = source + int(name == "v_proj" and lift)
                 nxt = directory(name, number+1)/"plan.json"
+                if minimum and (source != target) != (number == 1 and name == "v_proj"):
+                    raise RuntimeError("unexpected transition schedule")
+                if any(sha256(path/"vk.bin") != domain["keys"][k] for k, path in keys.items()):
+                    raise RuntimeError("pinned key changed")
                 adapters[name], receipt = finalize_round(
                     partial(command, name), keys[labels[name]], keys[f"{source}-{target}"],
                     work/name/"base.json", directories[name], directories[name]/"private", schedule,
-                    nxt, terminals[name], "gram", rank=source,
+                    nxt, terminals[name], "gram", rank=source, minimum=minimum and target != source,
                     lifted_command=partial(invoke, target) if target != source else None)
                 plans[name] = read_json(nxt)
                 if receipt["raw_squared_residual"] != int(row[name.split("_")[0]+"_squared"]):
                     raise RuntimeError("numerical residual mismatch")
-                receipts.append(dict(layer=name, input_rank=source, output_rank=target, **receipt))
+                extra = {"minimum": target != source} if minimum else {}
+                receipts.append(dict(layer=name, input_rank=source, **extra, output_rank=target, **receipt))
             if lift:
                 model, projections, bases, draws, heldout, _ = load(ranks["v_proj"]+1)
             nll = joint_nll(model, projections, adapters, heldout)
@@ -143,4 +164,9 @@ def run(root, work, output):
 
 
 if __name__ == "__main__":
-    run(*(Path(s).resolve() for s in sys.argv[1:]))
+    import argparse
+    parser = argparse.ArgumentParser()
+    for arg in ("root", "work", "output"):
+        parser.add_argument(arg, type=Path)
+    parser.add_argument("--minimum", action="store_true")
+    run(**vars(parser.parse_args()))

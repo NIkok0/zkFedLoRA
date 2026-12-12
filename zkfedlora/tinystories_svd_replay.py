@@ -1,7 +1,6 @@
 """Recheck a trusted Adaptive SVD domain against a public eight-round transcript."""
 import os
 import subprocess
-import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -17,13 +16,17 @@ from .tinystories_federated_bench import adapter_from_json, encoded, read_json
 from .tinystories_joint_projection import LAYERS
 from .tinystories_joint_projection_audit import canonical_hash, genesis_for
 from .tinystories_rank_lift import lift_value_target
-from .tinystories_svd_chain import SEED, TRACE, policy
+from .tinystories_svd_chain import SEED, TRACE, policy, require_minimum_domain
 
 
-def replay(root, work, output):
+def replay(root, work, output, *, minimum=False):
     domain = read_json(output/"domain.json")
     shared = canonical_hash(domain)
-    keys = policy(root)
+    if minimum:
+        require_minimum_domain(domain)
+    elif domain["version"] != "adaptive-svd/v1":
+        raise ValueError("explicit --minimum required for minimum-rank domain")
+    keys = policy(root, minimum)
     options = dict(clients=[dict(client_id=c, dataset_root="", slot=0) for c in CLIENTS],
                    min_accepted=len(CLIENTS), local_steps=STEPS)
     if (domain["keys"] != {k: sha256(p/"vk.bin") for k, p in keys.items()}
@@ -55,7 +58,7 @@ def replay(root, work, output):
                 lift = value and number == 1
                 vk = keys[f"v{rank}" if value else "out4"]/"vk.bin"
                 avk = keys[f"{rank}-{rank+lift}"]/"vk.bin"
-                tool = root/f"switch{rank}"
+                tool = root/"minimum" if minimum and rank == 4 else root/f"switch{rank}"
                 advance = "plan-next-lifted-round" if lift else "plan-next-aggregation-round"
                 args = [vk, avk, d/"plan.json", d, schedule]
                 next_plan = Path(tmp)/f"{name}-{number}.json"
@@ -102,4 +105,9 @@ def replay(root, work, output):
 
 
 if __name__ == "__main__":
-    replay(*(Path(s).resolve() for s in sys.argv[1:]))
+    import argparse
+    parser = argparse.ArgumentParser()
+    for arg in ("root", "work", "output"):
+        parser.add_argument(arg, type=Path)
+    parser.add_argument("--minimum", action="store_true")
+    replay(**vars(parser.parse_args()))

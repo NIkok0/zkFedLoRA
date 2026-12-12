@@ -141,7 +141,9 @@ def train_round(command, prove, workers, model, projection, base, adapter, train
 
 
 def finalize_round(command, local_keys, agg_keys, base, directory, private, schedule, next_plan, terminals, mode,
-                   *, candidate_builder=candidate_for, rank=RANK, lifted_command=None):
+                   *, candidate_builder=candidate_for, rank=RANK, lifted_command=None, minimum=False):
+    if minimum and (lifted_command is None or rank != 4):
+        raise ValueError("minimum proof requires a 4->5 transition")
     if lifted_command is not None and mode != "gram":
         raise ValueError("rank lift requires a Gram certificate")
     vk, agg_vk = local_keys / "vk.bin", agg_keys / "vk.bin"
@@ -169,7 +171,14 @@ def finalize_round(command, local_keys, agg_keys, base, directory, private, sche
         agg_witness = private / "aggregation-witness.json"
         write_json(agg_witness, dict(clients=list(map(encoded, terminals)), candidate=candidate_raw))
         command("plan-aggregation-error", receipt_path, candidate_path, *WEIGHTS, THRESHOLD, agg_plan)
-        _, prove_ms, _ = command("prove-aggregation-error", agg_keys, agg_plan, agg_witness, proof)
+        if minimum:
+            from .rank_lower_bound import propose_dominance
+            lower, _ = propose_dominance(target.rows, [(v.b.rows, v.a.rows) for v in terminals], rank, THRESHOLD)
+            lower_path = private / "lower.json"
+            write_json(lower_path, lower)
+            _, prove_ms, _ = command("prove-minimum-rank", agg_keys, agg_plan, agg_witness, lower_path, proof)
+        else:
+            _, prove_ms, _ = command("prove-aggregation-error", agg_keys, agg_plan, agg_witness, proof)
         proof_bytes = proof.stat().st_size
         advance = "plan-next-lifted-round" if lifted_command is not None else "plan-next-aggregation-round"
         _, verify_advance_ms, _ = command(advance, vk, agg_vk, plan, directory, schedule, THRESHOLD, next_plan)

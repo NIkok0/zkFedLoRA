@@ -1,0 +1,19 @@
+{
+  "main_experiment": "Fresh eight-round proof run, seed 20261214. Four clients and two local steps per projection. Only v_proj round 1 lifts 4->5. out_proj stays at rank 4.",
+  "authority": "The mandatory profile is enforced by the Python training and replay drivers. The verifier reconstructs the trusted domain from experiments/tinystories_svd_chain/domain.json, the new version and the archived joint VK digest in experiments/tinystories_minimum_rank/timings.csv. It does not trust a VK selected by the transcript.",
+  "control": "A fresh Gram-only certificate on the identical round-1 plan was valid under its own key. Authorization with the pinned joint VK rejected that certificate.",
+  "scope": "Projection arithmetic with supplied inputs and adjoints, bounded aggregation and minimum rank only on the lift. SVD, full Transformer backward, data membership, later rank minimality and NLL are outside the proof.",
+  "secondary_experiment": "Rank 8->9 uses an independently authorized archived seed 20261212 round 5. No rank-9 local training is claimed. rank8.csv contains three CLI trials per circuit with GOMAXPROCS=4 under concurrent load. Times include key loading and process startup and exclude setup and direction search.",
+  "coverage": "Count of recorded witnesses fitting each compiled capacity. Includes 10 earlier rank-4 events across two strategies (one shared target), and six historical fixed-rank-8 failures. Offline capacity only. A failure to find a short witness does not prove feasibility.",
+  "constraints": "Dense and Gram check the upper bound alone. Minimum includes Gram and a spectral lower bound. The one- and two-term specializations use build tags zkfed_min_one and zkfed_min_two. Default capacity is three. Capacity is fixed by the trusted verification key.",
+  "toolchain": "Same tags as experiments/tinystories_minimum_rank/protocol.json with zkfed_rank4 or zkfed_rank8. Name the default binaries full4/full8, single-term binaries one4/minimum8 and two-term binaries two4/two8. Use minimum8 setup-minimum-rank for min8keys and two8 setup-minimum-rank for min8keys2. The main run uses the archived minimum, switch4, switch5 and min-keys.",
+  "commands": [
+    "python -m zkfedlora.tinystories_svd_chain ROOT WORK OUTPUT --minimum",
+    "python -m zkfedlora.tinystories_svd_replay ROOT WORK OUTPUT --minimum",
+    "python -m zkfedlora.tinystories_mandatory_checks ROOT WORK OUTPUT",
+    "python -m zkfedlora.tinystories_minimum_eight ROOT WORK8 OUTPUT",
+    "python -m zkfedlora.tinystories_minimum_boundary ROOT BOUNDARY_WORK OUTPUT",
+    "python -m zkfedlora.tinystories_eight_coverage ROOT/tiny-stories-1m OUTPUT",
+    "python -m zkfedlora.tinystories_minimum_profiles ROOT OUTPUT"
+  ]
+}

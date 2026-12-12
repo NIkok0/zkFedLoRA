@@ -222,6 +222,18 @@ func validProofFrame(encoded []byte, commitments int) bool {
 }
 
 func run(args []string) error {
+	if len(args) == 1 && args[0] == "profile-minimum-rank" {
+		u, err := aggregationErrorForMode("low-rank", 4, rank+1)
+		if err != nil {
+			return err
+		}
+		cs, err := frontend.Compile(curve.ScalarField(), r1cs.NewBuilder, &minimumRankCircuit{Upper: u})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("MINIMUM rank=%d terms=%d count=%d\n", rank, minimumTerms, cs.GetNbConstraints())
+		return nil
+	}
 	if len(args) == 2 && args[0] == "setup-minimum-rank" {
 		return setupMinimumRank(args[1])
 	}
@@ -418,7 +430,7 @@ func run(args []string) error {
 	if len(args) == 4 && args[0] == "verify" {
 		return verify(args[1], args[2], args[3])
 	}
-	return fmt.Errorf("usage: zkfed-proof setup-minimum-rank KEYS | prove-minimum-rank KEYS PLAN WITNESS LOWER_JSON PROOF | setup-aggregation-error KEYS dense|low-rank [CLIENTS [OUTPUT_RANK]] | profile-aggregation-constraints MODE CLIENTS [OUTPUT_RANK] | plan-aggregation-error AUDITED_RECEIPT CANDIDATE W1 W2 [W3 ...] MAX_SQUARED_RESIDUAL PLAN | prove-aggregation-error KEYS PLAN WITNESS PROOF | bench-resident-aggregation-error KEYS PLAN WITNESS OUTPUT_DIR SAMPLES | verify-aggregation-error VK AUDITED_RECEIPT PLAN CANDIDATE PROOF | setup-projection KEYS dense|low-rank|linked [BASE_JSON] | projection-statement CONTEXT WITNESS STATEMENT | projection-round-bindings BASE_JSON ADAPTER_JSON | setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS [BASE_JSON] | setup-decoder-baseline KEYS dense|low-rank [BASE_JSON] | decoder-constraints KEYS | profile-decoder-constraints MODE [BASE_JSON] | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | serve-projection-prover KEYS | serve-decoder-prover KEYS | serve-decoder-baseline KEYS | verify-decoder VK PLAN STATEMENT BUNDLE | verify-decoder-baseline VK PLAN STATEMENT PROOF | decoder-round-fixture DIR [CLIENTS [LOCAL_STEPS]] | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | plan-next-aggregation-round|plan-next-lifted-round VK AGG_VK PREVIOUS_PLAN ROUND_DIR SCHEDULE MAX_SQUARED_RESIDUAL OUTPUT | verify-aggregation-chain VK AGG_VK GENESIS_PLAN CHAIN_SCHEDULE MAX_SQUARED_RESIDUAL CHAIN_DIR | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR | init-decoder-store VK PLAN STORE | decoder-store-status STORE | decoder-store-plan STORE | open-decoder-store-round STORE SCHEDULE | finalize-decoder-store-round STORE ROUND SUBMISSIONS | audit-decoder-store VK GENESIS CHAIN_SCHEDULE STORE")
+	return fmt.Errorf("usage: zkfed-proof profile-minimum-rank | setup-minimum-rank KEYS | prove-minimum-rank KEYS PLAN WITNESS LOWER_JSON PROOF | setup-aggregation-error KEYS dense|low-rank [CLIENTS [OUTPUT_RANK]] | profile-aggregation-constraints MODE CLIENTS [OUTPUT_RANK] | plan-aggregation-error AUDITED_RECEIPT CANDIDATE W1 W2 [W3 ...] MAX_SQUARED_RESIDUAL PLAN | prove-aggregation-error KEYS PLAN WITNESS PROOF | bench-resident-aggregation-error KEYS PLAN WITNESS OUTPUT_DIR SAMPLES | verify-aggregation-error VK AUDITED_RECEIPT PLAN CANDIDATE PROOF | setup-projection KEYS dense|low-rank|linked [BASE_JSON] | projection-statement CONTEXT WITNESS STATEMENT | projection-round-bindings BASE_JSON ADAPTER_JSON | setup KEYS [dense] | prove KEYS STATEMENT WITNESS PROOF | verify VK STATEMENT PROOF | setup-linked KEYS | prove-linked KEYS STATEMENT WITNESS BUNDLE | verify-linked VK STATEMENT BUNDLE | decoder-fixture DIR | setup-decoder KEYS [BASE_JSON] | setup-decoder-baseline KEYS dense|low-rank [BASE_JSON] | decoder-constraints KEYS | profile-decoder-constraints MODE [BASE_JSON] | prove-decoder KEYS STATEMENT WITNESS MEMBERSHIP BUNDLE | serve-projection-prover KEYS | serve-decoder-prover KEYS | serve-decoder-baseline KEYS | verify-decoder VK PLAN STATEMENT BUNDLE | verify-decoder-baseline VK PLAN STATEMENT PROOF | decoder-round-fixture DIR [CLIENTS [LOCAL_STEPS]] | aggregate-decoder-round VK ROUND SUBMISSIONS RESULT | verify-decoder-round VK ROUND SUBMISSIONS RESULT | decoder-next-fixture PREVIOUS_FIXTURE PREVIOUS_RESULT DIR | plan-next-decoder-round VK PREVIOUS_PLAN PREVIOUS_SUBMISSIONS PREVIOUS_RESULT SCHEDULE OUTPUT | plan-next-aggregation-round|plan-next-lifted-round VK AGG_VK PREVIOUS_PLAN ROUND_DIR SCHEDULE MAX_SQUARED_RESIDUAL OUTPUT | verify-aggregation-chain VK AGG_VK GENESIS_PLAN CHAIN_SCHEDULE MAX_SQUARED_RESIDUAL CHAIN_DIR | verify-decoder-chain VK GENESIS_PLAN CHAIN_SCHEDULE CHAIN_DIR | init-decoder-store VK PLAN STORE | decoder-store-status STORE | decoder-store-plan STORE | open-decoder-store-round STORE SCHEDULE | finalize-decoder-store-round STORE ROUND SUBMISSIONS | audit-decoder-store VK GENESIS CHAIN_SCHEDULE STORE")
 }
 
 func main() {

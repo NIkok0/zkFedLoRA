@@ -8,18 +8,18 @@ import (
 	"github.com/consensys/gnark/frontend"
 )
 
-const maxDirections = 7
+const maxDirections = rank + minimumTerms
 
 type minimumRankCircuit struct {
 	Upper  aggregationErrorCircuit
 	Q      [outputWidth * maxDirections]frontend.Variable
-	Bounds [3]frontend.Variable
+	Bounds [minimumTerms]frontend.Variable
 }
 
 func (c *minimumRankCircuit) Define(api frontend.API) error {
 	u := &c.Upper
-	if rank != 4 || inputWidth != 64 || outputWidth != 64 || len(u.Clients) != 4 || len(u.Candidate.A) != 5*outputWidth || !u.LowRank {
-		return fmt.Errorf("expected four rank-4 clients and rank-5 Gram candidate at width 64")
+	if (rank != 4 && rank != 8) || inputWidth != 64 || outputWidth != 64 || len(u.Clients) != 4 || len(u.Candidate.A) != (rank+1)*outputWidth || !u.LowRank {
+		return fmt.Errorf("expected four clients, width 64 and a rank 4 or 8 lift")
 	}
 	if err := u.Define(api); err != nil {
 		return err
@@ -49,20 +49,25 @@ func (c *minimumRankCircuit) Define(api frontend.API) error {
 
 // For every nonzero b_k prove strict diagonal dominance with positive
 // diagonal on Q_k^T(M^T M-b_k I)Q_k. Thus sigma_k^2>b_k by min-max.
-// A zero term uses only sigma_k^2 >= 0. The sum lower-bounds rank-4 SSE.
+// A zero term uses only sigma_k^2 >= 0. The sum lower-bounds rank-r SSE.
 func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, threshold frontend.Variable) error {
 	g := mul(api, y.transpose(), y)
 	h := mul(api, q.transpose(), q)
-	// |M_ij| <= 2^66, |Q_ij| <= 2^26, |Y_ij| <= 2^98.
-	// |g_ij| <= 2^202, |b*h_ij| < 2^122. Signed differences
+	// |M_ij| <= 2^67, |Q_ij| <= 2^26, |Y_ij| <= 2^99.
+	// |g_ij| <= 2^204, |b*h_ij| < 2^122. Signed differences
 	// and row sums fit in 210 bits, strictly below the BN254 modulus.
-	bias := new(big.Int).Lsh(big.NewInt(1), 204)
+	// Keep the historical rank-4 layout unchanged (|g_ij| <= 2^202).
+	signBit := 204
+	if rank == 8 {
+		signBit = 206
+	}
+	bias := new(big.Int).Lsh(big.NewInt(1), uint(signBit))
 	total := frontend.Variable(0)
 	for t, b := range bounds {
 		api.ToBinary(b, 64)
 		total = api.Add(total, b)
 		active := api.Sub(1, api.IsZero(b))
-		k := 5 + t
+		k := rank + 1 + t
 		margins := make([]frontend.Variable, k)
 		for i := range k {
 			idx := i*g.cols + i
@@ -72,7 +77,7 @@ func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, th
 			for j := i + 1; j < k; j++ {
 				idx := i*g.cols + j
 				entry := api.Sub(g.values[idx], api.Mul(b, h.values[idx]))
-				sign := api.ToBinary(api.Add(entry, bias), 205)[204]
+				sign := api.ToBinary(api.Add(entry, bias), signBit+1)[signBit]
 				abs := api.Select(sign, entry, api.Neg(entry))
 				margins[i] = api.Sub(margins[i], abs)
 				margins[j] = api.Sub(margins[j], abs)
@@ -80,13 +85,13 @@ func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, th
 			api.ToBinary(api.Mul(active, margins[i]), 210)
 		}
 	}
-	// Threshold is already unsigned and at most 180 bits.
+	// Threshold is already unsigned and at most 182 bits.
 	api.ToBinary(api.Sub(total, threshold, 1), 66)
 	return nil
 }
 
 func setupMinimumRank(keys string) error {
-	u, err := aggregationErrorForMode("low-rank", 4, 5)
+	u, err := aggregationErrorForMode("low-rank", 4, rank+1)
 	if err != nil {
 		return err
 	}
@@ -102,13 +107,13 @@ func proveMinimumRank(keys, plan, witness, lower, output string) error {
 		return err
 	}
 	n := len(data.Bounds)
-	if n < 1 || n > 3 || len(data.Columns) != outputWidth {
+	if n < 1 || n > minimumTerms || len(data.Columns) != outputWidth {
 		return fmt.Errorf("invalid lower witness shape")
 	}
 	return proveAggregationErrorWith(plan, witness, output, func(base frontend.Circuit, _ *decoderProfile) (groth16.Proof, error) {
 		u := base.(*aggregationErrorCircuit)
-		if len(u.Clients) != 4 || len(u.Candidate.A) != 5*outputWidth || rank != 4 {
-			return nil, fmt.Errorf("expected 4->5 lift")
+		if len(u.Clients) != 4 || len(u.Candidate.A) != (rank+1)*outputWidth || (rank != 4 && rank != 8) {
+			return nil, fmt.Errorf("unexpected minimum rank plan")
 		}
 		c := minimumRankCircuit{Upper: *u}
 		for i := range c.Bounds {
@@ -118,7 +123,7 @@ func proveMinimumRank(keys, plan, witness, lower, output string) error {
 			}
 		}
 		for i, row := range data.Columns {
-			if len(row) != 4+n {
+			if len(row) != rank+n {
 				return nil, fmt.Errorf("wrong number of directions")
 			}
 			for j := range maxDirections {
