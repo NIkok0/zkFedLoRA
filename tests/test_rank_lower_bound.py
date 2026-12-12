@@ -1,0 +1,58 @@
+from unittest import TestCase
+
+import numpy as np
+
+from zkfedlora.rank_lower_bound import verify_bound, propose_bound, verify_dominance
+
+
+class RankBoundTests(TestCase):
+    def test_tail_can_require_two_terms(self):
+        target = np.diag([100, 9, 8]).tolist()
+        witness = propose_bound(target, 1, 100)
+        self.assertEqual(len(witness["bounds"]), 2)
+        self.assertLess(verify_bound(target, 1, 100, witness), 145)
+        with self.assertRaises(ValueError):
+            verify_bound(target, 1, 145, witness)
+
+    def test_nonorthogonal_and_large_integers(self):
+        target = [[2**90, 0], [0, 2**70]]
+        witness = dict(columns=[[1, 1], [0, 1]], bounds=[2**140-1])
+        self.assertEqual(verify_bound(target, 1, 1, witness), 2**140-1)
+        witness["bounds"][0] += 1
+        with self.assertRaises(ValueError):
+            verify_bound(target, 1, 1, witness)
+
+    def test_forged_and_degenerate(self):
+        target = [[7, 0], [0, 3]]
+        for witness in (dict(columns=[[1, 1], [0, 0]], bounds=[5]),
+                        dict(columns=[[1, 0], [0, 1]], bounds=[10]),
+                        dict(columns=[[1, 0], [0, 1]], bounds=[8.0]),
+                        dict(columns=[[1, 0], [0, 1]], bounds=[5, 6])):
+            with self.assertRaises(ValueError):
+                verify_bound(target, 1, 4, witness)
+
+    def test_dominance_requires_full_rank_and_strict_margin(self):
+        factors = [([[7], [0]], [[1, 0]]), ([[0], [3]], [[0, 1]])]
+        witness = dict(columns=[[1, 0], [0, 1]], bounds=[8])
+        self.assertEqual(verify_dominance(factors, 1, 7, witness), 8)
+        for changed in (factors[:1], factors[1:], [([[0], [0]], [[0, 0]])]):
+            with self.assertRaises(ValueError):
+                verify_dominance(changed, 1, 7, witness)
+        for bad in (dict(witness, bounds=[9]), dict(witness, bounds=[7]),
+                    dict(witness, columns=[[1, 1], [0, 0]])):
+            with self.assertRaises(ValueError):
+                verify_dominance(factors, 1, 7, bad)
+
+    def test_dominance_against_exact_check(self):
+        rng = np.random.default_rng(20261214)
+        for _ in range(40):
+            pairs = [(rng.integers(-10, 11, size=(4, 1)).tolist(),
+                      rng.integers(-10, 11, size=(1, 4)).tolist()) for _ in range(3)]
+            m = sum(np.array(b) @ a for b, a in pairs)
+            q = np.rint(np.linalg.svd(m)[2][:2].T*1024).astype(int).tolist()
+            witness = dict(columns=q, bounds=[1])
+            try:
+                verify_dominance(pairs, 1, 0, witness)
+            except ValueError:
+                continue
+            self.assertEqual(verify_bound(m.tolist(), 1, 0, witness), 1)

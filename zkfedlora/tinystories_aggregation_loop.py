@@ -141,7 +141,9 @@ def train_round(command, prove, workers, model, projection, base, adapter, train
 
 
 def finalize_round(command, local_keys, agg_keys, base, directory, private, schedule, next_plan, terminals, mode,
-                   *, candidate_builder=candidate_for, rank=RANK):
+                   *, candidate_builder=candidate_for, rank=RANK, lifted_command=None):
+    if lifted_command is not None and mode != "gram":
+        raise ValueError("rank lift requires a Gram certificate")
     vk, agg_vk = local_keys / "vk.bin", agg_keys / "vk.bin"
     plan, submissions, receipt_path = (directory / name for name in ("plan.json", "submissions", "result.json"))
     if not receipt_path.exists():
@@ -155,11 +157,12 @@ def finalize_round(command, local_keys, agg_keys, base, directory, private, sche
     prove_ms, proof_bytes = 0.0, 0
     if mode == "gram":
         candidate_path = directory / "candidate.json"
-        candidate_raw = candidate_builder(target, WEIGHTS, rank)
-        candidate = adapter_from_json(candidate_raw, rank=rank)
+        output_rank = rank + int(lifted_command is not None)
+        candidate_raw = candidate_builder(target, WEIGHTS, output_rank)
+        candidate = adapter_from_json(candidate_raw, rank=output_rank)
         squared = error_squared(target, candidate)
         if squared != gram_squared(terminals, candidate, WEIGHTS) or squared > THRESHOLD:
-            raise RuntimeError(f"rank-{rank} candidate failed the preauthorized residual bound: {squared} > {THRESHOLD}")
+            raise RuntimeError(f"rank-{output_rank} candidate failed the preauthorized residual bound: {squared} > {THRESHOLD}")
         write_json(candidate_path, candidate_raw)
         agg_plan, proof = directory / "aggregation-plan.json", directory / "aggregation-proof.bin"
         private.mkdir(parents=True, exist_ok=True)
@@ -168,7 +171,8 @@ def finalize_round(command, local_keys, agg_keys, base, directory, private, sche
         command("plan-aggregation-error", receipt_path, candidate_path, *WEIGHTS, THRESHOLD, agg_plan)
         _, prove_ms, _ = command("prove-aggregation-error", agg_keys, agg_plan, agg_witness, proof)
         proof_bytes = proof.stat().st_size
-        _, verify_advance_ms, _ = command("plan-next-aggregation-round", vk, agg_vk, plan, directory, schedule, THRESHOLD, next_plan)
+        advance = "plan-next-lifted-round" if lifted_command is not None else "plan-next-aggregation-round"
+        _, verify_advance_ms, _ = command(advance, vk, agg_vk, plan, directory, schedule, THRESHOLD, next_plan)
     else:
         candidate_path = directory / "candidate.json"
         write_json(candidate_path, receipt["adapter"])
@@ -176,7 +180,7 @@ def finalize_round(command, local_keys, agg_keys, base, directory, private, sche
         squared = error_squared(target, candidate)
         _, verify_advance_ms, _ = command("plan-next-decoder-round", vk, plan, submissions, receipt_path, schedule, next_plan)
     selected = read_json(next_plan)
-    bindings = json.loads(command("projection-round-bindings", base, candidate_path)[0])
+    bindings = json.loads((lifted_command or command)("projection-round-bindings", base, candidate_path)[0])
     if selected["initial_adapter"] != bindings["initial_adapter"]:
         raise RuntimeError("published adapter does not match the authorized next-round checkpoint")
     return candidate, dict(

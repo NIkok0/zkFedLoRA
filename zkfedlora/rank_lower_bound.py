@@ -1,0 +1,111 @@
+"""Offline rank-infeasibility witnesses. These subspaces are NOT zero knowledge.
+
+For column prefix Q_k, Q_k^T (M^T M - b_k I) Q_k positive definite
+implies sigma_k(M)^2 > b_k by the min-max principle. Eckart-Young
+then lower-bounds every rank-r squared Frobenius residual by the sum
+of the certified bounds k=r+1,...,s. No orthogonality assumption.
+"""
+import numpy as np
+
+
+def positive_definite(matrix):
+    """Sylvester criterion using exact fraction-free elimination."""
+    a = matrix.copy()
+    previous = 1
+    for i in range(len(a)):
+        pivot = a[i, i]
+        if pivot <= 0:
+            return False
+        a[i+1:, i+1:] = (pivot*a[i+1:, i+1:] -
+                          a[i+1:, i:i+1]*a[i:i+1, i+1:]) // previous
+        previous = pivot
+    return True
+
+
+def verify_bound(target, rank, threshold, witness):
+    """Use arbitrary precision integers throughout verification, fail closed."""
+    m = np.asarray(target, dtype=object)
+    q = np.asarray(witness["columns"], dtype=object)
+    bounds = witness["bounds"]
+    if (type(rank) is not int or rank < 0 or type(threshold) is not int or threshold < 0
+            or m.ndim != 2 or not bounds or rank+len(bounds) > min(m.shape)
+            or q.shape != (m.shape[1], rank+len(bounds))
+            or any(type(v) is not int for a in (m, q) for v in a.flat)
+            or any(type(v) is not int or v < 0 for v in bounds)
+            or sum(bounds) <= threshold):
+        raise ValueError("invalid or insufficient integer lower bound")
+    y = m @ q
+    gram, metric = y.T @ y, q.T @ q
+    for k, bound in enumerate(bounds, rank+1):
+        if not positive_definite(gram[:k, :k] - bound*metric[:k, :k]):
+            raise ValueError(f"unproven singular value bound at index {k}")
+    return sum(bounds)
+
+
+def propose_bound(target, rank, threshold):
+    """SVD proposes a short witness. Only the exact verifier decides."""
+    _, singular, vt = np.linalg.svd(np.asarray(target, dtype=float), full_matrices=False)
+    for bits in (20, 28, 36):
+        bounds = []
+        for k in range(rank+1, len(singular)+1):
+            bounds.append(int(singular[k-1]**2 * 0.99999))
+            if sum(bounds) <= threshold:
+                continue
+            witness = dict(columns=np.rint(vt[:k].T*(1 << bits)).astype(np.int64).tolist(), bounds=bounds)
+            try:
+                verify_bound(target, rank, threshold, witness)
+                return witness
+            except ValueError:
+                break
+    raise ValueError("could not certify infeasibility")
+
+
+def verify_dominance(factors, rank, threshold, witness):
+    """Check strict diagonal dominance directly on low-rank integer products.
+
+    factors are unweighted (B, A) pairs. The decision uses no floating point.
+    The caller binds these pairs to the accepted client updates.
+    """
+    q = np.asarray(witness["columns"], dtype=object)
+    bounds = witness["bounds"]
+    if (type(rank) is not int or rank <= 0 or type(threshold) is not int or threshold < 0
+            or not factors or not bounds or q.ndim != 2 or q.shape[1] != rank+len(bounds)
+            or q.shape[0] < q.shape[1] or any(type(x) is not int for x in q.flat)
+            or any(type(t) is not int or t < 0 for t in bounds) or sum(bounds) <= threshold):
+        raise ValueError("invalid dominance witness")
+    y = None
+    for left, right in factors:
+        b, a = np.asarray(left, dtype=object), np.asarray(right, dtype=object)
+        if (b.ndim != 2 or b.shape[1] != rank or a.shape != (rank, q.shape[0])
+                or b.shape[0] < q.shape[1] or (y is not None and b.shape[0] != y.shape[0])
+                or any(type(x) is not int for mat in (b, a) for x in mat.flat)):
+            raise ValueError("invalid client factors")
+        partial = b @ (a @ q)
+        y = partial if y is None else y + partial
+    gram, metric = y.T @ y, q.T @ q
+    for k, bound in enumerate(bounds, rank+1):
+        h = gram[:k, :k] - bound*metric[:k, :k]
+        for i in range(k):
+            if h[i, i] <= sum(abs(h[i, j]) for j in range(k) if i != j):
+                raise ValueError("insufficient diagonal margin")
+    return sum(bounds)
+
+
+def propose_dominance(target, factors, rank, threshold):
+    """Pick a spectral margin, then search for a small integer subspace."""
+    _, singular, vt = np.linalg.svd(np.asarray(target, dtype=float), full_matrices=False)
+    for k in range(rank+1, len(singular)+1):
+        tail = singular[rank:k]**2
+        if tail.sum() <= threshold:
+            continue
+        bounds = [int(v*(1+threshold/tail.sum())/2) for v in tail]
+        for bits in range(4, 41):
+            q = np.rint(vt[:k].T*(1 << bits)).astype(np.int64).tolist()
+            witness = dict(columns=q, bounds=bounds)
+            try:
+                verify_dominance(factors, rank, threshold, witness)
+            except ValueError:
+                continue
+            verify_bound(target, rank, threshold, witness)
+            return witness, bits
+    raise ValueError("no diagonally dominant witness found")

@@ -1,0 +1,16 @@
+{
+  "experiment": "Adaptive SVD first-round lift, TinyStories-1M, seed 20261214",
+  "trace": "experiments/tinystories_adaptive/adaptive_svd.csv",
+  "layers": ["transformer.h.7.attn.attention.v_proj", "transformer.h.7.attn.attention.out_proj"],
+  "gate": "Squared Frobenius error of the sum of 4 client products minus 4 times the server product. Q16 factors. Divide the square root by 4*65536^2 to recover model units.",
+  "proof_scope": "Projection arithmetic on supplied activations and adjoints, admitted local step chains, aggregation upper bound and checkpoint authorization. The two layers share a run identifier. No end-to-end Transformer or data membership proof.",
+  "offline_scope": "Exact integer lower-bound checks, candidate SVD recomputation, lift decisions and NLL are outside the ZK circuits. Only the selected seed has a complete Adaptive SVD proof transcript in this experiment.",
+  "lift_bounds": "All 3 Adaptive SVD and 7 aligned lift events from the earlier numerical study. The first round for 20261214 is shared. For k from 5 through 4+terms, positive definiteness of Q_k^T(M^T M - b_k I)Q_k implies sigma_k^2 > b_k. Sum b_k to bound rank-4 error. The dominance variant uses a separate set of margins and columns and computes MQ from factors. shift denotes scaling by 2^shift. Witness directions are not published.",
+  "timings": "Per-step resident wall times with concurrent layer workers. Aggregation proof times include process startup. Do not add concurrent wall times to infer elapsed time.",
+  "reproduction": [
+    "Use the transition toolchain layout defined by tinystories_svd_chain.policy and the TinyStories-1M model and input windows bound in domain.json.",
+    "OPENBLAS_NUM_THREADS=1 python -m zkfedlora.tinystories_svd_chain TOOLCHAIN WORK OUTPUT",
+    "OPENBLAS_NUM_THREADS=1 python -m zkfedlora.tinystories_svd_replay TOOLCHAIN WORK OUTPUT",
+    "OPENBLAS_NUM_THREADS=1 python -m zkfedlora.tinystories_lift_bounds TOOLCHAIN/tiny-stories-1m OUTPUT/lift_bounds.csv"
+  ]
+}

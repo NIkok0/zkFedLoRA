@@ -1,0 +1,6 @@
+case,rejected,diagnostic
+lift_as_fixed,1,fixed-rank chain
+relaxed_threshold,1,threshold differs
+fixed_as_lift,1,requires a lifted
+stale_parent_state,1,"round needs 4 valid clients, accepted 0"
+stale_initial_adapter,1,"round needs 4 valid clients, accepted 0"
