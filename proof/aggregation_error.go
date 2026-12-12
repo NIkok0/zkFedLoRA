@@ -11,6 +11,7 @@ import (
 const (
 	aggregationErrorDomain       = 301
 	aggregationMultiClientDomain = 302
+	aggregationMixedRankDomain   = 303
 	defaultAggregationClients    = 2
 	maxAggregationClients        = 8
 	aggregationWeightBits        = 16
@@ -21,6 +22,11 @@ type aggregationFactors struct {
 	B [inputWidth * rank]frontend.Variable
 }
 
+type aggregationOutputFactors struct {
+	A []frontend.Variable
+	B []frontend.Variable
+}
+
 type aggregationErrorCircuit struct {
 	LowRank       bool              `gnark:"-"`
 	Authorization frontend.Variable `gnark:",public"`
@@ -29,28 +35,41 @@ type aggregationErrorCircuit struct {
 	Weights       []frontend.Variable
 	Threshold     frontend.Variable
 	Clients       []aggregationFactors
-	Candidate     aggregationFactors
+	Candidate     aggregationOutputFactors
 }
 
-func newAggregationErrorCircuit(clientCount int) (aggregationErrorCircuit, error) {
+func newAggregationErrorCircuit(clientCount, outputRank int) (aggregationErrorCircuit, error) {
 	if clientCount < defaultAggregationClients || clientCount > maxAggregationClients {
 		return aggregationErrorCircuit{}, fmt.Errorf("aggregation errors require %d–%d clients", defaultAggregationClients, maxAggregationClients)
+	}
+	if outputRank != rank && outputRank != rank+1 {
+		return aggregationErrorCircuit{}, fmt.Errorf("candidate rank must be %d or %d", rank, rank+1)
 	}
 	return aggregationErrorCircuit{
 		ClientIDs: make([]frontend.Variable, clientCount),
 		Weights:   make([]frontend.Variable, clientCount),
 		Clients:   make([]aggregationFactors, clientCount),
+		Candidate: aggregationOutputFactors{make([]frontend.Variable, outputRank*outputWidth),
+			make([]frontend.Variable, inputWidth*outputRank)},
 	}, nil
 }
 
-func aggregationErrorNormBits(clientCount int) int {
+func aggregationErrorNormBits(clientCount, outputRank int) int {
 	// Each product entry is at most 2^65 in magnitude at rank <= 8.
 	// The residual entry is less than 2 * 2^65 * clientCount * 2^16.
 	// Up to 64*64 such squares fit in at most 182 bits for eight clients.
-	return 176 + 2*bits.Len(uint(clientCount-1))
+	// A rank-nine output permits one extra bit per residual entry.
+	extra := 0
+	if outputRank > 8 {
+		extra = 2
+	}
+	return 176 + 2*bits.Len(uint(clientCount-1)) + extra
 }
 
-func aggregationErrorHashShape(clientCount int) []uint64 {
+func aggregationErrorHashShape(clientCount, outputRank int) []uint64 {
+	if outputRank != rank {
+		return []uint64{aggregationMixedRankDomain, uint64(clientCount), rank, uint64(outputRank)}
+	}
 	if clientCount == defaultAggregationClients {
 		return []uint64{aggregationErrorDomain}
 	}
@@ -62,24 +81,27 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 		return fmt.Errorf("aggregation errors require packed statements, widths at most 64 and rank at most 8")
 	}
 	clientCount := len(c.Clients)
+	outputRank := len(c.Candidate.A) / outputWidth
 	if clientCount < defaultAggregationClients || clientCount > maxAggregationClients ||
-		len(c.ClientIDs) != clientCount || len(c.Weights) != clientCount {
+		len(c.ClientIDs) != clientCount || len(c.Weights) != clientCount ||
+		(outputRank != rank && outputRank != rank+1) ||
+		len(c.Candidate.A) != outputRank*outputWidth || len(c.Candidate.B) != inputWidth*outputRank {
 		return fmt.Errorf("invalid aggregation circuit shape")
 	}
 	hasher, err := poseidon2.New(api)
 	if err != nil {
 		return err
 	}
-	digest := func(factors *aggregationFactors) frontend.Variable {
+	digest := func(a, b []frontend.Variable, factorRank int) frontend.Variable {
 		hasher.Reset()
 		hasher.Write(statementAdapterDomain)
-		hasher.Write(circuitStatementTensor(api, tensor{factors.A[:], rank, outputWidth})...)
-		hasher.Write(circuitStatementTensor(api, tensor{factors.B[:], inputWidth, rank})...)
+		hasher.Write(circuitStatementTensor(api, tensor{a, factorRank, outputWidth})...)
+		hasher.Write(circuitStatementTensor(api, tensor{b, inputWidth, factorRank})...)
 		return hasher.Sum()
 	}
 
-	fields := make([]frontend.Variable, 0, 6+3*clientCount)
-	for _, field := range aggregationErrorHashShape(clientCount) {
+	fields := make([]frontend.Variable, 0, 8+3*clientCount)
+	for _, field := range aggregationErrorHashShape(clientCount, outputRank) {
 		fields = append(fields, field)
 	}
 	fields = append(fields, c.RoundState[0], c.RoundState[1])
@@ -88,24 +110,24 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 		api.ToBinary(weight, aggregationWeightBits)
 		api.AssertIsDifferent(weight, 0)
 		total = api.Add(total, weight)
-		fields = append(fields, c.ClientIDs[i], weight, digest(&c.Clients[i]))
+		fields = append(fields, c.ClientIDs[i], weight, digest(c.Clients[i].A[:], c.Clients[i].B[:], rank))
 	}
-	normBits := aggregationErrorNormBits(clientCount)
+	normBits := aggregationErrorNormBits(clientCount, outputRank)
 	api.ToBinary(c.Threshold, normBits)
-	fields = append(fields, digest(&c.Candidate), c.Threshold)
+	fields = append(fields, digest(c.Candidate.A, c.Candidate.B, outputRank), c.Threshold)
 	hasher.Reset()
 	hasher.Write(fields...)
 	api.AssertIsEqual(hasher.Sum(), c.Authorization)
 
 	// The factors represent R = sum_i w_i B_i A_i - (sum_i w_i) B_g A_g.
 	// For Q16 factors the unscaled error is ||R||_F / (sum_i w_i * 2^32).
-	inner := (clientCount + 1) * rank
+	inner := clientCount*rank + outputRank
 	u := tensor{make([]frontend.Variable, inputWidth*inner), inputWidth, inner}
 	v := tensor{make([]frontend.Variable, inner*outputWidth), inner, outputWidth}
 	for i, factors := range c.Clients {
-		appendAggregationFactors(api, u, v, i, c.Weights[i], &factors)
+		appendAggregationFactors(api, u, v, i*rank, rank, c.Weights[i], factors.A[:], factors.B[:])
 	}
-	appendAggregationFactors(api, u, v, clientCount, api.Neg(total), &c.Candidate)
+	appendAggregationFactors(api, u, v, clientCount*rank, outputRank, api.Neg(total), c.Candidate.A, c.Candidate.B)
 	var squared frontend.Variable
 	if c.LowRank {
 		squared = gramAggregationError(api, u, v)
@@ -118,13 +140,13 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 	return nil
 }
 
-func appendAggregationFactors(api frontend.API, u, v tensor, index int, weight frontend.Variable, factors *aggregationFactors) {
+func appendAggregationFactors(api frontend.API, u, v tensor, offset, factorRank int, weight frontend.Variable, a, b []frontend.Variable) {
 	for row := range u.rows {
-		for col := range rank {
-			u.values[row*u.cols+index*rank+col] = api.Mul(weight, factors.B[row*rank+col])
+		for col := range factorRank {
+			u.values[row*u.cols+offset+col] = api.Mul(weight, b[row*factorRank+col])
 		}
 	}
-	copy(v.values[index*rank*v.cols:], factors.A[:])
+	copy(v.values[offset*v.cols:], a)
 }
 
 func denseAggregationError(api frontend.API, u, v tensor) frontend.Variable {

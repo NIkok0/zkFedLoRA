@@ -179,7 +179,11 @@ func authorizeRound(plan roundPlan) (roundAuthorization, error) {
 }
 
 func (a roundAdapter) valid() bool {
-	if len(a.A) != rank*outputWidth || len(a.B) != inputWidth*rank {
+	return a.validAtRank(rank)
+}
+
+func (a roundAdapter) validAtRank(adapterRank int) bool {
+	if len(a.A) != adapterRank*outputWidth || len(a.B) != inputWidth*adapterRank {
 		return false
 	}
 	for _, tensor := range [][]int64{a.A, a.B} {
@@ -193,13 +197,17 @@ func (a roundAdapter) valid() bool {
 }
 
 func (a roundAdapter) digest() [32]byte {
+	return a.digestAtRank(rank)
+}
+
+func (a roundAdapter) digestAtRank(adapterRank int) [32]byte {
 	if poseidonStatements {
-		fields := append([]fr.Element{fr.NewElement(statementAdapterDomain)}, nativeStatementTensor(a.A, rank, outputWidth)...)
-		fields = append(fields, nativeStatementTensor(a.B, inputWidth, rank)...)
+		fields := append([]fr.Element{fr.NewElement(statementAdapterDomain)}, nativeStatementTensor(a.A, adapterRank, outputWidth)...)
+		fields = append(fields, nativeStatementTensor(a.B, inputWidth, adapterRank)...)
 		hash := decoderHash(fields...)
 		return hash.Bytes()
 	}
-	return hashNative("adapter", encodeSignedTensor(a.A, rank, outputWidth), encodeSignedTensor(a.B, inputWidth, rank))
+	return hashNative("adapter", encodeSignedTensor(a.A, adapterRank, outputWidth), encodeSignedTensor(a.B, inputWidth, adapterRank))
 }
 
 func clientDir(root string, id uint64) string {

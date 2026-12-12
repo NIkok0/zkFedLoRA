@@ -18,6 +18,9 @@ func (policy equalWeightAggregation) finalize(receipt roundResult, directory str
 	if err != nil {
 		return roundResult{}, err
 	}
+	if p.OutputRank != 0 {
+		return roundResult{}, fmt.Errorf("fixed-rank chain does not authorize a rank change")
+	}
 	if p.MaxSquaredResidual != policy.threshold {
 		return roundResult{}, fmt.Errorf("aggregation threshold differs from the authorized policy")
 	}

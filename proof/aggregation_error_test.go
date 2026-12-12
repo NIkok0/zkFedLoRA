@@ -18,12 +18,11 @@ func TestAggregationErrorAtSignedRangeBoundary(t *testing.T) {
 	const signedMax = (1 << 31) - 1
 	const weight = (1 << aggregationWeightBits) - 1
 	adapter := roundAdapter{make([]int64, rank*outputWidth), make([]int64, inputWidth*rank)}
-	candidate := roundAdapter{make([]int64, rank*outputWidth), make([]int64, inputWidth*rank)}
 	for i := range adapter.A {
-		adapter.A[i], candidate.A[i] = signedMin, signedMin
+		adapter.A[i] = signedMin
 	}
 	for i := range adapter.B {
-		adapter.B[i], candidate.B[i] = signedMin, signedMax
+		adapter.B[i] = signedMin
 	}
 	clientDigest := hexDigest(adapter.digest())
 	for _, count := range []int{defaultAggregationClients, maxAggregationClients} {
@@ -32,21 +31,34 @@ func TestAggregationErrorAtSignedRangeBoundary(t *testing.T) {
 			for i := range clients {
 				clients[i] = aggregationErrorClient{uint64(i + 1), clientDigest, weight}
 			}
-			entry := new(big.Int).Mul(big.NewInt(signedMin-signedMax), big.NewInt(signedMin))
-			entry.Mul(entry, big.NewInt(int64(count*weight*rank)))
-			norm := new(big.Int).Mul(entry, entry)
-			norm.Mul(norm, big.NewInt(inputWidth*outputWidth))
-			plan := aggregationErrorPlan{Version: aggregationErrorVersion, RoundState: strings.Repeat("00", 32),
-				CandidateDigest: hexDigest(candidate.digest()), Clients: clients}
-			checkAggregationErrorBound(t, "dense", plan, adapter, candidate, norm)
-			checkAggregationErrorBound(t, "low-rank", plan, adapter, candidate, norm)
+			for _, outputRank := range []int{rank, rank + 1} {
+				candidate := roundAdapter{make([]int64, outputRank*outputWidth), make([]int64, inputWidth*outputRank)}
+				for i := range candidate.A {
+					candidate.A[i] = signedMin
+				}
+				for i := range candidate.B {
+					candidate.B[i] = signedMax
+				}
+				offset := int64(signedMin)*rank - int64(signedMax)*int64(outputRank)
+				entry := new(big.Int).Mul(big.NewInt(offset), big.NewInt(signedMin))
+				entry.Mul(entry, big.NewInt(int64(count*weight)))
+				norm := new(big.Int).Mul(entry, entry)
+				norm.Mul(norm, big.NewInt(inputWidth*outputWidth))
+				plan := aggregationErrorPlan{Version: aggregationErrorVersion, RoundState: strings.Repeat("00", 32),
+					CandidateDigest: hexDigest(candidate.digestAtRank(outputRank)), Clients: clients}
+				if outputRank != rank {
+					plan.Version, plan.OutputRank = aggregationMixedRankVersion, outputRank
+				}
+				checkAggregationErrorBound(t, "dense", plan, adapter, candidate, norm, outputRank)
+				checkAggregationErrorBound(t, "low-rank", plan, adapter, candidate, norm, outputRank)
+			}
 		})
 	}
 }
 
-func checkAggregationErrorBound(t *testing.T, mode string, plan aggregationErrorPlan, adapter, candidate roundAdapter, norm *big.Int) {
+func checkAggregationErrorBound(t *testing.T, mode string, plan aggregationErrorPlan, adapter, candidate roundAdapter, norm *big.Int, outputRank int) {
 	t.Helper()
-	circuit, err := aggregationErrorForMode(mode, len(plan.Clients))
+	circuit, err := aggregationErrorForMode(mode, len(plan.Clients), outputRank)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,11 +73,11 @@ func checkAggregationErrorBound(t *testing.T, mode string, plan aggregationError
 			return err
 		}
 		for i := range c.Clients {
-			if err := fillAggregationFactors(&c.Clients[i], adapter); err != nil {
+			if err := fillAggregationFactors(c.Clients[i].A[:], c.Clients[i].B[:], adapter, rank); err != nil {
 				return err
 			}
 		}
-		if err := fillAggregationFactors(&c.Candidate, candidate); err != nil {
+		if err := fillAggregationFactors(c.Candidate.A, c.Candidate.B, candidate, outputRank); err != nil {
 			return err
 		}
 		input, err := frontend.NewWitness(&c, curve.ScalarField())

@@ -1,0 +1,7 @@
+client_rank,case,rejected
+4,fixed_rank_error_above_threshold,1
+4,lifted_proof_at_legacy_key,1
+4,different_lifted_candidate,1
+8,fixed_rank_error_above_threshold,1
+8,lifted_proof_at_legacy_key,1
+8,different_lifted_candidate,1

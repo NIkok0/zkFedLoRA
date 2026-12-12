@@ -1,0 +1,31 @@
+{
+  "model": "roneneldan/TinyStories-1M",
+  "layer": "transformer.h.7.attn.attention.v_proj",
+  "arithmetic": "Q16 factors, equal client weights",
+  "clients": 4,
+  "draws": 12,
+  "rounds": 8,
+  "frobenius_tolerance": 0.002,
+  "max_squared_residual": 1180591620717411,
+  "scope": "fixed historical targets, with standalone mixed-rank aggregation verification",
+  "windows_sha256": "e7ad55def07bb93309415c1d450e855013400520d376951dcaeef6b293125aa5",
+  "source_result_sha256": {
+    "4": "108bfa62ca292ace68669d7731fa096bee6a8a64276b4c4359ec6d48139720bc",
+    "8": "99cbc7cd2c34e90e5dcdfc24f984505c46e7bb7ff6e9d7555bcf29ee1eb0e1ff"
+  },
+  "prover_sha256": {
+    "4": "9bb075466cff2c17970b6e09df8d3d1f22ad195ebb36a183e023520048c86039",
+    "8": "c2b0596fe38963836b16b19a936d03a924b5b54123cb051783f242515072bec3"
+  },
+  "gram_constraint_counts": {
+    "4": {
+      "fixed": 186941,
+      "lifted": 197286
+    },
+    "8": {
+      "fixed": 420213,
+      "lifted": 433142
+    }
+  },
+  "proof_samples": "first previously rejected target in seed and round order, per input rank"
+}
