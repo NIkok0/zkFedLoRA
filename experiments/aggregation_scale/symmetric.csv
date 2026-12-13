@@ -1,0 +1,9 @@
+width,rank,mode,constraints,compile_wall_s
+64,4,symmetric,241442,1.589
+64,8,symmetric,541631,2.381
+128,4,symmetric,463899,2.496
+128,8,symmetric,1040532,5.589
+256,4,symmetric,906749,5.449
+256,8,symmetric,2038177,16.687
+512,4,symmetric,1793219,10.175
+512,8,symmetric,4036185,35.742

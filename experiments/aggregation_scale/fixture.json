@@ -1,0 +1,1 @@
+{"width": 128, "source_width": 64, "fixture": "zero_embedding", "rank": 4, "output_rank": 5, "lower": 1289902813780214, "threshold": 1180591620717411, "squared": 375461925972019, "verified": true, "prove_s": 12.859100546999969, "verify_s": 0.009536911999987296, "proof_bytes": 164}

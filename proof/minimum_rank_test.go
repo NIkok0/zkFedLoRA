@@ -9,8 +9,8 @@ import (
 )
 
 func TestMinimumRank(t *testing.T) {
-	if (rank != 4 && rank != 8) || !packedStatementTensors || inputWidth != 64 || outputWidth != 64 {
-		t.Skip("64x64 packed rank 4 or 8")
+	if (rank != 4 && rank != 8) || !packedStatementTensors || inputWidth != outputWidth || inputWidth < 64 || inputWidth > 512 {
+		t.Skip("wide packed rank 4 or 8")
 	}
 	u, err := aggregationErrorForMode("low-rank", 4, rank+1)
 	if err != nil {

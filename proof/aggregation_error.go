@@ -63,7 +63,13 @@ func aggregationErrorNormBits(clientCount, outputRank int) int {
 	if outputRank > 8 {
 		extra = 2
 	}
+	// Each doubling of both widths adds two bits to the sum of squares.
+	extra += 2 * widthGrowth()
 	return 176 + 2*bits.Len(uint(clientCount-1)) + extra
+}
+
+func widthGrowth() int {
+	return max(0, bits.Len(uint(max(inputWidth, outputWidth)-1))-6)
 }
 
 func aggregationErrorHashShape(clientCount, outputRank int) []uint64 {
@@ -77,8 +83,8 @@ func aggregationErrorHashShape(clientCount, outputRank int) []uint64 {
 }
 
 func (c *aggregationErrorCircuit) Define(api frontend.API) error {
-	if !packedStatementTensors || inputWidth > 64 || outputWidth > 64 || rank > 8 {
-		return fmt.Errorf("aggregation errors require packed statements, widths at most 64 and rank at most 8")
+	if !packedStatementTensors || inputWidth > 512 || outputWidth > 512 || rank > 8 {
+		return fmt.Errorf("aggregation errors require packed statements, widths at most 512 and rank at most 8")
 	}
 	clientCount := len(c.Clients)
 	outputRank := len(c.Candidate.A) / outputWidth

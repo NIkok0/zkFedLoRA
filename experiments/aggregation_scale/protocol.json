@@ -1,0 +1,14 @@
+{
+  "scope": "BN254 R1CS aggregation circuits only. Four unit clients for minimum-rank lifts. Rank r to r+1. Three spectral bounds. No larger language model training is implied by width.",
+  "counts": "Dense and low-rank prove the upper bound only. Minimum adds the spectral lower bound. Symmetric has the same mathematical checks as minimum with upper-triangular tail Gram products. Symmetric uses a separate proving and verification key.",
+  "crossover": "Intermediate square widths 79 through 82 are actual compiled rank-eight circuits using temporary Go overlays. No monotonicity claim outside tested sizes.",
+  "time": "Compilation wall times under changing concurrent load include process startup. They are not proof times. The largest dense profile was retried separately after a concurrent process was killed.",
+  "fixture": "Zero-embed both factors, candidate and witness directions of the archived mandatory round-one value lift from 64 to 128. Synthetic receipt, no claim of local admissions at width 128. One four-thread CLI prove/verify with setup excluded.",
+  "tail": "Seed 20261212. Round 5 v_proj is a standalone admitted 8->9 minimum-rank proof. Its VK is pinned to the historical single-term VK. Round 6 authorization was regenerated and the candidate was reproduced. Rounds 6-8 are numerical joint training at width 64, v_proj rank 9 and out_proj rank 4. No rank-nine local proofs.",
+  "commands": [
+    "python -m zkfedlora.aggregation_scale BIN_DIR OUTPUT --go /absolute/path/to/go",
+    "BIN_DIR/sym128-r4 setup-minimum-rank BIN_DIR/sym128keys",
+    "With the historical toolchain and mandatory transcript in BIN_DIR, run python -m zkfedlora.aggregation_scale_fixture BIN_DIR NEW_WORK OUTPUT/fixture.json",
+    "With archived rank-eight keys, transcript, min8bench and TinyStories-1M in BIN_DIR, run OPENBLAS_NUM_THREADS=1 python -m zkfedlora.tinystories_rank9_tail BIN_DIR OUTPUT"
+  ]
+}

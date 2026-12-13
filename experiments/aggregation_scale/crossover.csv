@@ -1,0 +1,13 @@
+width,rank,mode,constraints,compile_wall_s
+79,8,dense,657786,2.451
+79,8,minimum,667391,3.832
+79,8,symmetric,658701,3.62
+80,8,dense,669072,2.567
+80,8,minimum,674974,3.429
+80,8,symmetric,666174,3.306
+81,8,dense,680813,2.693
+81,8,minimum,682929,3.518
+81,8,symmetric,674019,3.615
+82,8,dense,692267,2.729
+82,8,minimum,690512,3.957
+82,8,symmetric,681492,3.251

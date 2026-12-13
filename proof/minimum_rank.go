@@ -18,8 +18,8 @@ type minimumRankCircuit struct {
 
 func (c *minimumRankCircuit) Define(api frontend.API) error {
 	u := &c.Upper
-	if (rank != 4 && rank != 8) || inputWidth != 64 || outputWidth != 64 || len(u.Clients) != 4 || len(u.Candidate.A) != (rank+1)*outputWidth || !u.LowRank {
-		return fmt.Errorf("expected four clients, width 64 and a rank 4 or 8 lift")
+	if (rank != 4 && rank != 8) || inputWidth != outputWidth || inputWidth < 64 || inputWidth > 512 || len(u.Clients) != 4 || len(u.Candidate.A) != (rank+1)*outputWidth || !u.LowRank {
+		return fmt.Errorf("expected four clients, square width 64 to 512 and a rank 4 or 8 lift")
 	}
 	if err := u.Define(api); err != nil {
 		return err
@@ -47,13 +47,32 @@ func (c *minimumRankCircuit) Define(api frontend.API) error {
 	return constrainTail(api, q, y, c.Bounds[:], u.Threshold)
 }
 
+// Only store the upper triangle. The diagonal-dominance loop uses
+// each off-diagonal entry once for both incident rows.
+func tailGram(api frontend.API, x tensor) tensor {
+	if !triangularTail {
+		return mul(api, x.transpose(), x)
+	}
+	g := tensor{make([]frontend.Variable, x.cols*x.cols), x.cols, x.cols}
+	for i := range x.cols {
+		for j := i; j < x.cols; j++ {
+			v := frontend.Variable(0)
+			for t := range x.rows {
+				v = api.Add(v, api.Mul(x.at(t, i), x.at(t, j)))
+			}
+			g.values[i*x.cols+j] = v
+		}
+	}
+	return g
+}
+
 // For every nonzero b_k prove strict diagonal dominance with positive
 // diagonal on Q_k^T(M^T M-b_k I)Q_k. Thus sigma_k^2>b_k by min-max.
 // A zero term uses only sigma_k^2 >= 0. The sum lower-bounds rank-r SSE.
 func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, threshold frontend.Variable) error {
-	g := mul(api, y.transpose(), y)
-	h := mul(api, q.transpose(), q)
-	// |M_ij| <= 2^67, |Q_ij| <= 2^26, |Y_ij| <= 2^99.
+	g := tailGram(api, y)
+	h := tailGram(api, q)
+	// At width 64, |M_ij| <= 2^67, |Q_ij| <= 2^26, |Y_ij| <= 2^99.
 	// |g_ij| <= 2^204, |b*h_ij| < 2^122. Signed differences
 	// and row sums fit in 210 bits, strictly below the BN254 modulus.
 	// Keep the historical rank-4 layout unchanged (|g_ij| <= 2^202).
@@ -61,6 +80,10 @@ func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, th
 	if rank == 8 {
 		signBit = 206
 	}
+	// Doubling d multiplies the bound on Y by 2 and Y^T Y by 8.
+	// At d=512, signBit<=215 and the margin uses 219 bits (< BN254).
+	growth := 3 * widthGrowth()
+	signBit += growth
 	bias := new(big.Int).Lsh(big.NewInt(1), uint(signBit))
 	total := frontend.Variable(0)
 	for t, b := range bounds {
@@ -82,10 +105,10 @@ func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, th
 				margins[i] = api.Sub(margins[i], abs)
 				margins[j] = api.Sub(margins[j], abs)
 			}
-			api.ToBinary(api.Mul(active, margins[i]), 210)
+			api.ToBinary(api.Mul(active, margins[i]), 210+growth)
 		}
 	}
-	// Threshold is already unsigned and at most 182 bits.
+	// Threshold is already unsigned and at most 190 bits.
 	api.ToBinary(api.Sub(total, threshold, 1), 66)
 	return nil
 }
@@ -103,7 +126,7 @@ func proveMinimumRank(keys, plan, witness, lower, output string) error {
 		Columns [][]int64 `json:"columns"`
 		Bounds  []uint64  `json:"bounds"`
 	}
-	if err := readRoundJSON(lower, 32768, &data); err != nil {
+	if err := readRoundJSON(lower, 512*outputWidth, &data); err != nil {
 		return err
 	}
 	n := len(data.Bounds)
