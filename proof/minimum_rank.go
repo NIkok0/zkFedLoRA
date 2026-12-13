@@ -18,8 +18,8 @@ type minimumRankCircuit struct {
 
 func (c *minimumRankCircuit) Define(api frontend.API) error {
 	u := &c.Upper
-	if (rank != 4 && rank != 5 && rank != 8) || inputWidth != outputWidth || inputWidth < 64 || inputWidth > 512 || len(u.Clients) != 4 || len(u.Candidate.A) != minimumOutputRank*outputWidth || !u.LowRank {
-		return fmt.Errorf("expected four clients, square width 64 to 512 and a rank 4, 5 or 8 input with the compiled output rank")
+	if (rank != 4 && rank != 5 && rank != 8) || inputWidth != outputWidth || inputWidth < 64 || inputWidth > 512 || (len(u.Clients) != 4 && len(u.Clients) != 8) || len(u.Candidate.A) != minimumOutputRank*outputWidth || !u.LowRank {
+		return fmt.Errorf("expected four or eight clients, square width 64 to 512 and a rank 4, 5 or 8 input with the compiled output rank")
 	}
 	if err := u.Define(api); err != nil {
 		return err
@@ -44,7 +44,7 @@ func (c *minimumRankCircuit) Define(api frontend.API) error {
 			}
 		}
 	}
-	return constrainTail(api, q, y, c.Bounds[:], u.Threshold)
+	return constrainTail(api, q, y, c.Bounds[:], u.Threshold, len(u.Clients))
 }
 
 // Only store the upper triangle. The diagonal-dominance loop uses
@@ -69,10 +69,10 @@ func tailGram(api frontend.API, x tensor) tensor {
 // For every nonzero b_k prove strict diagonal dominance with positive
 // diagonal on Q_k^T(M^T M-b_k I)Q_k. Thus sigma_k^2>b_k by min-max.
 // A zero term uses only sigma_k^2 >= 0. The sum lower-bounds SSE below the candidate rank.
-func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, threshold frontend.Variable) error {
+func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, threshold frontend.Variable, clients int) error {
 	g := tailGram(api, y)
 	h := tailGram(api, q)
-	// At width 64, |M_ij| <= 2^67, |Q_ij| <= 2^26, |Y_ij| <= 2^99.
+	// At width 64 with four clients, |M_ij| <= 2^67, |Q_ij| <= 2^26, |Y_ij| <= 2^99.
 	// |g_ij| <= 2^204, |b*h_ij| < 2^122. Signed differences
 	// and row sums fit in 210 bits, strictly below the BN254 modulus.
 	// Keep the historical rank-4 layout unchanged (|g_ij| <= 2^202).
@@ -83,6 +83,11 @@ func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, th
 	// Doubling d multiplies the bound on Y by 2 and Y^T Y by 8.
 	// At d=512, signBit<=215 and the margin uses 219 bits (< BN254).
 	growth := 3 * widthGrowth()
+	// Doubling the clients doubles Y, so the Gram entries and row
+	// margins require two more bits. The widest margin is 221 bits.
+	if clients == 8 {
+		growth += 2
+	}
 	signBit += growth
 	bias := new(big.Int).Lsh(big.NewInt(1), uint(signBit))
 	total := frontend.Variable(0)
@@ -121,8 +126,8 @@ func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, th
 	return nil
 }
 
-func setupMinimumRank(keys string) error {
-	u, err := aggregationErrorForMode("low-rank", 4, minimumOutputRank)
+func setupMinimumRank(keys string, clients int) error {
+	u, err := aggregationErrorForMode("low-rank", clients, minimumOutputRank)
 	if err != nil {
 		return err
 	}
@@ -143,7 +148,7 @@ func proveMinimumRank(keys, plan, witness, lower, output string) error {
 	}
 	return proveAggregationErrorWith(plan, witness, output, func(base frontend.Circuit, _ *decoderProfile) (groth16.Proof, error) {
 		u := base.(*aggregationErrorCircuit)
-		if len(u.Clients) != 4 || len(u.Candidate.A) != minimumOutputRank*outputWidth || (rank != 4 && rank != 5 && rank != 8) {
+		if (len(u.Clients) != 4 && len(u.Clients) != 8) || len(u.Candidate.A) != minimumOutputRank*outputWidth || (rank != 4 && rank != 5 && rank != 8) {
 			return nil, fmt.Errorf("unexpected minimum rank plan")
 		}
 		c := minimumRankCircuit{Upper: *u}
