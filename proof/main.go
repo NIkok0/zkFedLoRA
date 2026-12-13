@@ -223,7 +223,7 @@ func validProofFrame(encoded []byte, commitments int) bool {
 
 func run(args []string) error {
 	if len(args) == 1 && args[0] == "profile-minimum-rank" {
-		u, err := aggregationErrorForMode("low-rank", 4, rank+1)
+		u, err := aggregationErrorForMode("low-rank", 4, minimumOutputRank)
 		if err != nil {
 			return err
 		}

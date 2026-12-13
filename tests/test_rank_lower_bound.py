@@ -56,3 +56,10 @@ class RankBoundTests(TestCase):
             except ValueError:
                 continue
             self.assertEqual(verify_bound(m.tolist(), 1, 0, witness), 1)
+
+    def test_keep_rank_separates_client_and_excluded_rank(self):
+        factors = [([[7, 0], [0, 3]], [[1, 0], [0, 1]])]
+        witness = dict(columns=[[1, 0], [0, 1]], bounds=[8])
+        self.assertEqual(verify_dominance(factors, 1, 7, witness, client_rank=2), 8)
+        with self.assertRaises(ValueError):
+            verify_dominance(factors, 1, 7, witness, client_rank=1)

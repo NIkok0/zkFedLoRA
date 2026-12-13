@@ -1,0 +1,3 @@
+client_rank,claimed_rank,tolerance,threshold,fixed_minimum_verified,lifted_upper_verified,upper_as_minimum_rejected,forged_sum,forged_minimum_rejected,round_state
+4,5,0.003,2656331146614175,1,1,1,2656331146614176,1,f8b1f9882cb9ac286ba5aeadb34192598d40a953b73996ccef86b54e38dbdef6
+8,9,0.003,2656331146614175,1,1,1,2656331146614176,1,4704308e135c36538ab2b24b7d94ed2980e94ba6718add5201bdad05c1896b4d

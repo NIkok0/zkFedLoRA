@@ -60,15 +60,16 @@ def propose_bound(target, rank, threshold):
     raise ValueError("could not certify infeasibility")
 
 
-def verify_dominance(factors, rank, threshold, witness):
+def verify_dominance(factors, rank, threshold, witness, *, client_rank=None):
     """Check strict diagonal dominance directly on low-rank integer products.
 
     factors are unweighted (B, A) pairs. The decision uses no floating point.
     The caller binds these pairs to the accepted client updates.
     """
+    client_rank = rank if client_rank is None else client_rank
     q = np.asarray(witness["columns"], dtype=object)
     bounds = witness["bounds"]
-    if (type(rank) is not int or rank <= 0 or type(threshold) is not int or threshold < 0
+    if (type(client_rank) is not int or client_rank <= 0 or type(rank) is not int or rank <= 0 or type(threshold) is not int or threshold < 0
             or not factors or not bounds or q.ndim != 2 or q.shape[1] != rank+len(bounds)
             or q.shape[0] < q.shape[1] or any(type(x) is not int for x in q.flat)
             or any(type(t) is not int or t < 0 for t in bounds) or sum(bounds) <= threshold):
@@ -76,7 +77,7 @@ def verify_dominance(factors, rank, threshold, witness):
     y = None
     for left, right in factors:
         b, a = np.asarray(left, dtype=object), np.asarray(right, dtype=object)
-        if (b.ndim != 2 or b.shape[1] != rank or a.shape != (rank, q.shape[0])
+        if (b.ndim != 2 or b.shape[1] != client_rank or a.shape != (client_rank, q.shape[0])
                 or b.shape[0] < q.shape[1] or (y is not None and b.shape[0] != y.shape[0])
                 or any(type(x) is not int for mat in (b, a) for x in mat.flat)):
             raise ValueError("invalid client factors")
@@ -91,7 +92,7 @@ def verify_dominance(factors, rank, threshold, witness):
     return sum(bounds)
 
 
-def propose_dominance(target, factors, rank, threshold):
+def propose_dominance(target, factors, rank, threshold, *, client_rank=None):
     """Pick a spectral margin, then search for a small integer subspace."""
     _, singular, vt = np.linalg.svd(np.asarray(target, dtype=float), full_matrices=False)
     for k in range(rank+1, len(singular)+1):
@@ -103,7 +104,7 @@ def propose_dominance(target, factors, rank, threshold):
             q = np.rint(vt[:k].T*(1 << bits)).astype(np.int64).tolist()
             witness = dict(columns=q, bounds=bounds)
             try:
-                verify_dominance(factors, rank, threshold, witness)
+                verify_dominance(factors, rank, threshold, witness, client_rank=client_rank)
             except ValueError:
                 continue
             verify_bound(target, rank, threshold, witness)

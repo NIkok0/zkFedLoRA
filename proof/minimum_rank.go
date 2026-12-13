@@ -8,7 +8,7 @@ import (
 	"github.com/consensys/gnark/frontend"
 )
 
-const maxDirections = rank + minimumTerms
+const maxDirections = minimumOutputRank - 1 + minimumTerms
 
 type minimumRankCircuit struct {
 	Upper  aggregationErrorCircuit
@@ -18,8 +18,8 @@ type minimumRankCircuit struct {
 
 func (c *minimumRankCircuit) Define(api frontend.API) error {
 	u := &c.Upper
-	if (rank != 4 && rank != 8) || inputWidth != outputWidth || inputWidth < 64 || inputWidth > 512 || len(u.Clients) != 4 || len(u.Candidate.A) != (rank+1)*outputWidth || !u.LowRank {
-		return fmt.Errorf("expected four clients, square width 64 to 512 and a rank 4 or 8 lift")
+	if (rank != 4 && rank != 8) || inputWidth != outputWidth || inputWidth < 64 || inputWidth > 512 || len(u.Clients) != 4 || len(u.Candidate.A) != minimumOutputRank*outputWidth || !u.LowRank {
+		return fmt.Errorf("expected four clients, square width 64 to 512 and a rank 4 or 8 input with the compiled output rank")
 	}
 	if err := u.Define(api); err != nil {
 		return err
@@ -68,7 +68,7 @@ func tailGram(api frontend.API, x tensor) tensor {
 
 // For every nonzero b_k prove strict diagonal dominance with positive
 // diagonal on Q_k^T(M^T M-b_k I)Q_k. Thus sigma_k^2>b_k by min-max.
-// A zero term uses only sigma_k^2 >= 0. The sum lower-bounds rank-r SSE.
+// A zero term uses only sigma_k^2 >= 0. The sum lower-bounds SSE below the candidate rank.
 func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, threshold frontend.Variable) error {
 	g := tailGram(api, y)
 	h := tailGram(api, q)
@@ -90,7 +90,7 @@ func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, th
 		api.ToBinary(b, 64)
 		total = api.Add(total, b)
 		active := api.Sub(1, api.IsZero(b))
-		k := rank + 1 + t
+		k := minimumOutputRank + t
 		margins := make([]frontend.Variable, k)
 		for i := range k {
 			idx := i*g.cols + i
@@ -114,7 +114,7 @@ func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, th
 }
 
 func setupMinimumRank(keys string) error {
-	u, err := aggregationErrorForMode("low-rank", 4, rank+1)
+	u, err := aggregationErrorForMode("low-rank", 4, minimumOutputRank)
 	if err != nil {
 		return err
 	}
@@ -135,7 +135,7 @@ func proveMinimumRank(keys, plan, witness, lower, output string) error {
 	}
 	return proveAggregationErrorWith(plan, witness, output, func(base frontend.Circuit, _ *decoderProfile) (groth16.Proof, error) {
 		u := base.(*aggregationErrorCircuit)
-		if len(u.Clients) != 4 || len(u.Candidate.A) != (rank+1)*outputWidth || (rank != 4 && rank != 8) {
+		if len(u.Clients) != 4 || len(u.Candidate.A) != minimumOutputRank*outputWidth || (rank != 4 && rank != 8) {
 			return nil, fmt.Errorf("unexpected minimum rank plan")
 		}
 		c := minimumRankCircuit{Upper: *u}
@@ -146,7 +146,7 @@ func proveMinimumRank(keys, plan, witness, lower, output string) error {
 			}
 		}
 		for i, row := range data.Columns {
-			if len(row) != rank+n {
+			if len(row) != minimumOutputRank-1+n {
 				return nil, fmt.Errorf("wrong number of directions")
 			}
 			for j := range maxDirections {
