@@ -1,0 +1,4 @@
+rank,matrix,old_response,compact_response,old_constraints,compact_constraints,old_public,compact_public,old_verify_us,extra_prove_us,compact_verify_us,projected_bundle
+4,6952,16416,804,659654,659654,518,16,24074.0,357708.0,38224.0,8348
+5,6056,16416,804,693598,693598,518,16,41651.5,763840.0,49768.0,7452
+8,6056,16416,804,796439,796439,518,16,19677.0,196218.0,19993.5,7452

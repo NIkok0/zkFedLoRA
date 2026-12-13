@@ -260,9 +260,17 @@ func newLinkedVerificationParameters(matrix *opening.MatrixProofSystem) (linkedV
 }
 
 func (b *linkedBundle) verifyLink(parameters linkedVerificationParameters, rho, e fr.Element) bool {
-	indices, err := bridgeIndices(parameters.matrix.TensorNames())
+	claim, err := b.responseCommitment(parameters, rho, e)
 	if err != nil {
 		return false
+	}
+	return parameters.mask.VerifyVectorOpening(claim, b.Response[:], b.BlindResponse)
+}
+
+func (b *linkedBundle) responseCommitment(parameters linkedVerificationParameters, rho, e fr.Element) (bn254.G1Affine, error) {
+	indices, err := bridgeIndices(parameters.matrix.TensorNames())
+	if err != nil {
+		return bn254.G1Affine{}, err
 	}
 	weights := rhoPowers(rho)
 	points := make([]bn254.G1Affine, len(weights))
@@ -271,11 +279,11 @@ func (b *linkedBundle) verifyLink(parameters linkedVerificationParameters, rho, 
 	}
 	var mixed, claim bn254.G1Affine
 	if _, err := mixed.MultiExp(points, weights[:], ecc.MultiExpConfig{NbTasks: 1}); err != nil {
-		return false
+		return bn254.G1Affine{}, err
 	}
 	claim.ScalarMultiplication(&mixed, e.BigInt(new(big.Int)))
 	claim.Add(&claim, &b.MaskCommitment)
-	return parameters.mask.VerifyVectorOpening(claim, b.Response[:], b.BlindResponse)
+	return claim, nil
 }
 
 func proveLinked(directory, statementPath, witnessPath, proofPath string) error {

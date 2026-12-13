@@ -80,6 +80,10 @@ func (c *linkedCircuit) raw(api frontend.API, base, _a, _b, x, g tensor) [4]tens
 }
 
 func (c *linkedCircuit) Define(api frontend.API) error {
+	return c.defineResponse(api, nil)
+}
+
+func (c *linkedCircuit) defineResponse(api frontend.API, compact *compactCircuit) error {
 	var relations [4]tensor
 	project := func(api frontend.API, base, a, b, x, g tensor) [4]tensor {
 		relations = c.raw(api, base, a, b, x, g)
@@ -88,10 +92,14 @@ func (c *linkedCircuit) Define(api frontend.API) error {
 	if err := c.Step.defineStep(api, project); err != nil {
 		return err
 	}
-	return c.bindTrace(api, relations)
+	return c.bindResponse(api, relations, compact)
 }
 
 func (c *linkedCircuit) bindTrace(api frontend.API, relations [4]tensor) error {
+	return c.bindResponse(api, relations, nil)
+}
+
+func (c *linkedCircuit) bindResponse(api frontend.API, relations [4]tensor, compact *compactCircuit) error {
 	trace := c.trace()
 	traceHasher, err := newBridgeCircuitHasher(api)
 	if err != nil {
@@ -136,6 +144,13 @@ func (c *linkedCircuit) bindTrace(api frontend.API, relations [4]tensor) error {
 	api.AssertIsEqual(maskHasher.Sum(), c.MaskDigest)
 	if err := checkpointConstraints(api, "mask_hash"); err != nil {
 		return err
+	}
+	if compact != nil {
+		for i, v := range aggregate {
+			aggregate[i] = api.Add(c.Mask[i], api.Mul(c.Challenge, v))
+		}
+		compact.assertEvaluation(api, aggregate[:])
+		return checkpointConstraints(api, "bridge_evaluation")
 	}
 	for i, value := range aggregate {
 		api.AssertIsEqual(api.Add(c.Mask[i], api.Mul(c.Challenge, value)), c.Response[i])
