@@ -1,0 +1,7 @@
+rank,base,variant,faster,median_time_ratio,variant_opening_pct,variant_ipa_fold_cross_pct_of_opening
+4,point,tensor,6,0.5246,91.12,77.74
+4,tensor,joint,2,1.2731,93.74,77.1
+5,point,tensor,6,0.5601,94.23,79.23
+5,tensor,joint,3,0.9419,95.49,78.38
+8,point,tensor,6,0.6746,91.36,79.13
+8,tensor,joint,4,0.9037,95.58,78.62
