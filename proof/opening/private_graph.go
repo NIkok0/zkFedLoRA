@@ -46,6 +46,7 @@ type MatrixProofSystem struct {
 	g          graph
 	parameters HiddenParameters
 	batched    bool
+	folded     bool
 	layout     *RankLayout
 }
 
@@ -113,6 +114,9 @@ func (p *MatrixProofSystem) commit(context [32]byte, witness map[string]matrix) 
 
 func (p *MatrixProofSystem) transcript(statement MatrixStatement) (transcript, bool) {
 	t := newTranscript("private-projection-v1")
+	if p.folded {
+		t.absorb("opening-policy", []byte("fold-v1"))
+	}
 	if len(statement.TensorCommitments) != len(p.g.order) {
 		return t, false
 	}
@@ -271,6 +275,10 @@ func (p *MatrixProofSystem) provePhases(statement MatrixStatement, witness map[s
 	if beforeOpenings != nil {
 		beforeOpenings()
 	}
+	if p.folded {
+		tail, err := p.foldOpenings(t, statement, pending, witness, blinds, nil, profile)
+		return append(frame, tail...), err
+	}
 	for i, name := range p.g.order {
 		queries := pending[name]
 		step := p.openingStep(len(queries))
@@ -359,6 +367,10 @@ func (p *MatrixProofSystem) verifyPhases(statement MatrixStatement, encoded []by
 	t.absorb("committed-sumcheck", encoded[:wire.offset])
 	if beforeOpenings != nil {
 		beforeOpenings()
+	}
+	if p.folded {
+		_, err := p.foldOpenings(t, statement, pending, nil, nil, &wire, nil)
+		return err == nil && wire.offset == len(encoded)
 	}
 	for i, name := range p.g.order {
 		parameters := p.tensorParameters(name)

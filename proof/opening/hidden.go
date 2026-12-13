@@ -212,6 +212,14 @@ func (p HiddenParameters) prove(statement HiddenStatement, witness HiddenWitness
 	if profile != nil {
 		lap(&start, &profile.WitnessChecks)
 	}
+	return p.proveReduced(reduction, witness.Values, witness.TensorBlind, combinedBlind, profile)
+}
+
+func (p HiddenParameters) proveReduced(reduction hiddenReduction, values []scalar, blind, combinedBlind scalar, profile *OpeningProfile) ([]byte, error) {
+	var start time.Time
+	if profile != nil {
+		start = time.Now()
+	}
 	mask := make([]scalar, len(reduction.b))
 	for i := range mask {
 		if _, err := mask[i].SetRandom(); err != nil {
@@ -231,9 +239,9 @@ func (p HiddenParameters) prove(statement HiddenStatement, witness HiddenWitness
 	e := proof.challenge(&reduction.t)
 	response := make([]scalar, len(mask))
 	for i := range response {
-		response[i].Mul(&e, &witness.Values[i]).Add(&response[i], &mask[i])
+		response[i].Mul(&e, &values[i]).Add(&response[i], &mask[i])
 	}
-	proof.tensorResponse.Mul(&e, &witness.TensorBlind).Add(&proof.tensorResponse, &tensorMaskBlind)
+	proof.tensorResponse.Mul(&e, &blind).Add(&proof.tensorResponse, &tensorMaskBlind)
 	proof.evalResponse.Mul(&e, &combinedBlind).Add(&proof.evalResponse, &evalMaskBlind)
 	proof.evaluation = inner(response, reduction.b)
 	vector := msm(p.basis.g, response)
@@ -266,13 +274,17 @@ func (p HiddenParameters) Verify(statement HiddenStatement, encoded []byte) bool
 	if err != nil {
 		return false
 	}
+	return p.verifyReduced(reduction, statement.Tensor, proof)
+}
+
+func (p HiddenParameters) verifyReduced(reduction hiddenReduction, tensor point, proof hiddenProof) bool {
 	e := proof.challenge(&reduction.t)
 	evaluation := addPoint(proof.evaluationMask, scalePoint(reduction.valueCommitment, e))
 	expected := p.valueCommit(proof.evaluation, proof.evalResponse)
 	if !evaluation.Equal(&expected) {
 		return false
 	}
-	blinded := addPoint(proof.vectorMask, scalePoint(statement.Tensor, e))
+	blinded := addPoint(proof.vectorMask, scalePoint(tensor, e))
 	var vector point
 	subtraction := scalePoint(p.vectorBlindGenerator, proof.tensorResponse)
 	vector.Sub(&blinded, &subtraction)

@@ -1,0 +1,4 @@
+rank,joint_bytes,fold_bytes,joint_openings_us,fold_openings_us,openings_us_speedup,openings_us_wins,joint_total_us,fold_total_us,total_us_speedup,total_us_wins,joint_verify_us,fold_verify_us,verify_us_speedup,verify_us_wins
+4,12876,6952,1331081.5,294632.0,4.517,6,1422964.0,383832.0,3.711,6,167463.5,46363.0,3.657,6
+5,12364,6056,2327453.0,387861.5,6.763,6,2421270.0,504950.5,5.421,6,294932.5,53072.0,4.893,6
+8,12364,6056,4023375.0,468043.5,9.193,6,4333724.5,661342.0,6.064,6,406828.5,78912.0,5.378,6

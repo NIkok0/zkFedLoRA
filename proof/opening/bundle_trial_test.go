@@ -10,7 +10,10 @@ import (
 )
 
 // Opt-in replay. Only public dimensions, byte counts and timers leave the test.
-func TestBundleTrial(t *testing.T) {
+func TestBundleTrial(t *testing.T) { runBundleTrial(t, false) }
+func TestFoldTrial(t *testing.T)   { runBundleTrial(t, true) }
+
+func runBundleTrial(t *testing.T, compareFold bool) {
 	root := os.Getenv("BUNDLE_ROOT")
 	if root == "" {
 		t.Skip("requires archived TinyStories witnesses")
@@ -36,6 +39,13 @@ func TestBundleTrial(t *testing.T) {
 		joint, err := NewJointLayout(RankLayout{8, 64, capR, []int{capR}})
 		must(err)
 		systems = append(systems, joint)
+		labels := []string{"point", "tensor", "joint"}
+		if compareFold {
+			folded, err := NewFoldedLayout(*joint.layout)
+			must(err)
+			systems = []*MatrixProofSystem{joint, folded}
+			labels = []string{"joint", "fold"}
+		}
 		dir, round := "mandatory", 1
 		if r == 5 {
 			round = 2
@@ -63,10 +73,16 @@ func TestBundleTrial(t *testing.T) {
 			}
 			inputs := ProjectionInputs{fields(raw.X, 64, 64), fields(raw.G, 64, 64), fields(raw.A, 64*r, 64*capR), fields(raw.B, r, capR)}
 			var digest [32]byte
-			for pos := 0; pos < 3; pos++ {
+			var shared MatrixStatement
+			var sharedBlinds []scalar
+			var commit time.Duration
+			for pos := 0; pos < len(systems); pos++ {
 				k := (i%3 + pos) % 3
 				if i >= 3 {
 					k = (i%3 + 3 - pos) % 3
+				}
+				if compareFold {
+					k = (i + pos) % 2
 				}
 				p := systems[k]
 				w, err := p.witness(inputs)
@@ -77,9 +93,12 @@ func TestBundleTrial(t *testing.T) {
 				}
 				digest = d
 				start := time.Now()
-				s, b, err := p.commit(newTranscript("bundle-trial"), w)
-				must(err)
-				commit := time.Since(start)
+				if !compareFold || pos == 0 {
+					shared, sharedBlinds, err = p.commit(newTranscript("bundle-trial"), w)
+					must(err)
+					commit = time.Since(start)
+				}
+				s, b := shared, sharedBlinds
 				var rel time.Duration
 				var prof OpeningProfile
 				start = time.Now()
@@ -95,10 +114,10 @@ func TestBundleTrial(t *testing.T) {
 				for _, m := range p.g.relations {
 					rb += relationBytes(logSize(p.g.dim(m.left).cols))
 				}
-				if k == 2 {
+				if p.layout != nil {
 					size, _, err := p.layout.Sizes()
 					must(err)
-					if size != len(proof) {
+					if !p.folded && size != len(proof) {
 						t.Fatal("layout mismatch")
 					}
 					rb = 4
@@ -106,8 +125,24 @@ func TestBundleTrial(t *testing.T) {
 						rb += 416*logSize(p.g.dim(p.g.relations[g[0]].left).cols) + 32*(6*len(g)+2)
 					}
 				}
+				if compareFold {
+					if systems[1-k].Verify(s, proof) {
+						t.Fatal("accepted under other policy")
+					}
+					if p.folded {
+						if len(proof)-rb != 1028 {
+							t.Fatal("unexpected opening length")
+						}
+						swapped := append([]byte(nil), proof...)
+						copy(swapped[rb:rb+32], proof[rb+32:rb+64])
+						copy(swapped[rb+32:rb+64], proof[rb:rb+32])
+						if p.Verify(s, swapped) {
+							t.Fatal("accepted swapped cross commitments")
+						}
+					}
+				}
 				if trial > 0 {
-					fmt.Printf("%d,%d,%s,%d,%d,%d,%d,%d,%d,%d,%d\n", r, trial, []string{"point", "tensor", "joint"}[k], rb, len(proof)-rb, commit.Microseconds(), rel.Microseconds(), op.Microseconds(), verify.Microseconds(), prof.IPAGeneratorFold.Microseconds(), prof.IPACrossTerms.Microseconds())
+					fmt.Printf("%d,%d,%s,%d,%d,%d,%d,%d,%d,%d,%d\n", r, trial, labels[k], rb, len(proof)-rb, commit.Microseconds(), rel.Microseconds(), op.Microseconds(), verify.Microseconds(), prof.IPAGeneratorFold.Microseconds(), prof.IPACrossTerms.Microseconds())
 				}
 				proof[len(proof)-1] ^= 1
 				if p.Verify(s, proof) {
