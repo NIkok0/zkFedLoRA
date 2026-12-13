@@ -25,7 +25,11 @@ func (policy equalWeightAggregation) finalizeAtRank(receipt roundResult, directo
 	if target == rank && p.OutputRank != 0 {
 		return roundResult{}, fmt.Errorf("fixed-rank chain does not authorize a rank change")
 	}
-	if target != rank && (target != rank+1 || p.OutputRank != target) {
+	if target < rank {
+		if rank != 5 || minimumOutputRank != 4 || target != minimumOutputRank || p.OutputRank != target {
+			return roundResult{}, fmt.Errorf("expected a 5-to-4 reduction certificate")
+		}
+	} else if target != rank && (target != rank+1 || p.OutputRank != target) {
 		return roundResult{}, fmt.Errorf("rank transition requires a lifted projection certificate")
 	}
 	if p.MaxSquaredResidual != policy.threshold {
