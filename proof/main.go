@@ -355,6 +355,13 @@ func run(args []string) error {
 		return serveDecoderProver(args[1], proveLinkedDecoderRequest)
 	}
 	if len(args) == 2 && args[0] == "serve-projection-prover" {
+		if compactProjection {
+			p, err := compactParameters()
+			if err != nil {
+				return err
+			}
+			return serveProofWorker(args[1], decodeProjectionProverRequest, p.proveCompact)
+		}
 		return serveProofWorker(args[1], decodeProjectionProverRequest, proveProjectionRequest)
 	}
 	if len(args) == 2 && args[0] == "serve-decoder-baseline" {
@@ -432,6 +439,9 @@ func run(args []string) error {
 		return setup(args[1], &projectionCircuit{Dense: true})
 	}
 	if len(args) == 2 && args[0] == "setup-linked" {
+		if compactProjection {
+			return setup(args[1], newCompactCircuit())
+		}
 		return setup(args[1], &linkedCircuit{})
 	}
 	if len(args) == 5 && args[0] == "prove-linked" {

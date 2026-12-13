@@ -293,6 +293,13 @@ func proveLinked(directory, statementPath, witnessPath, proofPath string) error 
 }
 
 func proveLinkedWith(statementPath, witnessPath, proofPath string, prove proveDecoderArithmetic) error {
+	if compactProjection {
+		p, err := compactParameters()
+		if err != nil {
+			return err
+		}
+		return p.proveCompact(decoderProverRequest{Statement: statementPath, Witness: witnessPath, Bundle: proofPath}, prove)
+	}
 	statement, err := readStatement(statementPath)
 	if err != nil {
 		return err
@@ -334,6 +341,9 @@ func verifyLinked(keyPath, statementPath, bundlePath string) error {
 	if err != nil {
 		return err
 	}
+	if compactProjection {
+		return verifyCompactFile(keyPath, statement, raw)
+	}
 	b, err := decodeLinked(raw)
 	if err != nil {
 		return err
@@ -360,6 +370,9 @@ func (b *linkedBundle) checkedPublic(statement, step []byte) (linkedCircuit, err
 }
 
 func projectionVerificationParameters() (linkedVerificationParameters, error) {
+	if compactProjection {
+		return compactParameters()
+	}
 	system, err := linkedMatrixSystem()
 	if err != nil {
 		return linkedVerificationParameters{}, err
@@ -370,6 +383,13 @@ func projectionVerificationParameters() (linkedVerificationParameters, error) {
 func checkProjectionBundle(vk groth16.VerifyingKey, statement, raw []byte,
 	loadParameters func() (linkedVerificationParameters, error),
 ) error {
+	if compactProjection {
+		p, err := loadParameters()
+		if err != nil {
+			return err
+		}
+		return checkCompactProjection(vk, statement, raw, p)
+	}
 	bundle, err := decodeLinked(raw)
 	if err != nil {
 		return err

@@ -64,6 +64,11 @@ func setupProjection(directory, mode string, paths []string) error {
 	step := projectionCircuit{FixedBase: base, Dense: mode == "dense"}
 	switch mode {
 	case "linked":
+		if compactProjection {
+			c := newCompactCircuit()
+			c.Step = step
+			return setup(directory, c)
+		}
 		return setup(directory, &linkedCircuit{Step: step})
 	case "dense", "low-rank":
 		return setup(directory, &step)

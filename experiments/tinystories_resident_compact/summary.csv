@@ -1,0 +1,3 @@
+rank,policy,old_bundles,compact_bundles,old_upload,compact_upload,upload_saved_pct,median_prove_ms,median_verify_cli_ms
+5,dynamic,286944,59616,319707,92379,71.105,22436.679,301.489
+8,fixed8,286944,59616,336647,109319,67.527,24243.588,186.977
