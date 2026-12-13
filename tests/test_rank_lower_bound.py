@@ -63,3 +63,20 @@ class RankBoundTests(TestCase):
         self.assertEqual(verify_dominance(factors, 1, 7, witness, client_rank=2), 8)
         with self.assertRaises(ValueError):
             verify_dominance(factors, 1, 7, witness, client_rank=1)
+
+    def test_prefix_bounds_and_inactive_terms(self):
+        from zkfedlora.rank_lower_bound import prefix_bounds
+        target = np.diag([100, 9, 8]).tolist()
+        factors = [(target, np.eye(3, dtype=int).tolist())]
+        for balance in (True, False):
+            w = prefix_bounds(target, 2, 2, 25, balance=balance)
+            self.assertEqual(w["bounds"], [80, 63])
+            self.assertEqual(verify_dominance(factors, 1, 142, w, client_rank=3), 143)
+            with self.assertRaises(ValueError):
+                verify_dominance(factors, 1, 143, w, client_rank=3)
+            w["bounds"][1] = 0
+            for row in w["columns"]:
+                row[2] = 0
+            self.assertEqual(verify_dominance(factors, 1, 79, w, client_rank=3), 80)
+        with self.assertRaises(ValueError):
+            prefix_bounds(target, 2, 2, 26)

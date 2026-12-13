@@ -38,12 +38,18 @@ type aggregationErrorCircuit struct {
 	Candidate     aggregationOutputFactors
 }
 
+// Extra ranks are allowed only for an explicitly compiled minimum-rank
+// target. The multi-round transition policy remains independent.
+func validOutputRank(k int) bool {
+	return k == rank || k == rank+1 || (k == minimumOutputRank && k >= 2 && k <= 16)
+}
+
 func newAggregationErrorCircuit(clientCount, outputRank int) (aggregationErrorCircuit, error) {
 	if clientCount < defaultAggregationClients || clientCount > maxAggregationClients {
 		return aggregationErrorCircuit{}, fmt.Errorf("aggregation errors require %d–%d clients", defaultAggregationClients, maxAggregationClients)
 	}
-	if outputRank != rank && outputRank != rank+1 {
-		return aggregationErrorCircuit{}, fmt.Errorf("candidate rank must be %d or %d", rank, rank+1)
+	if !validOutputRank(outputRank) {
+		return aggregationErrorCircuit{}, fmt.Errorf("unsupported candidate rank %d", outputRank)
 	}
 	return aggregationErrorCircuit{
 		ClientIDs: make([]frontend.Variable, clientCount),
@@ -58,7 +64,7 @@ func aggregationErrorNormBits(clientCount, outputRank int) int {
 	// Each product entry is at most 2^65 in magnitude at rank <= 8.
 	// The residual entry is less than 2 * 2^65 * clientCount * 2^16.
 	// Up to 64*64 such squares fit in at most 182 bits for eight clients.
-	// Rank nine or ten permits one extra bit per residual entry.
+	// Output rank nine through sixteen permits one extra bit per residual entry.
 	extra := 0
 	if outputRank > 8 {
 		extra = 2
@@ -90,7 +96,7 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 	outputRank := len(c.Candidate.A) / outputWidth
 	if clientCount < defaultAggregationClients || clientCount > maxAggregationClients ||
 		len(c.ClientIDs) != clientCount || len(c.Weights) != clientCount ||
-		(outputRank != rank && outputRank != rank+1) ||
+		!validOutputRank(outputRank) ||
 		len(c.Candidate.A) != outputRank*outputWidth || len(c.Candidate.B) != inputWidth*outputRank {
 		return fmt.Errorf("invalid aggregation circuit shape")
 	}

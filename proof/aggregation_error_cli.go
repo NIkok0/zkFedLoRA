@@ -43,7 +43,7 @@ type aggregationErrorWitness struct {
 
 func (p aggregationErrorPlan) assignment() (aggregationErrorCircuit, error) {
 	outputRank := rank
-	if p.Version == aggregationMixedRankVersion && p.OutputRank == rank+1 {
+	if p.Version == aggregationMixedRankVersion && p.OutputRank != rank && validOutputRank(p.OutputRank) {
 		outputRank = p.OutputRank
 	} else if p.Version != aggregationErrorVersion || p.OutputRank != 0 {
 		return aggregationErrorCircuit{}, fmt.Errorf("unsupported aggregation error plan version or output rank")
@@ -129,12 +129,12 @@ func planAggregationError(receiptPath, candidatePath string, rawWeights []string
 		return fmt.Errorf("expected one weight per accepted client")
 	}
 	var candidate roundAdapter
-	if err := readRoundJSON(candidatePath, aggregationCandidateJSONLimit(rank+1), &candidate); err != nil {
+	if err := readRoundJSON(candidatePath, aggregationCandidateJSONLimit(max(rank+1, minimumOutputRank)), &candidate); err != nil {
 		return err
 	}
 	outputRank := len(candidate.A) / outputWidth
-	if (outputRank != rank && outputRank != rank+1) || !candidate.validAtRank(outputRank) {
-		return fmt.Errorf("expected a signed candidate of rank %d or %d", rank, rank+1)
+	if !validOutputRank(outputRank) || !candidate.validAtRank(outputRank) {
+		return fmt.Errorf("invalid or unsupported signed candidate rank %d", outputRank)
 	}
 	p := aggregationErrorPlan{Version: aggregationErrorVersion, RoundState: receipt.StateDigest,
 		CandidateDigest: hexDigest(candidate.digestAtRank(outputRank)), MaxSquaredResidual: threshold}

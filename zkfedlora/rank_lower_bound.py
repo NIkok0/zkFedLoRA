@@ -85,6 +85,8 @@ def verify_dominance(factors, rank, threshold, witness, *, client_rank=None):
         y = partial if y is None else y + partial
     gram, metric = y.T @ y, q.T @ q
     for k, bound in enumerate(bounds, rank+1):
+        if bound == 0:
+            continue
         h = gram[:k, :k] - bound*metric[:k, :k]
         for i in range(k):
             if h[i, i] <= sum(abs(h[i, j]) for j in range(k) if i != j):
@@ -110,3 +112,40 @@ def propose_dominance(target, factors, rank, threshold, *, client_rank=None):
             verify_bound(target, rank, threshold, witness)
             return witness, bits
     raise ValueError("no diagonally dominant witness found")
+
+
+def prefix_bounds(target, first, terms, shift, *, balance=False):
+    """Conservative integer bounds for nested singular subspaces.
+
+    For each prefix ensure G_ii - sum|G_ij| > b*(H_ii + sum|H_ij|).
+    The circuit checks the sharper inequality on G-bH itself.
+    """
+    if not (first >= 1 and terms >= 1 and first+terms-1 <= min(np.shape(target))
+            and 1 <= shift <= 25):
+        raise ValueError("invalid prefix dimensions or precision")
+    _, singular, vt = np.linalg.svd(np.asarray(target, dtype=float), full_matrices=False)
+    directions = vt[:first+terms-1].T
+    scale = 1 << shift
+    if balance:
+        # Rescale columns to reduce cross terms from large singular directions.
+        # SVD and scaling are untrusted. Only integer inequalities decide.
+        s = singular[:directions.shape[1]]
+        relative = np.maximum(s[first-1], 1.0) / np.maximum(s, 1.0)
+        scale = ((1 << 26)-1) / np.max(abs(directions), axis=0) * np.minimum(relative, 1.0)
+    q = np.asarray(np.rint(directions * scale).astype(np.int64).tolist(), dtype=object)
+    if any(abs(v) >= 1 << 26 for v in q.flat):
+        raise ValueError("direction outside signed 27-bit range")
+    y = np.asarray(target, dtype=object) @ q
+    g, h = y.T @ y, q.T @ q
+    bounds = []
+    for k in range(first, first+terms):
+        bound = 2**64-1
+        for i in range(k):
+            margin = g[i, i] - sum(abs(g[i, j]) for j in range(k) if j != i)
+            divisor = sum(abs(h[i, j]) for j in range(k))
+            if divisor == 0 or margin <= 0:
+                bound = 0
+                break
+            bound = min(bound, (margin-1)//divisor)
+        bounds.append(int(bound))
+    return dict(columns=q.tolist(), bounds=bounds)

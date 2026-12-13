@@ -109,7 +109,12 @@ func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, th
 		}
 	}
 	// Threshold is already unsigned and at most 190 bits.
-	api.ToBinary(api.Sub(total, threshold, 1), 66)
+	// Six 64-bit summands need one additional bit. Keep existing keys compatible.
+	sumBits := 66
+	if minimumTerms > 4 {
+		sumBits = 67
+	}
+	api.ToBinary(api.Sub(total, threshold, 1), sumBits)
 	return nil
 }
 
