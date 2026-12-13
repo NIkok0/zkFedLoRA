@@ -1,0 +1,3 @@
+source,output_rank,terms,upper,threshold,lower,prove_or_reject_ms,verified,proof_bytes
+joint-projection-paired-proof/chains/v_proj/round-1,7,9,11725924826838,19111063261022,19108644979274,5144.37,0,0
+joint-projection-paired-proof/chains/v_proj/round-1,7,10,11725924826838,19111063261022,19118165349772,6727.44,1,164

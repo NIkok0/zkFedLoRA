@@ -25,11 +25,11 @@ def archives(root):
             yield r, root/name/"chains"/suffix, root/name/"private"/suffix/"aggregation-witness.json"
 
 
-def offline_reference(target, k):
+def offline_reference(target, k, max_terms=9):
     # SVD only proposes. Exact positive-definiteness checks establish
     # a reference lower bound for rank k-1 with wider offline coordinates.
     _, s, vt = np.linalg.svd(np.asarray(target.rows, dtype=float), full_matrices=False)
-    end = min(k+8, int(np.count_nonzero(s >= 1)))
+    end = min(k+max_terms-1, int(np.count_nonzero(s >= 1)))
     q = np.rint(vt[:end].T * (1 << 40)).astype(np.int64).tolist()
     for slack in (1e-6, 1e-5, 1e-4, 1e-3):
         bounds = [int(v*v*(1-slack)) for v in s[k-1:end]]

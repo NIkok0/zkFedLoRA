@@ -80,3 +80,14 @@ class RankBoundTests(TestCase):
             self.assertEqual(verify_dominance(factors, 1, 79, w, client_rank=3), 80)
         with self.assertRaises(ValueError):
             prefix_bounds(target, 2, 2, 26)
+
+    def test_selection_strict_cutoffs(self):
+        from zkfedlora.rank_lower_bound import select_certificate
+        m = (np.eye(10, dtype=int)*10).tolist()
+        factors = [(m, np.eye(10, dtype=int).tolist())]
+        for threshold, n in [(296, 3), (297, 6), (594, 9)]:
+            w = select_certificate(m, factors, 2, threshold, 10)
+            self.assertEqual(len(w["bounds"]), n)
+        self.assertIsNone(select_certificate(m, factors, 2, 891, 10))
+        with self.assertRaises(ValueError):
+            select_certificate(m, [(m, np.zeros((10, 10), dtype=int).tolist())], 2, 1, 10)

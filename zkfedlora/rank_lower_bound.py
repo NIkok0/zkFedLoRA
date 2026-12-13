@@ -149,3 +149,15 @@ def prefix_bounds(target, first, terms, shift, *, balance=False):
             bound = min(bound, (margin-1)//divisor)
         bounds.append(int(bound))
     return dict(columns=q.tolist(), bounds=bounds)
+
+
+def select_certificate(target, factors, first, threshold, client_rank, sizes=(3, 6, 9)):
+    """Select a compiled shape before proving. None means inconclusive."""
+    if type(threshold) is not int or threshold < 0:
+        raise ValueError("invalid threshold")
+    for n in sizes:
+        witness = prefix_bounds(target, first, n, 25, balance=True)
+        if sum(witness["bounds"]) > threshold:
+            verify_dominance(factors, first-1, threshold, witness, client_rank=client_rank)
+            return witness
+    return None
