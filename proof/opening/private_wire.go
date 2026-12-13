@@ -33,11 +33,7 @@ func appendScalars(frame []byte, values ...scalar) []byte {
 func appendRelation(frame []byte, proof privateRelation) []byte {
 	frame = appendPoints(frame, proof.output)
 	for _, round := range proof.rounds {
-		frame = appendPoints(frame, round.coefficients[:]...)
-		frame = appendScalars(frame, round.blindDifference)
-		frame = appendPoints(frame, round.masks[:]...)
-		frame = appendScalars(frame, round.values[:]...)
-		frame = appendScalars(frame, round.blinds[:]...)
+		frame = appendPrivateRound(frame, round)
 	}
 	frame = appendPoints(frame, proof.left, proof.right)
 	frame = appendPoints(frame, proof.product.masks[:]...)
@@ -102,8 +98,7 @@ func (r *relationReader) readRelation(rounds int) (privateRelation, bool) {
 	}
 	for i := range proof.rounds {
 		message := &proof.rounds[i]
-		if !wire.points(message.coefficients[:]) || !wire.scalar(&message.blindDifference) ||
-			!wire.points(message.masks[:]) || !wire.scalars(message.values[:]) || !wire.scalars(message.blinds[:]) {
+		if !wire.readRound(message) {
 			return privateRelation{}, false
 		}
 	}
@@ -112,4 +107,18 @@ func (r *relationReader) readRelation(rounds int) (privateRelation, bool) {
 		return privateRelation{}, false
 	}
 	return proof, wire.offset == len(data)
+}
+
+func appendPrivateRound(frame []byte, round privateRound) []byte {
+	frame = appendPoints(frame, round.coefficients[:]...)
+	frame = appendScalars(frame, round.blindDifference)
+	frame = appendPoints(frame, round.masks[:]...)
+	frame = appendScalars(frame, round.values[:]...)
+	frame = appendScalars(frame, round.blinds[:]...)
+	return frame
+}
+
+func (wire *relationReader) readRound(message *privateRound) bool {
+	return wire.points(message.coefficients[:]) && wire.scalar(&message.blindDifference) &&
+		wire.points(message.masks[:]) && wire.scalars(message.values[:]) && wire.scalars(message.blinds[:])
 }

@@ -17,12 +17,6 @@ func bindPartialSums([]fr.Element) {}
 // The eight tensors are ordered as X, G, A, B, DeltaY, GradA, GradB, DeltaX.
 var linkedTensorNames = [...]string{"X", "G", "A", "B", "DeltaY", "GradA", "GradB", "DeltaX"}
 
-func linkedMatrixSystem() (*opening.MatrixProofSystem, error) {
-	return opening.NewMatrixProofSystem(opening.MatrixConfig{
-		Tokens: batch, Width: bridgeWidth, Rank: openingRows, BatchOpenings: true,
-	})
-}
-
 func (c *linkedCircuit) trace() [][]frontend.Variable {
 	b := make([]frontend.Variable, bridgeWidth*rank)
 	copy(b, c.Step.B[:])

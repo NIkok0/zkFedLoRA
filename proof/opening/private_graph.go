@@ -244,14 +244,23 @@ func (p *MatrixProofSystem) provePhases(statement MatrixStatement, witness map[s
 		return nil, fmt.Errorf("invalid matrix statement")
 	}
 	pending := make(map[string][]pendingOpening, len(p.g.order))
-	frame := []byte(privateMagic)
-	for i, relation := range p.g.relations {
-		proof, queries, err := p.proveRelation(t, i, witness)
+	var frame []byte
+	if p.joint() {
+		var err error
+		frame, err = p.proveJoint(t, witness, pending)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", relation.out, err)
+			return nil, err
 		}
-		p.accumulate(i, queries, pending)
-		frame = appendRelation(frame, proof)
+	} else {
+		frame = []byte(privateMagic)
+		for i, relation := range p.g.relations {
+			proof, queries, err := p.proveRelation(t, i, witness)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", relation.out, err)
+			}
+			p.accumulate(i, queries, pending)
+			frame = appendRelation(frame, proof)
+		}
 	}
 	t.absorb("committed-sumcheck", frame)
 	if beforeOpenings != nil {
@@ -324,17 +333,23 @@ func (p *MatrixProofSystem) verifyPhases(statement MatrixStatement, encoded []by
 	}
 	wire := relationReader{encoded: encoded, offset: len(privateMagic)}
 	pending := make(map[string][]pendingOpening, len(p.g.order))
-	for i, relation := range p.g.relations {
-		rounds := bits.Len(uint(p.g.dim(relation.left).cols)) - 1
-		proof, ok := wire.readRelation(rounds)
-		if !ok {
+	if p.joint() {
+		if !p.verifyJoint(t, &wire, pending) {
 			return false
 		}
-		queries, valid := p.verifyRelation(t, i, proof)
-		if !valid {
-			return false
+	} else {
+		for i, relation := range p.g.relations {
+			rounds := bits.Len(uint(p.g.dim(relation.left).cols)) - 1
+			proof, ok := wire.readRelation(rounds)
+			if !ok {
+				return false
+			}
+			queries, valid := p.verifyRelation(t, i, proof)
+			if !valid {
+				return false
+			}
+			p.accumulate(i, queries, pending)
 		}
-		p.accumulate(i, queries, pending)
 	}
 	t.absorb("committed-sumcheck", encoded[:wire.offset])
 	if beforeOpenings != nil {

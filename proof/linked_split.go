@@ -11,14 +11,8 @@ import (
 
 const linkedCommitmentCount = 18
 const bridgeRows = 8
-const linkedMagic = "ZTS9"
-const linkedChallengeVersion = "split9-v1"
 
 var linkedTensorNames = [...]string{"X", "G", "A", "B", "ATail", "BTail", "GradA", "GradB", "GradATail", "GradBTail", "DeltaY", "DeltaX", "DeltaYTail", "DeltaXTail"}
-
-func linkedMatrixSystem() (*opening.MatrixProofSystem, error) {
-	return opening.NewSplitNine(batch, bridgeWidth, true)
-}
 
 // Only the sums enter fixed-point rounding. Equal weights bind their
 // homomorphic commitments, including both blinding terms, to the last

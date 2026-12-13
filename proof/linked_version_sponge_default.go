@@ -1,4 +1,4 @@
-//go:build zkfed_reuse_statement && zkfed_pack_bridge_trace && zkfed_bridge_sponge && !zkfed_split9
+//go:build zkfed_reuse_statement && zkfed_pack_bridge_trace && zkfed_bridge_sponge && !zkfed_split9 && !zkfed_joint9
 
 package main
 
