@@ -6,7 +6,7 @@ rank=${2:?logical rank}
 d="$root/$rank"
 (
  cd proof
- go run ./cmd/layout "$rank" "$d" > "$d/overlay.json"
+ go run ./cmd/layout -tokens "${3:-8}" "$rank" "$d" > "$d/overlay.json"
  go build -overlay="$d/overlay.json" -tags zkfed_width64,zkfed_layout,zkfed_packed_statement,zkfed_reuse_statement,zkfed_sequence8,zkfed_pack_bridge_trace,zkfed_bridge_sponge -o "$d/tool" .
 )
 "$d/tool" projection-statement "$d/context.bin" "$d/witness.json" "$d/statement.bin"

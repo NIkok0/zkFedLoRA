@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 )
 
 // Use the actual activation, gradient and factor arrays of each rank.
@@ -15,6 +16,10 @@ func replayInput(t *testing.T, r int) ProjectionInputs {
 	if path == "" {
 		return privateFixture(8, 64, r)
 	}
+	return readRankInput(t, path, 8, r)
+}
+
+func readRankInput(t *testing.T, path string, n, r int) ProjectionInputs {
 	data, err := os.ReadFile(fmt.Sprintf("%s/%d/witness.json", path, r))
 	if err != nil {
 		t.Fatal(err)
@@ -23,10 +28,10 @@ func replayInput(t *testing.T, r int) ProjectionInputs {
 	if err = json.Unmarshal(data, &w); err != nil {
 		t.Fatal(err)
 	}
-	if len(w.X) != 512 || len(w.G) != 512 || len(w.A) != r*64 || len(w.B) != r*64 {
-		t.Fatal("need 8x64 rank-matched witness")
+	if len(w.X) != n*64 || len(w.G) != n*64 || len(w.A) != r*64 || len(w.B) != r*64 {
+		t.Fatal("need sequence- and rank-matched witness")
 	}
-	v := privateFixture(8, 64, r)
+	v := privateFixture(n, 64, r)
 	for i := range v.X {
 		v.X[i].SetInt64(w.X[i])
 		v.G[i].SetInt64(w.G[i])
@@ -39,15 +44,23 @@ func replayInput(t *testing.T, r int) ProjectionInputs {
 }
 
 func checkLayout(t *testing.T, l RankLayout, in ProjectionInputs) {
+	measureLayout(t, l, in, 0)
+}
+
+func measureLayout(t *testing.T, l RankLayout, in ProjectionInputs, trial int) {
 	t.Helper()
 	p, err := NewJointLayout(l)
 	if err != nil {
 		t.Fatal(err)
 	}
+	start := time.Now()
 	st, frame, openings, err := p.ProveWithOpenings([32]byte{42}, in)
+	prove := time.Since(start)
+	start = time.Now()
 	if err != nil || !p.Verify(st, frame) {
 		t.Fatalf("failed proof %v: %v", l, err)
 	}
+	verify := time.Since(start)
 	m, h, err := l.Sizes()
 	if err != nil || m != len(frame) {
 		t.Fatalf("size prediction %v %d vs %d", err, m, len(frame))
@@ -89,6 +102,10 @@ func checkLayout(t *testing.T, l RankLayout, in ProjectionInputs) {
 		if !slices.Equal(joined, ref[name].data) {
 			t.Fatalf("dense mismatch %s %v", name, l)
 		}
+	}
+	if trial > 0 {
+		t.Logf("BENCH %d,%d,%d,%v,%d,%d,%d,%d,%d", n, r, trial, l.Blocks, len(frame), h, m+h+164, prove.Microseconds(), verify.Microseconds())
+		return
 	}
 	t.Logf("SIZE %d,%v,%d,%d,%d", r, l.Blocks, m, h, m+h+164)
 }
@@ -173,5 +190,39 @@ func TestLayoutRejectsReinterpretation(t *testing.T) {
 	input.B = input.B[1:]
 	if _, _, err := p.Prove([32]byte{1}, input); err == nil {
 		t.Fatal("accepted malformed B")
+	}
+}
+
+func TestSequenceLayoutSweep(t *testing.T) {
+	root := os.Getenv("ZKFED_SEQUENCE_ROOT")
+	if root == "" {
+		t.Skip("private replay")
+	}
+	ranks := []int{5, 9, 15, 17, 31, 33}
+	// Untimed warmup uses a real input and is excluded by the CSV parser.
+	checkLayout(t, RankLayout{4, 64, 5, []int{8}}, readRankInput(t, root+"/4", 4, 5))
+	for _, n := range []int{4, 8, 16, 32, 64} {
+		for j, r := range ranks {
+			in := readRankInput(t, fmt.Sprintf("%s/%d", root, n), n, r)
+			best, err := ChooseLayout(n, 64, r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("CHOICE %d,%d,%v", n, r, best.Blocks)
+			pad := RankLayout{n, 64, r, []int{1 << bits.Len(uint(r-1))}}
+			layouts := []RankLayout{pad}
+			if !slices.Equal(best.Blocks, pad.Blocks) {
+				layouts = append(layouts, best)
+			}
+			for trial := 1; trial <= 3; trial++ {
+				if trial == 1 && j%2 == 1 {
+					slices.Reverse(layouts)
+				}
+				for _, l := range layouts {
+					measureLayout(t, l, in, trial)
+				}
+				slices.Reverse(layouts)
+			}
+		}
 	}
 }

@@ -11,6 +11,10 @@ import (
 	"zkfedlora/proof/opening"
 )
 
+// Refuse overlays compiled against another token count or width.
+var _ [layoutTokens]struct{} = [batch]struct{}{}
+var _ [64]struct{} = [bridgeWidth]struct{}{}
+
 const linkedMagic = "ZTA1"
 const padMatrixInputs = false
 const linkedCommitmentCount = 2 + 8*len(blocks)

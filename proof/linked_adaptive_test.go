@@ -9,10 +9,7 @@ import (
 )
 
 func TestAdaptiveHeader(t *testing.T) {
-	l, err := opening.ChooseLayout(batch, bridgeWidth, rank)
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := opening.RankLayout{Tokens: batch, Width: bridgeWidth, Rank: rank, Blocks: blocks[:]}
 	_, header, err := l.Sizes()
 	if err != nil || header != linkedHeaderSize {
 		t.Fatalf("header %d actual %d: %v", header, linkedHeaderSize, err)

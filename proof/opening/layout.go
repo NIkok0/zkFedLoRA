@@ -118,22 +118,40 @@ func (l RankLayout) Sizes() (matrixBytes, headerBytes int, err error) {
 // ChooseLayout minimizes matrix plus header bytes under the 64 KiB matrix
 // cap, enumerating repeated sizes and partially filled final blocks.
 func ChooseLayout(n, d, r int) (RankLayout, error) {
+	return chooseLayout(n, d, r, false)
+}
+
+// ChooseBoundedLayout never allocates more total factor coordinates than
+// ordinary single-block padding. It still minimizes transmitted bytes
+// within this constraint, without treating bytes as a latency estimate.
+func ChooseBoundedLayout(n, d, r int) (RankLayout, error) {
+	return chooseLayout(n, d, r, true)
+}
+
+func chooseLayout(n, d, r int, bounded bool) (RankLayout, error) {
 	if err := checkBenchmark(n, d, 1, 1); err != nil {
 		return RankLayout{}, err
 	}
 	if r < 1 || r > d {
 		return RankLayout{}, fmt.Errorf("invalid rank")
 	}
+	capacity := 1 << bits.Len(uint(r-1))
+	// Each block has four width-by-block tensors, two token-by-block
+	// tensors and two token-by-width deltas. A one-column block gives
+	// a lower bound even when all Sumcheck groups are shared.
+	logN, logD := bits.Len(uint(n))-1, bits.Len(uint(d))-1
+	minBlock := 4*hiddenProofSize(logD) + 2*hiddenProofSize(logN) + 2*hiddenProofSize(logN+logD) + 6*6*32
 	var best RankLayout
 	cost := int(^uint(0) >> 1)
 	var visit func([]int, int, int)
 	visit = func(prefix []int, remaining, limit int) {
 		for b := limit; b >= 1; b /= 2 {
+			if bounded && r-remaining+b > capacity {
+				continue
+			}
 			blocks := append(prefix, b)
 			if remaining > b {
-				// Each additional block requires at least eight masked openings
-				// and six terminal terms. Prune only by a strict lower bound.
-				if (len(blocks)+1)*(8*hiddenProofSize(0)+6*6*32) < min(cost, 65537) {
+				if (len(blocks)+1)*minBlock < min(cost, 65537) {
 					visit(blocks, remaining-b, b)
 				}
 				continue

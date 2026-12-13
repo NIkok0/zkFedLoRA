@@ -3,6 +3,7 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"math/bits"
 	"os"
@@ -14,23 +15,30 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 3 {
-		panic("usage: go run ./cmd/layout RANK TEMP_DIR (from proof/)")
+	n := flag.Int("tokens", 8, "sequence length (power of two through 64)")
+	bounded := flag.Bool("bounded", false, "limit total capacity to ordinary padding")
+	flag.Parse()
+	if flag.NArg() != 2 {
+		panic("usage: go run ./cmd/layout [-tokens N] [-bounded] RANK TEMP_DIR (from proof/)")
 	}
-	r, err := strconv.Atoi(os.Args[1])
+	r, err := strconv.Atoi(flag.Arg(0))
 	if err != nil {
 		panic(err)
 	}
-	l, err := opening.ChooseLayout(8, 64, r)
+	selectLayout := opening.ChooseLayout
+	if *bounded {
+		selectLayout = opening.ChooseBoundedLayout
+	}
+	l, err := selectLayout(*n, 64, r)
 	if err != nil {
 		panic(err)
 	}
-	dir, err := filepath.Abs(os.Args[2])
+	dir, err := filepath.Abs(flag.Arg(1))
 	if err != nil {
 		panic(err)
 	}
 	path := filepath.Join(dir, "rank.go")
-	src := fmt.Sprintf("package main\nconst rank=%d\nconst openingRows=%d\nconst bridgeRows=%d\nconst linkedChallengeVersion=%q\nvar blocks=[...]int{%s}\n", r, 1<<bits.Len(uint(r-1)), l.Blocks[0], fmt.Sprintf("layout-v1/%d/%v", r, l.Blocks), strings.ReplaceAll(strings.Trim(fmt.Sprint(l.Blocks), "[]"), " ", ","))
+	src := fmt.Sprintf("package main\nconst layoutTokens=%d\nconst rank=%d\nconst openingRows=%d\nconst bridgeRows=%d\nconst linkedChallengeVersion=%q\nvar blocks=[...]int{%s}\n", *n, r, 1<<bits.Len(uint(r-1)), l.Blocks[0], fmt.Sprintf("layout-v1/%d/%v", r, l.Blocks), strings.ReplaceAll(strings.Trim(fmt.Sprint(l.Blocks), "[]"), " ", ","))
 	if err = os.WriteFile(path, []byte(src), 0600); err != nil {
 		panic(err)
 	}
@@ -38,7 +46,19 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	if err = json.NewEncoder(os.Stdout).Encode(map[string]any{"Replace": map[string]string{original: path}}); err != nil {
+	replacements := map[string]string{original: path}
+	// Replace sequence8.go under its existing build tag. The linked circuit
+	// checks the compiled dimensions against the selected layout below.
+	sequence, err := filepath.Abs("sequence8.go")
+	if err != nil {
+		panic(err)
+	}
+	batchPath := filepath.Join(dir, "batch.go")
+	if err = os.WriteFile(batchPath, []byte(fmt.Sprintf("//go:build zkfed_sequence8\n\npackage main\nconst batch=%d\n", *n)), 0600); err != nil {
+		panic(err)
+	}
+	replacements[sequence] = batchPath
+	if err = json.NewEncoder(os.Stdout).Encode(map[string]any{"Replace": replacements}); err != nil {
 		panic(err)
 	}
 }
