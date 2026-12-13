@@ -1,0 +1,6 @@
+case,diagnostic,rejected
+stale_parent_state,accepted 0,1
+stale_initial_adapter,accepted 0,1
+changed_ninth_row,local_step_1_adapter_mismatch,1
+truncated_to_eight,local_step_1_invalid_adapter,1
+rank_eight_bundle,local_step_1_invalid_proof,1

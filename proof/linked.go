@@ -27,11 +27,8 @@ type linkedBundle struct {
 }
 
 func linkedMatrixSystem() (*opening.MatrixProofSystem, error) {
-	if openingRank() > batch {
-		return nil, fmt.Errorf("matrix opening rank %d exceeds bridge capacity %d", openingRank(), batch)
-	}
 	return opening.NewMatrixProofSystem(opening.MatrixConfig{
-		Tokens: batch, Width: bridgeWidth, Rank: openingRank(), BatchOpenings: true,
+		Tokens: batch, Width: bridgeWidth, Rank: openingRows, BatchOpenings: true,
 	})
 }
 

@@ -1,0 +1,25 @@
+{
+  "seed": 20261212,
+  "model": "TinyStories-1M",
+  "authorization": "Standalone round 5 v_proj with an 8-to-9 joint minimum-rank certificate. Regenerate the round-6 plan from the archived submissions and compare to experiments/aggregation_scale/rank9_authorization.json.",
+  "scope": "Rounds 6-8 v_proj signed projection steps on supplied activations and adjoints, fixed-rank Gram residual proofs and derived successor states. No rank-9 minimality claim in later rounds. The out_proj computation, full backward pass and NLL are numerical only.",
+  "aggregation": "aligned",
+  "clients": [7,9,11,13],
+  "steps": 2,
+  "rank": 9,
+  "opening_rank": 16,
+  "tokens": 8,
+  "width": 64,
+  "threshold": 0.002,
+  "local_constraints": 570523,
+  "gram_constraints": 486133,
+  "measurement": "Local resident prover, one worker at GOMAXPROCS=8. Aggregation CLI times include process startup. Verification keys in keys.json are recorded SHA-256 digests. Replay requires the matching trusted keys and transcript.",
+  "build_tags": "zkfed_width64,zkfed_rank9,zkfed_packed_statement,zkfed_reuse_statement,zkfed_sequence8,zkfed_pack_bridge_trace,zkfed_bridge_sponge",
+  "commands": [
+    "Build proof as ROOT/switch9 using the tags above. Use the existing toolchain with archived rank-8 lift and min8bench proofs.",
+    "ROOT/switch9 setup-projection ROOT/local9 linked ROOT/rank-lift-audit-8/base.json",
+    "ROOT/switch9 setup-aggregation-error ROOT/gram9 low-rank 4",
+    "OPENBLAS_NUM_THREADS=1 python -m zkfedlora.tinystories_rank9_audit ROOT WORK OUTPUT",
+    "python -m zkfedlora.tinystories_rank9_checks ROOT WORK OUTPUT"
+  ]
+}

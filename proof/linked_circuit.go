@@ -1,14 +1,12 @@
 package main
 
 import (
-	"fmt"
-
 	"github.com/consensys/gnark/frontend"
 )
 
 const (
 	bridgeWidth      = outputWidth
-	bridgeVectorSize = batch * bridgeWidth
+	bridgeVectorSize = max(batch, openingRows) * bridgeWidth
 )
 
 // The eight tensors are ordered as X, G, A, B, DeltaY, GradA, GradB, DeltaX.
@@ -43,19 +41,11 @@ func padRows[T any](values []T, rows, width int, zero T) []T {
 
 // The matrix opening protocol works on Boolean hypercubes. Pad only the
 // opening vectors. The statement, SGD and packed trace keep the logical rank.
-func openingRank() int {
-	r := 1
-	for r < rank {
-		r *= 2
-	}
-	return r
-}
-
 func paddedFactor[T any](values []T, transpose bool, zero T) []T {
-	if openingRank() == rank {
+	if openingRows == rank {
 		return values
 	}
-	out := make([]T, bridgeWidth*openingRank())
+	out := make([]T, bridgeWidth*openingRows)
 	for i := range out {
 		out[i] = zero
 	}
@@ -67,7 +57,7 @@ func paddedFactor[T any](values []T, transpose bool, zero T) []T {
 
 func openingIndex(i int, transpose bool) int {
 	if transpose {
-		return i/rank*openingRank() + i%rank
+		return i/rank*openingRows + i%rank
 	}
 	return i
 }
@@ -118,9 +108,6 @@ func (c *linkedCircuit) Define(api frontend.API) error {
 }
 
 func (c *linkedCircuit) bindTrace(api frontend.API, relations [4]tensor) error {
-	if openingRank() > batch {
-		return fmt.Errorf("matrix opening rank %d exceeds bridge capacity %d", openingRank(), batch)
-	}
 	trace := c.trace()
 	traceHasher, err := newBridgeCircuitHasher(api)
 	if err != nil {

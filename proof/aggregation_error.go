@@ -58,7 +58,7 @@ func aggregationErrorNormBits(clientCount, outputRank int) int {
 	// Each product entry is at most 2^65 in magnitude at rank <= 8.
 	// The residual entry is less than 2 * 2^65 * clientCount * 2^16.
 	// Up to 64*64 such squares fit in at most 182 bits for eight clients.
-	// A rank-nine output permits one extra bit per residual entry.
+	// Rank nine or ten permits one extra bit per residual entry.
 	extra := 0
 	if outputRank > 8 {
 		extra = 2
@@ -83,8 +83,8 @@ func aggregationErrorHashShape(clientCount, outputRank int) []uint64 {
 }
 
 func (c *aggregationErrorCircuit) Define(api frontend.API) error {
-	if !packedStatementTensors || inputWidth > 512 || outputWidth > 512 || rank > 8 {
-		return fmt.Errorf("aggregation errors require packed statements, widths at most 512 and rank at most 8")
+	if !packedStatementTensors || inputWidth > 512 || outputWidth > 512 || rank > 9 {
+		return fmt.Errorf("aggregation errors require packed statements, widths at most 512 and rank at most 9")
 	}
 	clientCount := len(c.Clients)
 	outputRank := len(c.Candidate.A) / outputWidth

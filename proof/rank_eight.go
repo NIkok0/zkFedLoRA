@@ -3,3 +3,4 @@
 package main
 
 const rank = 8
+const openingRows = 8

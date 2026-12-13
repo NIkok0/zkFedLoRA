@@ -153,3 +153,35 @@ func TestLinkBindsGroupAndCircuit(t *testing.T) {
 		t.Fatalf("accepted group response after replacing tensor commitments: %v", err)
 	}
 }
+
+func TestFactorPaddingBeyondBatch(t *testing.T) {
+	if openingRows < rank || openingRows >= 2*rank || openingRows&(openingRows-1) != 0 {
+		t.Fatal("opening rows must be the smallest power of two covering the rank")
+	}
+	if bridgeVectorSize < openingRows*bridgeWidth || bridgeVectorSize < batch*bridgeWidth {
+		t.Fatal("bridge truncates a tensor")
+	}
+	src := make([]int, rank*bridgeWidth)
+	for i := range src {
+		src[i] = i + 1
+	}
+	for _, transpose := range []bool{false, true} {
+		padded := paddedFactor(src, transpose, 0)
+		if len(padded) != openingRows*bridgeWidth {
+			t.Fatal("incorrect padded shape")
+		}
+		for i, value := range padded {
+			want := 0
+			if transpose {
+				if i%openingRows < rank {
+					want = src[i/openingRows*rank+i%openingRows]
+				}
+			} else if i < len(src) {
+				want = src[i]
+			}
+			if value != want {
+				t.Fatalf("transpose %t offset %d: got %d want %d", transpose, i, value, want)
+			}
+		}
+	}
+}

@@ -19,7 +19,7 @@ from .tinystories_joint_projection import LAYERS, joint_inputs, joint_initial, j
 from .tinystories_rank_lift import lift_value_target
 
 
-def run(root, output):
+def run(root, output, audit=None):
     seed = 20261212
     source = root/"rank-lift-audit-8"
     vk = root/"min8keys/vk.bin"
@@ -42,6 +42,8 @@ def run(root, output):
         successor = read_json(d/"next")
         if successor["initial_adapter"] != read_json(source/"lift-plan.json")["candidate_digest"]:
             raise RuntimeError("successor mismatch")
+    if audit:
+        audit.start(successor)
     model_dir = root/"tiny-stories-1m"
 
     def load(rank):
@@ -56,7 +58,7 @@ def run(root, output):
         if number == 5 and encoded(adapters["v_proj"]) != read_json(source/"initial.json"):
             raise RuntimeError("rank-eight input mismatch")
         terminals = joint_terminals(model, proj, bases, adapters, draws[seed], number,
-                                    observe=lambda *args: None)
+                                    observe=audit.observe if audit and number >= 6 else lambda *args: None)
         choices = {n: aggregate("aligned", terminals[n])[:2] for n in LAYERS}
         if number == 5:
             archived = read_json(source/"lift-witness.json")
@@ -66,6 +68,8 @@ def run(root, output):
             if encoded(choices["v_proj"][0]) != read_json(source/"lift-candidate.json"):
                 raise RuntimeError("rank-nine start differs from certified candidate")
             model, proj, bases, draws, heldout, _ = load(9)
+        if audit and number >= 6:
+            audit.finalize(number, terminals["v_proj"], choices["v_proj"])
         adapters = {n: choices[n][0] for n in LAYERS}
         if number >= 5:
             ok = max(c[1] for c in choices.values()) <= THRESHOLD
