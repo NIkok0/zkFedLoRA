@@ -113,7 +113,7 @@ def joint_terminals(model, projections, bases, adapter, train, number, observe=N
     return terminals
 
 
-def simulate(model, projections, bases, seed, train, heldout, *, modes=MODES, rounds=ROUNDS, diagnose=None):
+def simulate(model, projections, bases, seed, train, heldout, *, modes=MODES, rounds=ROUNDS, diagnose=None, reference_mode="aligned"):
     initial = joint_initial(seed, projections)
     initial_nll = joint_nll(model, projections, initial, heldout)
     starts = dict.fromkeys(modes, initial)
@@ -135,7 +135,7 @@ def simulate(model, projections, bases, seed, train, heldout, *, modes=MODES, ro
             if diagnose:
                 diagnose(row, terminals)
             results.append(row)
-            if mode == "aligned":
+            if mode == reference_mode:
                 reference.append((terminals, starts[mode], nll, choices))
     return results, reference
 

@@ -16,6 +16,8 @@ print(json.dumps({"Replace": {str(Path("minimum_output_lift.go").resolve()): str
 PY
 tags=zkfed_width64,zkfed_packed_statement,zkfed_reuse_statement,zkfed_sequence8,zkfed_pack_bridge_trace,zkfed_bridge_sponge,zkfed_rank$r
 case ${4:-3} in
+  1) tags="$tags,zkfed_min_one" ;;
+  2) tags="$tags,zkfed_min_two" ;;
   3) ;;
   6) tags="$tags,zkfed_min_six" ;;
   9) tags="$tags,zkfed_min_nine" ;;

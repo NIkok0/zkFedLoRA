@@ -80,7 +80,7 @@ def reject_projection_replays(tool, vk, agg_vk, root, output, env, *, mixed_rank
         append_csv(output / "negative_checks.csv", [dict(case=case, rejected=1)])
 
 
-def run(args):
+def run(args, *, variant="aligned"):
     worker_count = args.proof_workers * len(LAYERS)
     if not 1 <= args.proof_workers or worker_count > args.threads:
         raise ValueError("expected at least one thread per worker across both projections")
@@ -107,15 +107,17 @@ def run(args):
     )
     rows = csv_rows(args.numeric / "per_split.csv")
     bounded = {(int(row["seed"]), int(row["round"])) for row in rows
-               if row["variant"] == "aligned" and row["within_original_bound"] == "1"}
+               if row["variant"] == variant and row["within_original_bound"] == "1"}
     eligible = [seed for seed in draws if all((seed, n) in bounded for n in range(1, rounds+1))]
     if not eligible:
         raise RuntimeError("no completed numerical draw satisfies the fixed proof bound")
     seed = numeric.get("audit_seed", min(eligible))
     if seed not in eligible:
         raise RuntimeError("the selected audit seed does not satisfy the fixed error gate")
-    observed = {row["round"]: row for row in rows if int(row["seed"]) == seed and row["variant"] == "aligned"}
-    points, ref = simulate(model, projections, bases, seed, draws[seed], heldout, modes=("aligned",), rounds=rounds)
+    observed = {row["round"]: row for row in rows if int(row["seed"]) == seed and row["variant"] == variant}
+    points, ref = simulate(model, projections, bases, seed, draws[seed], heldout, modes=(variant,), rounds=rounds, reference_mode=variant)
+    if len(ref) != rounds:
+        raise RuntimeError("incomplete proof workload")
     for row in points:
         expected = observed[str(row["round"])]
         if (abs(float(expected["heldout_nll"])-row["heldout_nll"]) > 1e-12 or not row["within_original_bound"] or
@@ -152,6 +154,8 @@ def run(args):
         gram_vk_sha256={name: sha256(vk) for name, vk in aggregation_vks.items()}, projection_ranks=ranks,
         layer_bindings=bindings, **options,
     )
+    if variant != "aligned":
+        domain["variant"] = variant
     shared = canonical_hash(domain)
     for name in LAYERS:
         write_json(root / name / "round-1/plan.json", genesis_for(name, shared, bindings[name], options))
