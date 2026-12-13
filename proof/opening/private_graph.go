@@ -77,8 +77,13 @@ func (p *MatrixProofSystem) tensorParameters(name string) HiddenParameters {
 
 func (p *MatrixProofSystem) witness(source ProjectionInputs) (map[string]matrix, error) {
 	values := map[string][]scalar{"X": source.X, "G": source.G, "A": source.A, "B": source.B}
+	if _, split := p.g.shapes["ATail"]; split {
+		if err := p.splitInputs(values); err != nil {
+			return nil, err
+		}
+	}
 	inputs := make(map[string]matrix, len(values))
-	for _, name := range p.g.order[:4] {
+	for name := range values {
 		shape := p.g.shapes[name]
 		if len(values[name]) != shape.rows*shape.cols {
 			return nil, fmt.Errorf("incompatible input shape: %s", name)

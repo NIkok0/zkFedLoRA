@@ -3,8 +3,6 @@
 package main
 
 const (
-	linkedMagic            = "ZTL4"
-	linkedChallengeVersion = "v4"
 	traceDomain            = 5
 	maskDomain             = 6
 	firstTraceHashedTensor = 4

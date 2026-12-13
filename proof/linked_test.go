@@ -158,7 +158,7 @@ func TestFactorPaddingBeyondBatch(t *testing.T) {
 	if openingRows < rank || openingRows >= 2*rank || openingRows&(openingRows-1) != 0 {
 		t.Fatal("opening rows must be the smallest power of two covering the rank")
 	}
-	if bridgeVectorSize < openingRows*bridgeWidth || bridgeVectorSize < batch*bridgeWidth {
+	if bridgeVectorSize < bridgeRows*bridgeWidth || bridgeVectorSize < batch*bridgeWidth {
 		t.Fatal("bridge truncates a tensor")
 	}
 	src := make([]int, rank*bridgeWidth)

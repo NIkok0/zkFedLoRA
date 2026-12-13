@@ -15,8 +15,6 @@ import (
 	"zkfedlora/proof/opening"
 )
 
-const linkedCommitmentCount = 10
-
 type linkedBundle struct {
 	Commitments                  [linkedCommitmentCount]bn254.G1Affine
 	TraceDigest, MaskDigest      fr.Element
@@ -24,12 +22,6 @@ type linkedBundle struct {
 	Response                     [bridgeVectorSize]fr.Element
 	BlindResponse                fr.Element
 	MatrixProof, ArithmeticProof []byte
-}
-
-func linkedMatrixSystem() (*opening.MatrixProofSystem, error) {
-	return opening.NewMatrixProofSystem(opening.MatrixConfig{
-		Tokens: batch, Width: bridgeWidth, Rank: openingRows, BatchOpenings: true,
-	})
 }
 
 func matrixStepContext(statement []byte) [32]byte {
@@ -76,8 +68,10 @@ func matrixInputs(step projectionCircuit) (opening.ProjectionInputs, error) {
 	}
 	input.X = padRows(input.X, batch, inputWidth, fr.Element{})
 	input.B = append(input.B, make([]fr.Element, (bridgeWidth-inputWidth)*rank)...)
-	input.A = paddedFactor(input.A, false, fr.Element{})
-	input.B = paddedFactor(input.B, true, fr.Element{})
+	if bridgeRows == openingRows {
+		input.A = paddedFactor(input.A, false, fr.Element{})
+		input.B = paddedFactor(input.B, true, fr.Element{})
+	}
 	return input, nil
 }
 
@@ -159,6 +153,7 @@ func rhoPowers(rho fr.Element) [len(linkedTensorNames)]fr.Element {
 	for i := 1; i < len(weights); i++ {
 		weights[i].Mul(&weights[i-1], &rho)
 	}
+	bindPartialSums(weights[:])
 	return weights
 }
 
@@ -192,13 +187,7 @@ func linkedWitnessProfiled(statement []byte, step projectionCircuit, system *ope
 	profile.lap("matrix_proof_ms")
 	copy(b.Commitments[:], matrix.TensorCommitments)
 	b.MatrixProof = proof
-	raw := [4][]frontend.Variable{c.DeltaY[:], c.RawGradA[:], c.RawGradB[:], c.DeltaX[:]}
-	for i, entries := range raw {
-		for j := range entries {
-			entries[j] = openings[indices[i+4]].Values[openingIndex(j, i == 2)]
-		}
-	}
-
+	c.setRaw(openings, indices)
 	var traceSalt, maskSalt fr.Element
 	for _, salt := range []*fr.Element{&traceSalt, &maskSalt} {
 		if _, err := salt.SetRandom(); err != nil {

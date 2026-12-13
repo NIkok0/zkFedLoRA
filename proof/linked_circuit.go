@@ -6,11 +6,8 @@ import (
 
 const (
 	bridgeWidth      = outputWidth
-	bridgeVectorSize = max(batch, openingRows) * bridgeWidth
+	bridgeVectorSize = max(batch, bridgeRows) * bridgeWidth
 )
-
-// The eight tensors are ordered as X, G, A, B, DeltaY, GradA, GradB, DeltaX.
-var linkedTensorNames = [...]string{"X", "G", "A", "B", "DeltaY", "GradA", "GradB", "DeltaX"}
 
 type linkedCircuit struct {
 	Step        projectionCircuit
@@ -62,19 +59,6 @@ func openingIndex(i int, transpose bool) int {
 	return i
 }
 
-func (c *linkedCircuit) trace() [][]frontend.Variable {
-	b := make([]frontend.Variable, bridgeWidth*rank)
-	copy(b, c.Step.B[:])
-	for i := len(c.Step.B); i < len(b); i++ {
-		b[i] = 0
-	}
-	return [][]frontend.Variable{
-		padRows(c.Step.X[:], batch, inputWidth, frontend.Variable(0)),
-		c.Step.G[:], paddedFactor(c.Step.A[:], false, frontend.Variable(0)), paddedFactor(b, true, frontend.Variable(0)),
-		c.DeltaY[:], paddedFactor(c.RawGradA[:], false, frontend.Variable(0)), paddedFactor(c.RawGradB[:], true, frontend.Variable(0)), c.DeltaX[:],
-	}
-}
-
 func (c *linkedCircuit) raw(api frontend.API, base, _a, _b, x, g tensor) [4]tensor {
 	deltaX := make([]frontend.Variable, 0, batch*inputWidth)
 	for row := 0; row < batch; row++ {
@@ -113,7 +97,11 @@ func (c *linkedCircuit) bindTrace(api frontend.API, relations [4]tensor) error {
 	if err != nil {
 		return err
 	}
-	traceHasher.Write(traceDomain, c.TraceSalt, len(trace)-firstTraceHashedTensor)
+	hashed := len(trace) - firstTraceHashedTensor
+	if packedBridgeTrace {
+		hashed = len(relations)
+	}
+	traceHasher.Write(traceDomain, c.TraceSalt, hashed)
 	if packedBridgeTrace {
 		for _, relation := range relations {
 			traceHasher.Write(len(relation.values))
