@@ -18,8 +18,8 @@ type minimumRankCircuit struct {
 
 func (c *minimumRankCircuit) Define(api frontend.API) error {
 	u := &c.Upper
-	if (rank != 4 && rank != 8) || inputWidth != outputWidth || inputWidth < 64 || inputWidth > 512 || len(u.Clients) != 4 || len(u.Candidate.A) != minimumOutputRank*outputWidth || !u.LowRank {
-		return fmt.Errorf("expected four clients, square width 64 to 512 and a rank 4 or 8 input with the compiled output rank")
+	if (rank != 4 && rank != 5 && rank != 8) || inputWidth != outputWidth || inputWidth < 64 || inputWidth > 512 || len(u.Clients) != 4 || len(u.Candidate.A) != minimumOutputRank*outputWidth || !u.LowRank {
+		return fmt.Errorf("expected four clients, square width 64 to 512 and a rank 4, 5 or 8 input with the compiled output rank")
 	}
 	if err := u.Define(api); err != nil {
 		return err
@@ -77,7 +77,7 @@ func constrainTail(api frontend.API, q, y tensor, bounds []frontend.Variable, th
 	// and row sums fit in 210 bits, strictly below the BN254 modulus.
 	// Keep the historical rank-4 layout unchanged (|g_ij| <= 2^202).
 	signBit := 204
-	if rank == 8 {
+	if rank > 4 {
 		signBit = 206
 	}
 	// Doubling d multiplies the bound on Y by 2 and Y^T Y by 8.
@@ -143,7 +143,7 @@ func proveMinimumRank(keys, plan, witness, lower, output string) error {
 	}
 	return proveAggregationErrorWith(plan, witness, output, func(base frontend.Circuit, _ *decoderProfile) (groth16.Proof, error) {
 		u := base.(*aggregationErrorCircuit)
-		if len(u.Clients) != 4 || len(u.Candidate.A) != minimumOutputRank*outputWidth || (rank != 4 && rank != 8) {
+		if len(u.Clients) != 4 || len(u.Candidate.A) != minimumOutputRank*outputWidth || (rank != 4 && rank != 5 && rank != 8) {
 			return nil, fmt.Errorf("unexpected minimum rank plan")
 		}
 		c := minimumRankCircuit{Upper: *u}

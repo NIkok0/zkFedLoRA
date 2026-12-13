@@ -1,0 +1,5 @@
+mode,final_nll,within_budget_rounds,adapter_bytes,new_v_proof_bytes,mean_v_prove_ms,mean_v_verify_and_advance_ms
+fixed4,1.5001615827500507,7,262144,0,,
+fixed8,1.5051226922633698,8,393216,0,,
+dynamic,1.5002935331599494,8,292864,0,,
+zk,1.5002935331599494,8,292864,1312,4815.96,503.68

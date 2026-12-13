@@ -6,7 +6,7 @@ cd proof
 d=$(realpath -m "$1")
 r=$2
 k=$3
-[[ $r == 4 || $r == 8 ]] && [[ $k =~ ^([2-9]|1[0-6])$ ]] || exit 2
+[[ $r == 4 || $r == 5 || $r == 8 ]] && [[ $k =~ ^([2-9]|1[0-6])$ ]] || exit 2
 mkdir "$d"
 printf 'package main\nconst minimumOutputRank = %s\n' "$k" > "$d/output.go"
 python - "$d" <<'PY' > "$d/overlay.json"
