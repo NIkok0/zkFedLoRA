@@ -6,7 +6,7 @@ const jointName = "low_rank_8_plus_1_joint_v1"
 const paddedJointName = "low_rank_padded_joint_v1"
 
 func (p *MatrixProofSystem) joint() bool {
-	return p.g.name == jointName || p.g.name == paddedJointName
+	return p.layout != nil || p.g.name == jointName || p.g.name == paddedJointName
 }
 
 // NewJointPaddedNine is the matched rank-16 padding control for NewJointNine.

@@ -1,4 +1,4 @@
-//go:build !zkfed_split9 && !zkfed_joint9
+//go:build !zkfed_split9 && !zkfed_joint9 && !zkfed_layout
 
 package main
 

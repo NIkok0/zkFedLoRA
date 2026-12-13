@@ -46,6 +46,7 @@ type MatrixProofSystem struct {
 	g          graph
 	parameters HiddenParameters
 	batched    bool
+	layout     *RankLayout
 }
 
 func NewMatrixProofSystem(config MatrixConfig) (*MatrixProofSystem, error) {
@@ -61,7 +62,7 @@ func NewMatrixProofSystem(config MatrixConfig) (*MatrixProofSystem, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &MatrixProofSystem{g, p, config.BatchOpenings}, nil
+	return &MatrixProofSystem{g: g, parameters: p, batched: config.BatchOpenings}, nil
 }
 
 func (p *MatrixProofSystem) TensorNames() []string {
@@ -77,7 +78,11 @@ func (p *MatrixProofSystem) tensorParameters(name string) HiddenParameters {
 
 func (p *MatrixProofSystem) witness(source ProjectionInputs) (map[string]matrix, error) {
 	values := map[string][]scalar{"X": source.X, "G": source.G, "A": source.A, "B": source.B}
-	if _, split := p.g.shapes["ATail"]; split {
+	if p.layout != nil {
+		if err := p.layout.inputs(values); err != nil {
+			return nil, err
+		}
+	} else if _, split := p.g.shapes["ATail"]; split {
 		if err := p.splitInputs(values); err != nil {
 			return nil, err
 		}

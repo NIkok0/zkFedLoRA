@@ -68,7 +68,7 @@ func matrixInputs(step projectionCircuit) (opening.ProjectionInputs, error) {
 	}
 	input.X = padRows(input.X, batch, inputWidth, fr.Element{})
 	input.B = append(input.B, make([]fr.Element, (bridgeWidth-inputWidth)*rank)...)
-	if bridgeRows == openingRows {
+	if padMatrixInputs {
 		input.A = paddedFactor(input.A, false, fr.Element{})
 		input.B = paddedFactor(input.B, true, fr.Element{})
 	}

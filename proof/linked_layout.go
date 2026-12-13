@@ -1,4 +1,4 @@
-//go:build !zkfed_split9
+//go:build !zkfed_split9 && !zkfed_layout
 
 package main
 
@@ -11,6 +11,7 @@ import (
 
 const linkedCommitmentCount = 10
 const bridgeRows = openingRows
+const padMatrixInputs = true
 
 func bindPartialSums([]fr.Element) {}
 

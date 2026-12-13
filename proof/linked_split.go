@@ -11,6 +11,7 @@ import (
 
 const linkedCommitmentCount = 18
 const bridgeRows = 8
+const padMatrixInputs = false
 
 var linkedTensorNames = [...]string{"X", "G", "A", "B", "ATail", "BTail", "GradA", "GradB", "GradATail", "GradBTail", "DeltaY", "DeltaX", "DeltaYTail", "DeltaXTail"}
 
