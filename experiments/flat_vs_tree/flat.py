@@ -22,9 +22,9 @@ def tree(name):
     return b, pin
 
 
-def plans(d, key_pin, private=False):
+def plans(d, key_pin, private=False, *, runs=RUNS):
     groups = {s: [] for s in SHAPES}
-    for name in RUNS:
+    for name in runs:
         b, pin = tree(name)
         anchor = b['anchor']
         state = digest(['zkfedlora/flat-paired/v1', pin, key_pin, TAU])
@@ -90,11 +90,11 @@ def prove(d):
     write(d/'flat.json', dict(keys=keys, proofs={n: encode(d/(n+'.proof')) for n in times}))
 
 
-def check(tools, b, pin):
+def check(tools, b, pin, *, runs=RUNS):
     require(digest(b['keys']) == pin, 'flat key pin')
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)
-        groups = plans(d, pin)
+        groups = plans(d, pin, runs=runs)
         require(set(b['proofs']) == set(sum(groups.values(), [])), 'proof set')
         times = {}
         for s in SHAPES:

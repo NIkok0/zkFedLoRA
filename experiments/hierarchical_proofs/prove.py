@@ -11,7 +11,7 @@ from chain import require, write, digest, batch, plans, SHAPES, LAYERS, TAU, STE
 from numeric import product, compress, squared
 
 
-def prepare(d, panel=None, seed=27601):
+def prepare(d, panel=None, seed=27601, *, inputs_only=False):
     require(panel in (None, 'original', 'confirmation') and seed in range(27601, 27604)
             and (panel or seed == 27601), 'unknown trajectory')
     base = Path(__file__).resolve().parents[1]/'hierarchical_loop'
@@ -63,6 +63,9 @@ def prepare(d, panel=None, seed=27601):
     groups, tip = plans(anchor, schedule, d)
     (d/'pin').write_text(digest(anchor)+'\n')
     print('archive matched, tip', tip, flush=True)
+    if inputs_only:
+        return dict(anchor=anchor, schedule=schedule,
+                    keys={s:base64.b64encode(v).decode() for s,v in keys.items()})
     times = {}
     for shape in SHAPES:
         times.update(batch(d, d, 'prove', shape))
