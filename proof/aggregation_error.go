@@ -28,6 +28,7 @@ type aggregationOutputFactors struct {
 }
 
 type aggregationErrorCircuit struct {
+	BlockSize     int               `gnark:"-"`
 	LowRank       bool              `gnark:"-"`
 	Authorization frontend.Variable `gnark:",public"`
 	RoundState    [2]frontend.Variable
@@ -141,7 +142,12 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 	}
 	appendAggregationFactors(api, u, v, clientCount*rank, outputRank, api.Neg(total), c.Candidate.A, c.Candidate.B)
 	var squared frontend.Variable
-	if c.LowRank {
+	if c.BlockSize != 0 {
+		if !c.LowRank || c.BlockSize < 1 || c.BlockSize > inner {
+			return fmt.Errorf("invalid Gram tile")
+		}
+		squared = blockGramAggregationError(api, u, v, c.BlockSize)
+	} else if c.LowRank {
 		squared = gramAggregationError(api, u, v)
 	} else {
 		squared = denseAggregationError(api, u, v)
@@ -173,19 +179,23 @@ func gramAggregationError(api frontend.API, u, v tensor) frontend.Variable {
 	squared := frontend.Variable(0)
 	for i := range u.cols {
 		for j := i; j < u.cols; j++ {
-			left, right := frontend.Variable(0), frontend.Variable(0)
-			for row := range u.rows {
-				left = api.Add(left, api.Mul(u.at(row, i), u.at(row, j)))
-			}
-			for col := range v.cols {
-				right = api.Add(right, api.Mul(v.at(i, col), v.at(j, col)))
-			}
-			product := api.Mul(left, right)
-			if i != j {
-				product = api.Mul(2, product)
-			}
-			squared = api.Add(squared, product)
+			squared = api.Add(squared, gramEntry(api, u, v, i, j))
 		}
 	}
 	return squared
+}
+
+func gramEntry(api frontend.API, u, v tensor, i, j int) frontend.Variable {
+	left, right := frontend.Variable(0), frontend.Variable(0)
+	for row := range u.rows {
+		left = api.Add(left, api.Mul(u.at(row, i), u.at(row, j)))
+	}
+	for col := range v.cols {
+		right = api.Add(right, api.Mul(v.at(i, col), v.at(j, col)))
+	}
+	product := api.Mul(left, right)
+	if i != j {
+		product = api.Mul(2, product)
+	}
+	return product
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
@@ -165,6 +166,17 @@ func aggregationErrorForMode(mode string, clientCount, outputRank int) (aggregat
 			return c, err
 		}
 		mode = choice.Mode
+	}
+	if mode == "block-gram" {
+		mode = "block-gram:" + strconv.Itoa(2*rank)
+	}
+	if raw, ok := strings.CutPrefix(mode, "block-gram:"); ok {
+		size, err := strconv.Atoi(raw)
+		if err != nil || size < 1 || size > clientCount*rank+outputRank || strconv.Itoa(size) != raw {
+			return c, fmt.Errorf("invalid Gram block size %q", raw)
+		}
+		c.LowRank, c.BlockSize = true, size
+		return c, nil
 	}
 	if mode != "dense" && mode != "low-rank" {
 		return c, fmt.Errorf("unknown aggregation error circuit %q", mode)
