@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"zkfedlora/proof/internal/processmetrics"
 )
 
 // Offline harness. Verification needs only regenerated plans, VK and proofs.
@@ -40,7 +42,7 @@ func TestHierarchyBatch(t *testing.T) {
 		return
 	}
 	shape := os.Getenv("HIERARCHY_SHAPE")
-	if shape != fmt.Sprintf("%d-5", rank) && !(rank == 5 && shape == "5-4") {
+	if shape != fmt.Sprintf("%d-5", rank) && shape != fmt.Sprintf("%d-4", rank) {
 		t.Fatal("unexpected shape")
 	}
 	ids, err := os.ReadFile(shape + ".txt")
@@ -75,5 +77,10 @@ func TestHierarchyBatch(t *testing.T) {
 			t.Fatalf("rejected %s: %v", id, err)
 		}
 		fmt.Printf("NODE %s %s %s %d\n", mode, shape, id, time.Since(start).Microseconds())
+	}
+	if mode == "prove" && os.Getenv("HIERARCHY_RSS") == "1" {
+		peak, err := processmetrics.PeakRSSKiB()
+		check(err)
+		check(os.WriteFile(shape+".rss", []byte(fmt.Sprintln(peak)), 0600))
 	}
 }
