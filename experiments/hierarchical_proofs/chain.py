@@ -1,4 +1,4 @@
-"""Public statement reconstruction for the fixed 27601 pilot."""
+"""Public statement reconstruction for the pilot and paired TinyStories panels."""
 import base64
 import hashlib
 import json
@@ -40,7 +40,8 @@ def batch(tools, folder, action, shape='5-5'):
 
 def plans(anchor, schedule, folder):
     require(len(schedule) == len(anchor['rounds']) == 8, 'round count')
-    state = digest(['zkfedlora/hierarchy/27601/v1', TAU, STEP, digest(anchor)])
+    domain = 'zkfedlora/hierarchy/panels/v1' if 'panel' in anchor else 'zkfedlora/hierarchy/27601/v1'
+    state = digest([domain, TAU, STEP, digest(anchor)])
     groups = {s: [] for s in SHAPES}
     for i, (row, manifest) in enumerate(zip(anchor['rounds'], schedule), 1):
         require(row['round'] == i and (i == 1 or row['before'] == anchor['rounds'][i-2]['after']),

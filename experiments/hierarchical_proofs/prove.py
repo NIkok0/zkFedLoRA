@@ -11,15 +11,18 @@ from chain import require, write, digest, batch, plans, SHAPES, LAYERS, TAU, STE
 from numeric import product, compress, squared
 
 
-def prepare(d):
-    archive = Path(__file__).resolve().parents[1]/'hierarchical_loop/layers.csv'
+def prepare(d, panel=None, seed=27601):
+    require(panel in (None, 'original', 'confirmation') and seed in range(27601, 27604)
+            and (panel or seed == 27601), 'unknown trajectory')
+    base = Path(__file__).resolve().parents[1]/'hierarchical_loop'
+    archive = (base/'confirmation' if panel == 'confirmation' else base)/'layers.csv'
     with archive.open() as f:
         ref = {(int(x['round']), x['layer']): x for x in csv.DictReader(f)
-               if x['seed'] == '27601' and x['mode'] == 'mid5'}
+               if int(x['seed']) == seed and x['mode'] == 'mid5'}
     factors, rounds, schedule = [], [], []
     for i in range(1, 9):
-        row = json.loads((d/f'raw/27601-mid5-{i}.json').read_text())
-        require(row['round'] == i and row['seed'] == 27601 and row['mode'] == 'mid5'
+        row = json.loads((d/f'raw/{seed}-mid5-{i}.json').read_text())
+        require(row['round'] == i and row['seed'] == seed and row['mode'] == 'mid5'
                 and digest(row['final']) == row['after'] and row['threshold'] == TAU, 'trajectory')
         rounds.append({k: row[k] for k in ('round', 'before', 'after', 'sources')})
         schedule.append({})
@@ -55,6 +58,8 @@ def prepare(d):
             hashes = hashes[21:]
     keys = {s: (d/('k'+s)/'vk.bin').read_bytes() for s in SHAPES}
     anchor = dict(rounds=rounds, vk={s: hashlib.sha256(v).hexdigest() for s,v in keys.items()})
+    if panel:
+        anchor.update(panel=panel, seed=seed)
     groups, tip = plans(anchor, schedule, d)
     (d/'pin').write_text(digest(anchor)+'\n')
     print('archive matched, tip', tip, flush=True)
@@ -71,4 +76,9 @@ def prepare(d):
 
 
 if __name__ == '__main__':
-    prepare(Path(sys.argv[1]).resolve())
+    if len(sys.argv) == 2:
+        prepare(Path(sys.argv[1]).resolve())
+    elif len(sys.argv) == 4:
+        prepare(Path(sys.argv[1]).resolve(), sys.argv[2], int(sys.argv[3]))
+    else:
+        raise SystemExit('usage: prove.py DIRECTORY [PANEL SEED]')
