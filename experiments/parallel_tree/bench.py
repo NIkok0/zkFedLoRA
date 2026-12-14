@@ -72,13 +72,13 @@ def sample(pids, stop, peaks):
             return
 
 
-def layer(pool, i, name, count):
+def layer(pool, i, name, count, run=RUN):
     r = 4 if i == 1 else LAYERS[name]
     prefix = f'{i}-{name}'
     begin = time.perf_counter()
     if count == 0:
         p = pool[f'{r}-{LAYERS[name]}'][0]
-        node = RUN+'-'+prefix
+        node = run+'-'+prefix
         send(p, node)
         expect(p, 'DONE '+node)
         return 0., time.perf_counter()-begin
@@ -94,7 +94,7 @@ def layer(pool, i, name, count):
     return mid-begin, time.perf_counter()-mid
 
 
-def measure(folder, mode, records):
+def measure(folder, mode, records, *, run=RUN):
     count = 0 if mode=='flat' else int(mode[-1])
     all_cpu = sorted(os.sched_getaffinity(0))
     require(len(all_cpu) == 8, 'need eight CPUs')
@@ -124,7 +124,7 @@ def measure(folder, mode, records):
                 try:
                     before = cpu(pids)
                     begin = time.perf_counter()
-                    timings = [layer(pool,i,name,count) for name in LAYERS]
+                    timings = [layer(pool,i,name,count,run) for name in LAYERS]
                     elapsed = time.perf_counter()-begin
                     cost = cpu(pids)-before
                 finally:
