@@ -1,0 +1,9 @@
+rank,baseline,variant,byte_savings_pct,linked_us_ratio,linked_us_wins,arithmetic_us_ratio,arithmetic_us_wins,prove_us_ratio,prove_us_wins,prove_cpu_us_ratio,prove_cpu_us_wins,verify_us_ratio,verify_us_wins
+4,original,joint,13.76,1.0219,5,0.9882,4,0.987,3,1.0103,4,1.1136,7
+4,joint,fold,19.823,3.366,8,0.9773,2,1.128,8,0.993,3,2.37,8
+4,fold,compact,65.159,1.0235,5,1.0296,7,0.9926,3,1.0382,7,0.9902,3
+4,original,compact,75.909,3.4787,8,1.0232,6,1.144,8,1.0683,7,2.6264,8
+5,original,joint,18.111,0.9787,3,1.0604,5,1.0483,5,1.0509,6,1.1505,6
+5,joint,fold,21.476,4.1663,8,0.9829,4,1.1852,8,1.0734,5,2.8528,8
+5,fold,compact,67.69,1.0397,5,0.9991,4,0.9716,3,1.0237,5,0.9505,3
+5,original,compact,79.224,4.3498,8,1.0175,4,1.1734,8,1.0654,5,3.0771,8
