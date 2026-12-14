@@ -25,7 +25,7 @@ func TestAggregationErrorAtSignedRangeBoundary(t *testing.T) {
 		adapter.B[i] = signedMin
 	}
 	clientDigest := hexDigest(adapter.digest())
-	for _, count := range []int{defaultAggregationClients, maxAggregationClients} {
+	for _, count := range []int{defaultAggregationClients, 8, maxAggregationClients} {
 		t.Run(strconv.Itoa(count), func(t *testing.T) {
 			clients := make([]aggregationErrorClient, count)
 			for i := range clients {

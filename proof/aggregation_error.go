@@ -13,7 +13,7 @@ const (
 	aggregationMultiClientDomain = 302
 	aggregationMixedRankDomain   = 303
 	defaultAggregationClients    = 2
-	maxAggregationClients        = 8
+	maxAggregationClients        = 16
 	aggregationWeightBits        = 16
 )
 
@@ -63,7 +63,7 @@ func newAggregationErrorCircuit(clientCount, outputRank int) (aggregationErrorCi
 func aggregationErrorNormBits(clientCount, outputRank int) int {
 	// Each product entry is at most 2^65 in magnitude at rank <= 8.
 	// The residual entry is less than 2 * 2^65 * clientCount * 2^16.
-	// Up to 64*64 such squares fit in at most 182 bits for eight clients.
+	// Up to 64*64 such squares fit in at most 184 bits for sixteen clients.
 	// Output rank nine through sixteen permits one extra bit per residual entry.
 	extra := 0
 	if outputRank > 8 {

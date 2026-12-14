@@ -50,8 +50,20 @@ type MatrixProofSystem struct {
 	layout     *RankLayout
 }
 
+// Wide low-rank graphs never create a width-squared tensor. Keep dense
+// benchmarks and the common hidden vector bound unchanged.
+func checkProjection(n, d, r int, dense bool) error {
+	if dense || d <= 64 {
+		return checkBenchmark(n, d, r, 1)
+	}
+	if d > 512 || d&(d-1) != 0 || n < 1 || r < 1 || n > maxHiddenElements/d || r > maxHiddenElements/d {
+		return fmt.Errorf("unsupported wide projection or hidden vector too long")
+	}
+	return checkBenchmark(n, 64, r, 1)
+}
+
 func NewMatrixProofSystem(config MatrixConfig) (*MatrixProofSystem, error) {
-	if err := checkBenchmark(config.Tokens, config.Width, config.Rank, 1); err != nil {
+	if err := checkProjection(config.Tokens, config.Width, config.Rank, config.Dense); err != nil {
 		return nil, err
 	}
 	g := projectionGraph(config.Tokens, config.Width, config.Rank, !config.Dense)

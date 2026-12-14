@@ -1,4 +1,4 @@
-//go:build linux && zkfed_width64 && zkfed_sequence8 && zkfed_bridge_sponge && zkfed_pack_bridge_trace && zkfed_reuse_statement && zkfed_packed_statement && (zkfed_rank4 || zkfed_rank5) && !zkfed_compact && !zkfed_layout && !zkfed_split9 && !zkfed_joint9
+//go:build linux && (zkfed_width64 || (zkfed_width128 && zkfed_rank4)) && zkfed_sequence8 && zkfed_bridge_sponge && zkfed_pack_bridge_trace && zkfed_reuse_statement && zkfed_packed_statement && (zkfed_rank4 || zkfed_rank5) && !zkfed_compact && !zkfed_layout && !zkfed_split9 && !zkfed_joint9
 
 package main
 
@@ -30,7 +30,7 @@ func ablationCPU() int64 {
 // randomness. It never serializes witnesses, blinding factors or keys to stdout.
 func TestProjectionAblation(t *testing.T) {
 	root, work := os.Getenv("ABLATION_ROOT"), os.Getenv("ABLATION_WORK")
-	if root == "" || work == "" {
+	if inputWidth != 64 || root == "" || work == "" {
 		t.Skip("requires private projection archives")
 	}
 	must := func(err error) {
@@ -93,61 +93,78 @@ func TestProjectionAblation(t *testing.T) {
 			if k == 3 {
 				key = 1
 			}
-			cpu := ablationCPU()
-			start := time.Now()
-			b, l, err := linkedWitness(msg, input, p.matrix)
-			must(err)
-			linkedAt := time.Now()
-			var a frontend.Circuit = &l
-			var response []byte
-			if k == 3 {
-				response, err = b.compactResponse(msg, p)
-				must(err)
-				c, err := b.verifyCompact(msg, p, response)
-				must(err)
-				c.Step, c.TraceSalt, c.MaskSalt, c.Mask = input, l.TraceSalt, l.MaskSalt, l.Mask
-				c.DeltaY, c.DeltaX, c.RawGradA, c.RawGradB = l.DeltaY, l.DeltaX, l.RawGradA, l.RawGradB
-				a = c
-			}
-			beforeArithmetic := time.Now()
-			proof, err := provers[key].proveAssignment(a, nil)
-			must(err)
-			afterArithmetic := time.Now()
-			var buf bytes.Buffer
-			_, err = proof.WriteTo(&buf)
-			must(err)
-			b.ArithmeticProof = buf.Bytes()
-			var raw []byte
-			if k == 3 {
-				raw, err = b.encodeCompact(response)
-				must(err)
-			} else {
-				raw = b.encode()
-			}
-			total := time.Since(start)
-			spent := ablationCPU() - cpu
-			verify := func(data []byte) error {
-				if k == 3 {
-					return checkCompactProjection(keys[key], msg, data, p)
-				}
-				if err := validateStatement(msg); err != nil {
-					return err
-				}
-				return checkProjectionBundle(keys[key], msg, data, func() (linkedVerificationParameters, error) { return p, nil })
-			}
-			beginVerify := time.Now()
-			must(verify(raw))
-			verification := time.Since(beginVerify)
-			raw[len(raw)-1] ^= 1
-			if verify(raw) == nil {
-				t.Fatal("accepted modified arithmetic proof")
-			}
+			result := measureProjection(t, msg, input, p, provers[key], keys[key], k == 3)
 			if i < 0 {
 				continue
 			}
 			fmt.Printf("ROW,%d,%d,%d,%d,%d,%s,%x,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
-				rank, round, client, step, pos, labels[k], id, len(b.MatrixProof), len(b.ArithmeticProof), len(raw),
-				linkedAt.Sub(start).Microseconds(), beforeArithmetic.Sub(linkedAt).Microseconds(), afterArithmetic.Sub(beforeArithmetic).Microseconds(), total.Microseconds(), spent, verification.Microseconds())
+				rank, round, client, step, pos, labels[k], id, result.matrix, result.arithmetic, result.size, result.link, result.bridge, result.groth, result.total, result.cpu, result.verify)
 		}
 	}
+}
+
+type projectionMeasurement struct {
+	matrix, arithmetic, size                int
+	link, bridge, groth, total, cpu, verify int64
+}
+
+func measureProjection(t *testing.T, msg []byte, input projectionCircuit, p linkedVerificationParameters, prover groth16Prover, vk groth16.VerifyingKey, compact bool) projectionMeasurement {
+	t.Helper()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	cpu := ablationCPU()
+	start := time.Now()
+	b, l, err := linkedWitness(msg, input, p.matrix)
+	must(err)
+	linkedAt := time.Now()
+	var a frontend.Circuit = &l
+	var response []byte
+	if compact {
+		response, err = b.compactResponse(msg, p)
+		must(err)
+		c, err := b.verifyCompact(msg, p, response)
+		must(err)
+		c.Step, c.TraceSalt, c.MaskSalt, c.Mask = input, l.TraceSalt, l.MaskSalt, l.Mask
+		c.DeltaY, c.DeltaX, c.RawGradA, c.RawGradB = l.DeltaY, l.DeltaX, l.RawGradA, l.RawGradB
+		a = c
+	}
+	beforeArithmetic := time.Now()
+	proof, err := prover.proveAssignment(a, nil)
+	must(err)
+	afterArithmetic := time.Now()
+	var buf bytes.Buffer
+	_, err = proof.WriteTo(&buf)
+	must(err)
+	b.ArithmeticProof = buf.Bytes()
+	var raw []byte
+	if compact {
+		raw, err = b.encodeCompact(response)
+		must(err)
+	} else {
+		raw = b.encode()
+	}
+	total := time.Since(start)
+	spent := ablationCPU() - cpu
+	verify := func(data []byte) error {
+		if compact {
+			return checkCompactProjection(vk, msg, data, p)
+		}
+		if err := validateStatement(msg); err != nil {
+			return err
+		}
+		return checkProjectionBundle(vk, msg, data, func() (linkedVerificationParameters, error) { return p, nil })
+	}
+	beginVerify := time.Now()
+	must(verify(raw))
+	verification := time.Since(beginVerify)
+	raw[len(raw)-1] ^= 1
+	if verify(raw) == nil {
+		t.Fatal("accepted modified arithmetic proof")
+	}
+	return projectionMeasurement{len(b.MatrixProof), len(b.ArithmeticProof), len(raw),
+		linkedAt.Sub(start).Microseconds(), beforeArithmetic.Sub(linkedAt).Microseconds(), afterArithmetic.Sub(beforeArithmetic).Microseconds(), total.Microseconds(), spent, verification.Microseconds()}
 }

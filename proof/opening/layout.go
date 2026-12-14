@@ -28,7 +28,7 @@ func (l RankLayout) graph() (graph, error) {
 	remaining, prev := l.Rank, l.Width
 	var g graph
 	for i, b := range l.Blocks {
-		if err := checkBenchmark(l.Tokens, l.Width, b, 1); err != nil {
+		if err := checkProjection(l.Tokens, l.Width, b, false); err != nil {
 			return graph{}, err
 		}
 		if b > prev || remaining <= 0 {
