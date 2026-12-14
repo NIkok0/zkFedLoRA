@@ -1,0 +1,10 @@
+source,kind,intermediate,cases,flat_pass,feasible,certified,false_reject,median_sse_ratio
+archive,fixed,input,48,48,48,45,3,1.0
+archive,recomputed,input,48,48,47,45,2,1.00469
+archive,fixed,plus1,48,48,48,48,0,1.0
+archive,recomputed,plus1,48,48,48,48,0,1.00216
+archive,fixed,double,48,48,48,48,0,1.0
+archive,recomputed,double,48,48,48,48,0,1.0011
+cohort,recomputed,4,156,156,156,143,13,1.14217
+cohort,recomputed,5,156,156,156,155,1,1.00635
+cohort,recomputed,8,156,156,156,156,0,1.00074
