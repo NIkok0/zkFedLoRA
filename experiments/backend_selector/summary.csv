@@ -1,0 +1,5 @@
+policy,shape_hits,shapes,pairs,total_s,mean_pair_regret_pct
+dense,2,8,80,63.350547,4.8703
+low-rank,6,8,80,65.321068,6.8539
+v1,3,8,80,62.536272,3.3663
+v2,7,8,80,61.619445,1.8821

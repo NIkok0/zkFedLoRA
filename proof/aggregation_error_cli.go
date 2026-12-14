@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
@@ -175,12 +174,16 @@ func aggregationErrorForMode(mode string, clientCount, outputRank int) (aggregat
 }
 
 func setupAggregationError(directory, mode string, clientCount, outputRank int) error {
+	if mode == "backend" || mode == "adaptive" {
+		root, c, err := registeredCircuit(mode+":"+directory, clientCount, outputRank)
+		if err != nil {
+			return err
+		}
+		return registerAggregation(root, &c)
+	}
 	c, err := aggregationErrorForMode(mode, clientCount, outputRank)
 	if err != nil {
 		return err
-	}
-	if mode == "adaptive" {
-		return registerAggregation(directory, &c)
 	}
 	return setup(directory, &c)
 }
@@ -236,7 +239,7 @@ func proveAggregationErrorWith(plan, witness, output string, prove proveDecoderA
 
 func proveAggregationError(keys, plan, witness, output string) error {
 	return proveAggregationErrorWith(plan, witness, output, func(c frontend.Circuit, profile *decoderProfile) (groth16.Proof, error) {
-		if strings.HasPrefix(keys, adaptivePrefix) {
+		if registrySpec(keys) {
 			dir, _, err := adaptiveKeys(keys, c.(*aggregationErrorCircuit))
 			if err != nil {
 				return nil, err
@@ -255,7 +258,8 @@ func benchmarkResidentAggregationError(keys, plan, witness, output string, repea
 		return err
 	}
 	var pinned string
-	if strings.HasPrefix(keys, adaptivePrefix) {
+	var pinnedLowRank bool
+	if registrySpec(keys) {
 		_, c, err := loadAggregationErrorPlan(plan)
 		if err != nil {
 			return err
@@ -265,6 +269,7 @@ func benchmarkResidentAggregationError(keys, plan, witness, output string, repea
 			return err
 		}
 		pinned = aggregationID(&c)
+		pinnedLowRank = c.LowRank
 	}
 	start := time.Now()
 	prover, err := loadGroth16Prover(keys, nil)
@@ -278,8 +283,8 @@ func benchmarkResidentAggregationError(keys, plan, witness, output string, repea
 		if err := proveAggregationErrorWith(plan, witness, path, func(a frontend.Circuit, p *decoderProfile) (groth16.Proof, error) {
 			if pinned != "" {
 				c := a.(*aggregationErrorCircuit)
-				selected, err := aggregationErrorForMode("adaptive", len(c.Clients), len(c.Candidate.A)/outputWidth)
-				if err != nil || aggregationID(&selected) != pinned {
+				c.LowRank = pinnedLowRank
+				if aggregationID(c) != pinned {
 					return nil, fmt.Errorf("resident aggregation shape changed")
 				}
 			}

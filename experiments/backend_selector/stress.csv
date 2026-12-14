@@ -1,0 +1,5 @@
+split,width,rank,clients,v1,v2,winner,predicted_ratio,observed_ratio,ci_low,ci_high,gram_wins,dense_domain,dense_solve_us,dense_prove_us,dense_verify_us,gram_domain,gram_solve_us,gram_prove_us,gram_verify_us
+stress,16,2,20,dense,dense,dense,0.988518,0.713199,0.646834,0.779395,0,131072,53547.0,542930.0,850.0,262144,59761.0,747885.0,801.5
+stress,16,4,10,dense,dense,dense,0.983982,0.7447,0.66819,0.771356,0,131072,48718.5,555796.0,772.5,262144,54942.5,743689.0,812.5
+stress,16,4,11,dense,dense,dense,0.979122,0.716356,0.640846,0.751926,0,131072,55706.5,542620.5,854.5,262144,57045.0,768184.5,765.5
+stress,16,8,5,dense,dense,dense,0.977018,0.732221,0.693222,0.779698,0,131072,44956.5,553023.5,872.5,262144,54131.5,726546.5,839.0

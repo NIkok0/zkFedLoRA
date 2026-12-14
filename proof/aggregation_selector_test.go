@@ -40,8 +40,13 @@ func TestAdaptiveRegistry(t *testing.T) {
 	if inputWidth != 16 || outputWidth != 16 || rank != 4 || !packedStatementTensors {
 		t.Skip("width 16, rank 4, packed statements")
 	}
+	for _, mode := range []string{"adaptive", "backend"} {
+		t.Run(mode, func(t *testing.T) { checkRegistry(t, mode) })
+	}
+}
+func checkRegistry(t *testing.T, mode string) {
 	root := t.TempDir()
-	spec := adaptivePrefix + root
+	spec := mode + ":" + root
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -54,12 +59,21 @@ func TestAdaptiveRegistry(t *testing.T) {
 			t.Fatal("expected rejection")
 		}
 	}
+	if mode == "backend" {
+		// Deliberately invert v1 so an accidental fallback fails this test.
+		policy := aggregationBackendPolicy{backendVersion, map[string]string{backendShape(2, rank): "dense", backendShape(3, rank): "low-rank", backendShape(4, rank): "unknown"}}
+		must(saveFixtureJSON(filepath.Join(root, "policy.json"), policy))
+		for _, n := range []int{4, 5} {
+			_, _, err := registeredCircuit(spec, n, rank)
+			reject(err)
+		}
+	}
 	var previous []byte
 	for _, n := range []int{2, 3} {
 		dir := t.TempDir()
 		file := func(s string) string { return filepath.Join(dir, s) }
 		count := strconv.Itoa(n)
-		must(run([]string{"setup-aggregation-error", root, "adaptive", count}))
+		must(run([]string{"setup-aggregation-error", root, mode, count}))
 		receipt := roundResult{StateDigest: strings.Repeat("01", 32)}
 		adapter := roundAdapter{A: make([]int64, rank*outputWidth), B: make([]int64, rank*inputWidth)}
 		adapter.A[0] = 1
@@ -86,7 +100,7 @@ func TestAdaptiveRegistry(t *testing.T) {
 		must(err)
 		path, vk, err := adaptiveKeys(spec, &c)
 		must(err)
-		if c.LowRank != (n == 2) {
+		if c.LowRank != ((n == 2) == (mode == "adaptive")) {
 			t.Fatal("wrong circuit")
 		}
 		if previous != nil {

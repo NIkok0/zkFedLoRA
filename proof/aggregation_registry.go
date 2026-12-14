@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/consensys/gnark/backend/groth16"
 )
@@ -45,16 +44,11 @@ func registerAggregation(root string, c *aggregationErrorCircuit) error {
 const adaptivePrefix = "adaptive:"
 
 func adaptiveKeys(spec string, c *aggregationErrorCircuit) (string, []byte, error) {
-	root := strings.TrimPrefix(spec, adaptivePrefix)
-	if root == "" || root == spec {
-		return "", nil, fmt.Errorf("expected adaptive:ROOT")
-	}
-	out := len(c.Candidate.A) / outputWidth
-	choice, err := selectAggregation(inputWidth, outputWidth, len(c.Clients), rank, out)
+	root, selected, err := registeredCircuit(spec, len(c.Clients), len(c.Candidate.A)/outputWidth)
 	if err != nil {
 		return "", nil, err
 	}
-	c.LowRank = choice.Mode == "low-rank"
+	c.LowRank = selected.LowRank
 	id := aggregationID(c)
 	dir := filepath.Join(root, id)
 	var pin aggregationPin
@@ -72,7 +66,7 @@ func adaptiveKeys(spec string, c *aggregationErrorCircuit) (string, []byte, erro
 }
 
 func verifyAggregationKey(spec string, c *aggregationErrorCircuit, proof []byte) error {
-	if !strings.HasPrefix(spec, adaptivePrefix) {
+	if !registrySpec(spec) {
 		return verifyGroth16(spec, c, proof)
 	}
 	_, raw, err := adaptiveKeys(spec, c)

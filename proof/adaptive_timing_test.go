@@ -1,4 +1,4 @@
-//go:build zkfed_width32 && zkfed_rank4 && zkfed_packed_statement
+//go:build (zkfed_width16 || zkfed_width32) && (zkfed_rank2 || zkfed_rank4 || zkfed_rank8) && zkfed_packed_statement
 
 package main
 
@@ -12,21 +12,41 @@ import (
 	"time"
 
 	"github.com/consensys/gnark/backend/groth16"
+	bn "github.com/consensys/gnark/backend/groth16/bn254"
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/frontend/cs/r1cs"
 )
 
 func TestAdaptiveTiming(t *testing.T) {
-	if os.Getenv("TIMING_RUN") != "1" {
+	if inputWidth != 32 || rank != 4 || os.Getenv("TIMING_RUN") != "1" {
 		t.Skip("opt-in Groth16 timing")
 	}
+	measureAggregationPairs(t, []int{5, 6, 7, 8}, false)
+}
+
+func TestBackendTiming(t *testing.T) {
+	if os.Getenv("BACKEND_RUN") != "1" {
+		t.Skip("opt-in Groth16 calibration")
+	}
+	counts := map[[2]int][]int{
+		{16, 2}: {3, 5, 6, 7, 10, 14}, {16, 4}: {2, 3, 5, 8},
+		{32, 4}: {4, 6, 7, 9},
+		{32, 2}: {10, 14, 15, 18}, {32, 8}: {2, 3, 4, 5},
+	}[[2]int{inputWidth, rank}]
+	if len(counts) == 0 {
+		t.Fatal("unregistered shape")
+	}
+	measureAggregationPairs(t, counts, true)
+}
+
+func measureAggregationPairs(t *testing.T, counts []int, backend bool) {
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	for n := 5; n <= 8; n++ {
+	for _, n := range counts {
 		var provers [2]groth16Prover
 		var keys [2]groth16.VerifyingKey
 		var setupMS [2]int64
@@ -44,7 +64,11 @@ func TestAdaptiveTiming(t *testing.T) {
 			keys[i] = vk
 		}
 		for trial := 0; trial <= 10; trial++ {
-			clients, target, sse := clientScaleInput(n, trial)
+			seed := trial
+			if backend {
+				seed += 1000*inputWidth + 100*rank + n*100000
+			}
+			clients, target, sse := clientScaleInput(n, seed)
 			plan := aggregationErrorPlan{Version: aggregationErrorVersion, RoundState: strings.Repeat("00", 32), CandidateDigest: hexDigest(target.digest()), MaxSquaredResidual: strconv.FormatInt(sse, 10)}
 			for j, x := range clients {
 				plan.Clients = append(plan.Clients, aggregationErrorClient{uint64(j + 1), hexDigest(x.digest()), 1})
@@ -91,7 +115,14 @@ func TestAdaptiveTiming(t *testing.T) {
 				var buf bytes.Buffer
 				_, err = proof.WriteTo(&buf)
 				must(err)
-				if trial > 0 {
+				if backend && trial > 0 {
+					pk := p.pk.(*bn.ProvingKey)
+					start = time.Now()
+					_, err = p.cs.Solve(w)
+					solve := time.Since(start)
+					must(err)
+					fmt.Printf("BACK,%d,%d,%d,%d,%d,%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", inputWidth, rank, n, trial, pos, sse, modes[i], choice.Mode, setupMS[i], p.cs.GetNbConstraints(), pk.Domain.Cardinality, len(pk.G1.A), len(pk.G1.B), len(pk.G1.K), len(pk.G1.Z), len(pk.G2.B), solve.Microseconds(), elapsed.Microseconds(), verify.Microseconds(), buf.Len(), seed)
+				} else if trial > 0 {
 					fmt.Printf("TIME,%d,%d,%d,%d,%s,%s,%d,%d,%d,%d,%d,%d\n", n, trial, pos, sse, modes[i], choice.Mode, selectorNS, setupMS[i], p.cs.GetNbConstraints(), elapsed.Microseconds(), verify.Microseconds(), buf.Len())
 				}
 			}

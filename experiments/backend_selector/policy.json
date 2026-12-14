@@ -1,0 +1,27 @@
+{
+  "modes": {
+    "16x16-r2-o2-c10": "dense",
+    "16x16-r2-o2-c14": "dense",
+    "16x16-r2-o2-c3": "low-rank",
+    "16x16-r2-o2-c5": "low-rank",
+    "16x16-r2-o2-c6": "low-rank",
+    "16x16-r2-o2-c7": "low-rank",
+    "16x16-r4-o4-c2": "low-rank",
+    "16x16-r4-o4-c3": "low-rank",
+    "16x16-r4-o4-c5": "dense",
+    "16x16-r4-o4-c8": "dense",
+    "32x32-r2-o2-c10": "low-rank",
+    "32x32-r2-o2-c14": "low-rank",
+    "32x32-r2-o2-c15": "low-rank",
+    "32x32-r2-o2-c18": "low-rank",
+    "32x32-r4-o4-c4": "low-rank",
+    "32x32-r4-o4-c6": "low-rank",
+    "32x32-r4-o4-c7": "low-rank",
+    "32x32-r4-o4-c9": "low-rank",
+    "32x32-r8-o8-c2": "low-rank",
+    "32x32-r8-o8-c3": "low-rank",
+    "32x32-r8-o8-c4": "low-rank",
+    "32x32-r8-o8-c5": "dense"
+  },
+  "version": "zkfedlora/bn254-groth16-cost/v1"
+}
