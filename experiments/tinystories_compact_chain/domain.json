@@ -1,0 +1,54 @@
+{
+  "bindings": {
+    "out_proj": {
+      "frozen_base": "12f40e9a91ae56219ba822f647ae6cbfb1eb23133859ae772b00916feda17ad7",
+      "initial_adapter": "2f78ff8b85f308f3f59a54c3828f07158629c82df42baaa78fb30bacb416b7b5"
+    },
+    "v_proj": {
+      "frozen_base": "279a634bb9a6cbbac59ad8112fa3102d53a34d5a0542d966063f2fcb7a7be581",
+      "initial_adapter": "2eb4237ee3932b1c768c38cea50442de84ee4571d01553fdcaafa195c5870f49"
+    }
+  },
+  "checkpoint_sha256": "07f9609ea882b8163ff3b23d40e2b82cb715d409631beb15c84b164f3877dae7",
+  "dataset_sha256": "6874bae9a4c1a4e7edcf0e53b86c17817e9cf881fc75ff2368da457b80c0585d",
+  "keys": {
+    "4": "1decefe1067fc80e17266e39c06fb89a707249320d49bf5251ed7b8c22d98156",
+    "4-4": "e26e157822c70ba4ec5862bf815f52e02e0b0597061518dca2b3caeab253ba2e",
+    "4-5": "e85cebac9c62ac76ed587268bbf224b917927f61f7de70134508103e5991ceb0",
+    "5": "6bd4ee0df0ed02f295e410ca93c6a0ac0b15277e21155db97daafade3a4f36fb",
+    "5-5": "8cb7eaf7943d81a3a9e534f1beb4671fa9d9f2958c2284f0d465329fd75cc438"
+  },
+  "options": {
+    "clients": [
+      {
+        "client_id": 7,
+        "dataset_root": "",
+        "slot": 0
+      },
+      {
+        "client_id": 9,
+        "dataset_root": "",
+        "slot": 0
+      },
+      {
+        "client_id": 11,
+        "dataset_root": "",
+        "slot": 0
+      },
+      {
+        "client_id": 13,
+        "dataset_root": "",
+        "slot": 0
+      }
+    ],
+    "local_steps": 2,
+    "min_accepted": 4
+  },
+  "protocol": "ZBC1",
+  "rounds": 8,
+  "seed": 20261214,
+  "source_windows_sha256": "e7ad55def07bb93309415c1d450e855013400520d376951dcaeef6b293125aa5",
+  "threshold": 1180591620717411,
+  "trace": "35d438237ac61a0bc8d2203f0f0465661e99902ab1493cfb85c6c21af7bea20b",
+  "version": "compact-joint-minimum/v1"
+}

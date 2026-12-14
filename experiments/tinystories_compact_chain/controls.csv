@@ -1,0 +1,7 @@
+layer,case,rejected
+out_proj,old_certificate,1
+out_proj,wrong_threshold,1
+out_proj,old_parent,1
+v_proj,old_certificate,1
+v_proj,wrong_threshold,1
+v_proj,old_parent,1

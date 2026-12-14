@@ -29,7 +29,7 @@ def digest(adapters):
                                      sort_keys=True).encode()).hexdigest()
 
 
-def train(root, work, modes, gate=None):
+def train(root, work, modes, gate=None, observer=None):
     folder = root/"tiny-stories-1m"
     cache = {}
 
@@ -48,7 +48,8 @@ def train(root, work, modes, gate=None):
         for i in range(1, 9):
             model, projections, bases = load(r)[:3]
             start = digest(adapters)
-            terminals = joint_terminals(model, projections, bases, adapters, draws[SEED], i)
+            terminals = joint_terminals(model, projections, bases, adapters, draws[SEED], i,
+                                        observe=observer(i, bases) if observer else None)
             out, out_err = choose(terminals["out_proj"], [4])
             value, err = choose(terminals["v_proj"], [r] if mode.startswith("fixed") else range(2, 17))
             k = value.a.shape[0]
