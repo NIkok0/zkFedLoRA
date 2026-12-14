@@ -5,7 +5,7 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"math/rand"
+
 	"os"
 	"strconv"
 	"strings"
@@ -18,38 +18,6 @@ import (
 	"github.com/consensys/gnark/frontend/cs/r1cs"
 )
 
-// Small signed inputs keep the independent dense oracle within int64.
-func clientScaleInput(count, trial int) ([]roundAdapter, roundAdapter, int64) {
-	rng := rand.New(rand.NewSource(20261214 + int64(trial)))
-	makeAdapter := func() roundAdapter {
-		a := roundAdapter{make([]int64, rank*outputWidth), make([]int64, inputWidth*rank)}
-		for _, v := range [][]int64{a.A, a.B} {
-			for i := range v {
-				v[i] = rng.Int63n(257) - 128
-			}
-		}
-		return a
-	}
-	target := makeAdapter()
-	clients := make([]roundAdapter, count)
-	for i := range clients {
-		clients[i] = makeAdapter()
-	}
-	var sse int64
-	for i := 0; i < inputWidth; i++ {
-		for j := 0; j < outputWidth; j++ {
-			var entry int64
-			for _, c := range clients {
-				for k := 0; k < rank; k++ {
-					entry += c.B[i*rank+k]*c.A[k*outputWidth+j] - target.B[i*rank+k]*target.A[k*outputWidth+j]
-				}
-			}
-			sse += entry * entry
-		}
-	}
-	return clients, target, sse
-}
-
 func TestClientScale(t *testing.T) {
 	if os.Getenv("SCALE_RUN") != "1" {
 		t.Skip("opt-in Groth16 setup")
@@ -60,7 +28,7 @@ func TestClientScale(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := newAggregationErrorCircuit(17, rank); err == nil {
+	if _, err := newAggregationErrorCircuit(maxAggregationClients+1, rank); err == nil {
 		t.Fatal("invalid client count")
 	}
 	for i, count := range []int{2, 4, 8, 16} {

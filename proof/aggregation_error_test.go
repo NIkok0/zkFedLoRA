@@ -25,13 +25,21 @@ func TestAggregationErrorAtSignedRangeBoundary(t *testing.T) {
 		adapter.B[i] = signedMin
 	}
 	clientDigest := hexDigest(adapter.digest())
-	for _, count := range []int{defaultAggregationClients, 8, maxAggregationClients} {
+	counts := []int{defaultAggregationClients, 8, 16}
+	// Keep the maximum-client Gram boundary test on its small designated build.
+	if inputWidth == 16 && rank == 2 {
+		counts = append(counts, maxAggregationClients)
+	}
+	for _, count := range counts {
 		t.Run(strconv.Itoa(count), func(t *testing.T) {
 			clients := make([]aggregationErrorClient, count)
 			for i := range clients {
 				clients[i] = aggregationErrorClient{uint64(i + 1), clientDigest, weight}
 			}
 			for _, outputRank := range []int{rank, rank + 1} {
+				if !validOutputRank(outputRank) {
+					continue
+				}
 				candidate := roundAdapter{make([]int64, outputRank*outputWidth), make([]int64, inputWidth*outputRank)}
 				for i := range candidate.A {
 					candidate.A[i] = signedMin

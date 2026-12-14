@@ -1,0 +1,5 @@
+clients,selected,dense_prove_median_us,dense_prove_p95_us,dense_verify_median_us,dense_verify_p95_us,gram_prove_median_us,gram_prove_p95_us,gram_verify_median_us,gram_verify_p95_us,dense_over_gram,ci_low,ci_high,median_regret_pct,median_selector_pct,gram_wins
+5,low-rank,487975.0,552084,804.5,3550,488179.5,596439,823.0,2316,0.986365,0.921459,1.09591,1.473029,0.000114,5
+6,low-rank,744332.0,802538,750.5,969,734340.0,773132,793.5,989,1.034964,0.983517,1.04012,0.0,0.0001,6
+7,dense,933605.0,994004,849.5,1010,826428.0,927866,822.5,1336,1.147985,1.05305,1.193537,14.798462,9e-05,8
+8,dense,911320.0,954138,824.5,1387,860871.5,1040399,818.0,1344,1.02633,0.995906,1.133005,2.632966,9.1e-05,7

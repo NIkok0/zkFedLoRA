@@ -13,7 +13,7 @@ const (
 	aggregationMultiClientDomain = 302
 	aggregationMixedRankDomain   = 303
 	defaultAggregationClients    = 2
-	maxAggregationClients        = 16
+	maxAggregationClients        = maxRoundClients
 	aggregationWeightBits        = 16
 )
 
@@ -41,7 +41,7 @@ type aggregationErrorCircuit struct {
 // Extra ranks are allowed only for an explicitly compiled minimum-rank
 // target. The multi-round transition policy remains independent.
 func validOutputRank(k int) bool {
-	return k == rank || k == rank+1 || (k == minimumOutputRank && k >= 2 && k <= 16)
+	return k == rank || (k == rank+1 && k <= 16) || (k == minimumOutputRank && k >= 2 && k <= 16)
 }
 
 func newAggregationErrorCircuit(clientCount, outputRank int) (aggregationErrorCircuit, error) {
@@ -63,10 +63,10 @@ func newAggregationErrorCircuit(clientCount, outputRank int) (aggregationErrorCi
 func aggregationErrorNormBits(clientCount, outputRank int) int {
 	// Each product entry is at most 2^65 in magnitude at rank <= 8.
 	// The residual entry is less than 2 * 2^65 * clientCount * 2^16.
-	// Up to 64*64 such squares fit in at most 184 bits for sixteen clients.
-	// Output rank nine through sixteen permits one extra bit per residual entry.
+	// Up to 64*64 such squares fit in at most 188 bits for sixty-four clients.
+	// Either rank nine through sixteen permits one extra bit per residual entry.
 	extra := 0
-	if outputRank > 8 {
+	if max(rank, outputRank) > 8 {
 		extra = 2
 	}
 	// Each doubling of both widths adds two bits to the sum of squares.
@@ -89,8 +89,8 @@ func aggregationErrorHashShape(clientCount, outputRank int) []uint64 {
 }
 
 func (c *aggregationErrorCircuit) Define(api frontend.API) error {
-	if !packedStatementTensors || inputWidth > 512 || outputWidth > 512 || rank > 9 {
-		return fmt.Errorf("aggregation errors require packed statements, widths at most 512 and rank at most 9")
+	if !packedStatementTensors || inputWidth > 512 || outputWidth > 512 || rank > 16 {
+		return fmt.Errorf("aggregation errors require packed statements, widths at most 512 and rank at most 16")
 	}
 	clientCount := len(c.Clients)
 	outputRank := len(c.Candidate.A) / outputWidth

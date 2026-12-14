@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
@@ -159,6 +160,13 @@ func aggregationErrorForMode(mode string, clientCount, outputRank int) (aggregat
 	if err != nil {
 		return c, err
 	}
+	if mode == "adaptive" {
+		choice, err := selectAggregation(inputWidth, outputWidth, clientCount, rank, outputRank)
+		if err != nil {
+			return c, err
+		}
+		mode = choice.Mode
+	}
 	if mode != "dense" && mode != "low-rank" {
 		return c, fmt.Errorf("unknown aggregation error circuit %q", mode)
 	}
@@ -170,6 +178,9 @@ func setupAggregationError(directory, mode string, clientCount, outputRank int) 
 	c, err := aggregationErrorForMode(mode, clientCount, outputRank)
 	if err != nil {
 		return err
+	}
+	if mode == "adaptive" {
+		return registerAggregation(directory, &c)
 	}
 	return setup(directory, &c)
 }
@@ -185,6 +196,9 @@ func profileAggregationErrorConstraints(mode string, clientCount, outputRank int
 	}
 	fmt.Printf("AGGREGATION CONSTRAINTS width=%dx%d rank=%d clients=%d mode=%s count=%d",
 		inputWidth, outputWidth, rank, clientCount, mode, cs.GetNbConstraints())
+	if mode == "adaptive" {
+		fmt.Printf(" selected=%s", aggregationID(&c))
+	}
 	if outputRank != rank {
 		fmt.Printf(" output_rank=%d", outputRank)
 	}
@@ -222,6 +236,13 @@ func proveAggregationErrorWith(plan, witness, output string, prove proveDecoderA
 
 func proveAggregationError(keys, plan, witness, output string) error {
 	return proveAggregationErrorWith(plan, witness, output, func(c frontend.Circuit, profile *decoderProfile) (groth16.Proof, error) {
+		if strings.HasPrefix(keys, adaptivePrefix) {
+			dir, _, err := adaptiveKeys(keys, c.(*aggregationErrorCircuit))
+			if err != nil {
+				return nil, err
+			}
+			return proveGroth16Profiled(dir, c, profile)
+		}
 		return proveGroth16Profiled(keys, c, profile)
 	})
 }
@@ -233,6 +254,18 @@ func benchmarkResidentAggregationError(keys, plan, witness, output string, repea
 	if err := os.Mkdir(output, 0700); err != nil {
 		return err
 	}
+	var pinned string
+	if strings.HasPrefix(keys, adaptivePrefix) {
+		_, c, err := loadAggregationErrorPlan(plan)
+		if err != nil {
+			return err
+		}
+		keys, _, err = adaptiveKeys(keys, &c)
+		if err != nil {
+			return err
+		}
+		pinned = aggregationID(&c)
+	}
 	start := time.Now()
 	prover, err := loadGroth16Prover(keys, nil)
 	if err != nil {
@@ -242,7 +275,16 @@ func benchmarkResidentAggregationError(keys, plan, witness, output string, repea
 	for trial := 0; trial <= repeats; trial++ {
 		path := filepath.Join(output, fmt.Sprintf("proof-%d.bin", trial))
 		start := time.Now()
-		if err := proveAggregationErrorWith(plan, witness, path, prover.proveAssignment); err != nil {
+		if err := proveAggregationErrorWith(plan, witness, path, func(a frontend.Circuit, p *decoderProfile) (groth16.Proof, error) {
+			if pinned != "" {
+				c := a.(*aggregationErrorCircuit)
+				selected, err := aggregationErrorForMode("adaptive", len(c.Clients), len(c.Candidate.A)/outputWidth)
+				if err != nil || aggregationID(&selected) != pinned {
+					return nil, fmt.Errorf("resident aggregation shape changed")
+				}
+			}
+			return prover.proveAssignment(a, p)
+		}); err != nil {
 			return err
 		}
 		elapsed := float64(time.Since(start)) / float64(time.Millisecond)
@@ -294,7 +336,7 @@ func checkAggregationError(key string, receipt roundResult, p aggregationErrorPl
 	if err != nil {
 		return candidate, err
 	}
-	if err := verifyGroth16(key, c, proof); err != nil {
+	if err := verifyAggregationKey(key, c, proof); err != nil {
 		return candidate, fmt.Errorf("invalid aggregation error proof: %w", err)
 	}
 	return candidate, nil
