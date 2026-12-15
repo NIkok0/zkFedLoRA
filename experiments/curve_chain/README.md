@@ -41,3 +41,37 @@ The CSV includes median prove time, cumulative process peak RSS, median paired v
 The offline selector chooses recursion only if estimated aggregate savings exceed its added proving cost. Optional throughput models a separate transmission per check, with one key per transmission only under --cold-key. Use --include-setup to charge one outer setup. It does not predict parallel latency, fit other shapes or enforce a protocol policy.
 
 After the initial sweep, recheck.sh repeats the 50-pair measurement in reverse batch order with the same proofs and keys. reverse.csv contains new verification statistics. Its setup and proving columns refer to the initial sweep. Repeated checks characterize timing noise on one host and are not independent training samples.
+
+<a id="p294"></a>
+
+## P2.9.4
+
+Compare the P2.9.3 public vector with one Poseidon2 digest for prefixes of 4, 8, 16 and 32 nodes. Use a private P2.9.3 directory produced by scale.sh, including raw replay inputs. Both circuits use exactly the same BLS12-377 proofs and inner verification key. Give the digest run a new directory.
+
+```bash
+bash experiments/curve_chain/digest.sh "$PRIVATE/scale" "$PRIVATE/digest"
+bash experiments/curve_chain/verify_digest.sh "$PRIVATE/digest/32/public" "$TRUSTED_SHA256"
+```
+
+Only root.bin (48-byte canonical big-endian BW6-761 scalar), digest.vk and digest.proof are needed for independent verification. Supply the SHA-256 of the two-line GNU sha256sum output for root.bin then digest.vk from an independent trusted source. Never trust a pin just because it accompanies a proof. Each batch size has a separate experimental setup. Retain the raw updates, factors and private replay only in private storage.
+
+### What a verifier learns
+
+The outer circuit verifies an ordered vector of proofs under one fixed key. It range-checks each private BLS scalar and exposes only the Poseidon2 Merkle–Damgård digest over BW6-761 scalars. Its fixed-length input consists of the domain string zkFedLoRA/v1/27601/v_proj/64/5 as a big-endian integer, batch length and one packed block per position. For zero-based position i the block is
+
+```text
+authorization + 2^253 * (round * 65536 + position * 256 + parent)
+round = 2 + floor(i / 5)
+position = i mod 5
+parent = 255 for the root at position 4, otherwise 4
+```
+
+Every block fits without reduction. The domain, batch length and slot tags are circuit constants. The host independently rebuilds expected roots from the pinned replay, checking BN254 references, BLS authorizations and equality between group outputs and corresponding root inputs for complete rounds. digest_check.sh compares each expected root against the public value. The prefix may stop partway through a round. The circuit commits to topology and order but cannot open the inner authorization to check factor equality on its own. The expected root and key therefore remain trust inputs. A prover-selected root proves no particular training schedule. This does not prove local training or continuity between rounds.
+
+### Measurement
+
+digest.csv reports both the original vector run and fresh digest run. Proving medians use three samples per shape from separate runs, so differences include machine variation. Verification directly alternates the two serialized outer proofs with loaded keys and decoded inputs in memory for 50 pairs per shape, then repeats in reverse shape order. Timings include public witness construction, canonical proof decoding and verification. They exclude reconstruction of the trusted root.
+
+The warm byte model adds the proof to fixed-width BW6 public elements (48 bytes each). The cold model adds the serialized key once. For an optimized baseline, vector_compact_B counts 32 bytes per BLS authorization before lifting into BW6. vector_json_B counts the actual previous JSON encoding. These exclude transport framing and fingerprints. Where verifiers already have the full statement and keys, both methods need transmit only the proof.
+
+Negative controls retain the expected root while swapping or duplicating proof/authorization pairs, substituting a later round when available or changing the proof alone. A shorter-prefix digest tests an omitted tail against the fixed-length circuit. A noncanonical scalar is tested even with a recomputed digest. Independent verification also checks a changed root and mutated, truncated and extended proof frames.
