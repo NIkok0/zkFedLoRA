@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"math/big"
 	"os"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -21,8 +23,8 @@ import (
 )
 
 type chainTree struct {
-	Auth  [5]frontend.Variable `gnark:",public"`
-	Proof [5]rec.Proof[sw.G1Affine, sw.G2Affine]
+	Auth  []frontend.Variable `gnark:",public"`
+	Proof []rec.Proof[sw.G1Affine, sw.G2Affine]
 	Key   rec.VerifyingKey[sw.G1Affine, sw.G2Affine, sw.GT] `gnark:"-"`
 }
 
@@ -66,9 +68,17 @@ func read292(id ecc.ID, raw []byte) (groth16.Proof, error) {
 }
 
 func public292(t *testing.T) chainTree {
-	var a chainTree
+	n := 5
+	if v := os.Getenv("SCALE293"); v != "" {
+		size, err := strconv.Atoi(v)
+		if err != nil || !slices.Contains([]int{1, 2, 3, 4, 8, 16, 32}, size) {
+			t.Fatal("invalid scale")
+		}
+		n = size
+	}
+	a := chainTree{Auth: make([]frontend.Variable, n), Proof: make([]rec.Proof[sw.G1Affine, sw.G2Affine], n)}
 	var auth []string
-	if err := readRoundJSON("auth.json", 2048, &auth); err != nil || len(auth) != 5 {
+	if err := readRoundJSON("auth.json", 4096, &auth); err != nil || len(auth) != n {
 		t.Fatal("invalid authorizations", err)
 	}
 	for i, s := range auth {
@@ -112,7 +122,7 @@ func TestOuter292(t *testing.T) {
 		fmt.Println(stage, elapsed, "peakKiB", rss)
 		start = time.Now()
 	}
-	cs, err := frontend.Compile(field, r1cs.NewBuilder, &chainTree{Key: a.Key})
+	cs, err := frontend.Compile(field, r1cs.NewBuilder, &chainTree{Key: a.Key, Auth: make([]frontend.Variable, len(a.Auth)), Proof: make([]rec.Proof[sw.G1Affine, sw.G2Affine], len(a.Auth))})
 	check(err)
 	fmt.Println("outer constraints", cs.GetNbConstraints(), "public", cs.GetNbPublicVariables()-1)
 	mark("compile")
@@ -121,29 +131,47 @@ func TestOuter292(t *testing.T) {
 	check(cs.IsSolved(full))
 	mark("solve")
 	bad := a
-	bad.Proof[1], bad.Proof[0] = bad.Proof[0], bad.Proof[1]
+	bad.Proof = slices.Clone(a.Proof)
+	bad.Auth = slices.Clone(a.Auth)
+	if len(a.Auth) > 1 {
+		bad.Proof[1], bad.Proof[0] = bad.Proof[0], bad.Proof[1]
+	} else {
+		bad.Auth[0] = 0
+	}
 	invalid, err := frontend.NewWitness(&bad, field)
 	check(err)
 	if cs.IsSolved(invalid) == nil {
-		t.Fatal("private proof swap accepted")
+		t.Fatal("wrong statement/proof pairing accepted")
 	}
 	bad = a
+	bad.Auth = slices.Clone(a.Auth)
 	bad.Auth[0] = new(big.Int).Add(a.Auth[0].(*big.Int), inner292.ScalarField())
 	invalid, err = frontend.NewWitness(&bad, field)
 	check(err)
 	if cs.IsSolved(invalid) == nil {
 		t.Fatal("scalar alias accepted")
 	}
-	mark("rejected proof swap and scalar alias")
+	mark("rejected mismatch and scalar alias")
 	pk, key, err := groth16.Setup(cs)
 	check(err)
 	mark("setup")
 	check(save("outer.vk", key))
-	start = time.Now()
-	proof, err := groth16.Prove(cs, pk, full)
+	reps := 1
+	if os.Getenv("SCALE293") != "" {
+		reps = 3
+	}
+	pub, err := full.Public()
 	check(err)
-	mark("prove")
-	check(save("outer.proof", proof))
+	for i := 0; i < reps; i++ {
+		start = time.Now()
+		proof, err := groth16.Prove(cs, pk, full)
+		check(err)
+		mark("prove")
+		check(groth16.Verify(proof, key, pub))
+		if i == 0 {
+			check(save("outer.proof", proof))
+		}
+	}
 }
 
 func TestVerify292(t *testing.T) {
@@ -175,26 +203,34 @@ func TestVerify292(t *testing.T) {
 	check(outer(&a, raw))
 	for i := range a.Auth {
 		changed := a
-		changed.Auth[i] = a.Auth[(i+1)%5]
+		changed.Auth = slices.Clone(a.Auth)
+		if len(a.Auth) > 1 {
+			changed.Auth[i] = a.Auth[(i+1)%len(a.Auth)]
+		} else {
+			changed.Auth[i] = 0
+		}
 		if outer(&changed, raw) == nil {
 			t.Fatal("accepted substituted input", i)
 		}
 	}
+	if len(raw) == 0 {
+		t.Fatal("empty proof")
+	}
 	bad := bytes.Clone(raw)
-	bad[10] ^= 1
+	bad[len(raw)/2] ^= 1
 	for _, data := range [][]byte{bad, raw[:len(raw)-1], append(bytes.Clone(raw), 0)} {
 		if outer(&a, data) == nil {
 			t.Fatal("accepted changed proof")
 		}
 	}
-	fmt.Println("verified outer, rejected five input changes and three proof changes")
+	fmt.Println("verified outer, rejected", len(a.Auth), "input changes and three proof changes")
 	if mode == "verify" {
 		return
 	}
 	key := groth16.NewVerifyingKey(inner292)
 	check(load("inner.vk", key))
-	var proofs [5][]byte
-	var plans [5]aggregationErrorCircuit
+	proofs := make([][]byte, len(a.Auth))
+	plans := make([]aggregationErrorCircuit, len(a.Auth))
 	size := 0
 	for i := range proofs {
 		proofs[i], err = os.ReadFile(fmt.Sprintf("inner%d.proof", i))
@@ -205,7 +241,7 @@ func TestVerify292(t *testing.T) {
 		plans[i].Authorization = a.Auth[i]
 	}
 	fmt.Println("payload", size, len(raw))
-	five := func() {
+	direct := func() {
 		for i := range proofs {
 			w, e := frontend.NewWitness(&plans[i], inner292.ScalarField(), frontend.PublicOnly())
 			check(e)
@@ -216,14 +252,14 @@ func TestVerify292(t *testing.T) {
 	}
 	one := func() { check(outer(&a, raw)) }
 	elapsed := func(fn func()) int64 { start := time.Now(); fn(); return time.Since(start).Nanoseconds() }
-	five()
+	direct()
 	one()
 	for i := range 50 {
 		var x, y int64
 		if i%2 == 0 {
-			x, y = elapsed(five), elapsed(one)
+			x, y = elapsed(direct), elapsed(one)
 		} else {
-			y, x = elapsed(one), elapsed(five)
+			y, x = elapsed(one), elapsed(direct)
 		}
 		fmt.Println("PAIR", i, x, y)
 	}

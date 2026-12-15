@@ -41,7 +41,7 @@ func assignment377(t *testing.T, i int) aggregationErrorCircuit {
 			t.Fatal(e)
 		}
 	}
-	node := fmt.Sprintf("2-v_proj-%d", i)
+	node := fmt.Sprintf("%d-v_proj-%d", 2+i/5, i%5)
 	plan, c, err := loadAggregationErrorPlan(node + ".plan")
 	check(err)
 	c.LowRank = true
@@ -90,14 +90,23 @@ func TestInner292(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	var a [5]aggregationErrorCircuit
-	var auth [5]string
+	n := 5
+	if os.Getenv("SCALE293") == "32" {
+		n = 32
+	}
+	a := make([]aggregationErrorCircuit, n)
+	auth := make([]string, n)
+	seen := map[string]bool{}
 	for i := range a {
 		a[i] = assignment377(t, i)
 		x := a[i].Authorization.(fr377.Element)
 		auth[i] = x.String()
+		if seen[auth[i]] {
+			t.Fatal("duplicate authorization")
+		}
+		seen[auth[i]] = true
 	}
-	fmt.Println("25 adapter references matched")
+	fmt.Println(5*n, "adapter references matched")
 	c, err := aggregationErrorForMode("low-rank", 4, 5)
 	check(err)
 	field := inner292.ScalarField()

@@ -11,5 +11,5 @@ actual=$(cd "$work" && sha256sum auth.json outer.vk | sha256sum | cut -d' ' -f1)
 cd "$(dirname "$0")/../../proof"
 go test -c -tags zkfed_width64,zkfed_packed_statement,zkfed_sequence8,zkfed_rank5 -o "$work/verify" .
 cd "$work"
-CHAIN292=verify ./verify -test.run '^TestVerify292$' -test.v | tee verify.log
+SCALE293="${3:-}" CHAIN292=verify ./verify -test.run '^TestVerify292$' -test.v | tee verify.log
 grep -q '^--- PASS: TestVerify292 ' verify.log

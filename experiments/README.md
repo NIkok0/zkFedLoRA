@@ -29,6 +29,7 @@
 | P2.8.3–4 | 资源约束和切换开销怎样影响选择？ | [静态调度](scheduler/USAGE.md) · [在线调度](scheduler/ONLINE.md) |
 | P2.9.1 | 如何把同一把验证密钥下的五份证明压缩成一份？ | [递归复现](recursive_tree/) · [外层电路](../proof/recursive_tree_test.go) |
 | P2.9.2 | 换用 BLS12-377 → BW6-761 后，五合一递归的生成和验证成本如何变化？ | [曲线链复现](curve_chain/) · [外层电路](../proof/curve_outer_test.go) |
+| P2.9.3 | 批量多大时递归能节省通信或验证时间？ | [规模实验](curve_chain/README.md#p293) · [离线选择器](curve_chain/choose.py) |
 
 ## 从零重跑
 
