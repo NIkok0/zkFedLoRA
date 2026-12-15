@@ -1,0 +1,188 @@
+//go:build zkfed_width64 && zkfed_rank5 && zkfed_packed_statement
+
+package main
+
+import (
+	"fmt"
+	"math/big"
+	"os"
+	"testing"
+	"time"
+
+	bls "github.com/consensys/gnark-crypto/ecc/bls12-377/fr"
+	"github.com/consensys/gnark/backend/groth16"
+	"github.com/consensys/gnark/frontend"
+	"github.com/consensys/gnark/frontend/cs/r1cs"
+	sw "github.com/consensys/gnark/std/algebra/native/sw_bls12377"
+	"github.com/consensys/gnark/std/hash/poseidon2"
+	"github.com/consensys/gnark/std/math/emulated"
+	rec "github.com/consensys/gnark/std/recursion/groth16"
+	"zkfedlora/proof/internal/processmetrics"
+)
+
+type tree295 struct {
+	Root   frontend.Variable `gnark:",public"`
+	Rows   [10][width295]frontend.Variable
+	Proofs [10]rec.Proof[sw.G1Affine, sw.G2Affine]
+	Key    rec.VerifyingKey[sw.G1Affine, sw.G2Affine, sw.GT] `gnark:"-"`
+	Ablate bool                                              `gnark:"-"`
+}
+
+func (c *tree295) Define(api frontend.API) error {
+	h, err := poseidon2.New(api)
+	if err != nil {
+		return err
+	}
+	h.Write(domain294(), len(c.Rows))
+	v, err := rec.NewVerifier[sw.ScalarField, sw.G1Affine, sw.G2Affine, sw.GT](api)
+	if err != nil {
+		return err
+	}
+	f, err := emulated.NewField[sw.ScalarField](api)
+	if err != nil {
+		return err
+	}
+	for i, row := range c.Rows {
+		h.Write(api.Add(slot294(i), row[auth295]))
+		w := rec.Witness[sw.ScalarField]{Public: make([]emulated.Element[sw.ScalarField], width295)}
+		for j, val := range row {
+			x := f.FromBits(api.ToBinary(val, inner292.ScalarField().BitLen())...)
+			f.AssertIsInRange(x)
+			w.Public[j] = *x
+		}
+		if err := v.AssertProof(c.Key, c.Proofs[i], w, rec.WithSubgroupCheck()); err != nil {
+			return err
+		}
+	}
+	api.AssertIsEqual(h.Sum(), c.Root)
+	if c.Ablate {
+		return nil
+	}
+	for start := 0; start < len(c.Rows); start += 5 {
+		root := c.Rows[start+4]
+		api.AssertIsEqual(root[base295], 0)
+		api.AssertIsEqual(root[weight295], 4)
+		total := root[bound295]
+		for j := 0; j < 4; j++ {
+			group := c.Rows[start+j]
+			api.AssertIsEqual(group[base295], 4*j)
+			api.AssertIsEqual(group[weight295], 1)
+			api.AssertIsEqual(group[output295], root[first295+j])
+			total = api.Add(total, group[bound295])
+		}
+		// Each verified inner radius is 28 bits. The sum cannot wrap in BW6.
+		api.ToBinary(api.Sub(radius295, total), 28)
+	}
+	return nil
+}
+
+func (a *tree295) rehash() {
+	auth := make([]frontend.Variable, len(a.Rows))
+	for i, row := range a.Rows {
+		auth[i] = row[auth295]
+	}
+	a.Root = root294(auth)
+}
+
+func (a *tree295) readNode(t *testing.T, slot, id int) {
+	t.Helper()
+	var vec bls.Vector
+	must295(t, load(fmt.Sprintf("node%d.pub", id), &vec))
+	if len(vec) != width295 {
+		t.Fatal("width")
+	}
+	for j := range vec {
+		a.Rows[slot][j] = vec[j].BigInt(new(big.Int))
+	}
+	raw, err := os.ReadFile(fmt.Sprintf("node%d.proof", id))
+	must295(t, err)
+	p, err := read292(inner292, raw)
+	must295(t, err)
+	a.Proofs[slot], err = rec.ValueOfProof[sw.G1Affine, sw.G2Affine](p)
+	must295(t, err)
+}
+
+func TestTree295(t *testing.T) {
+	if os.Getenv("LINK295") != "outer" {
+		t.Skip("offline")
+	}
+	key := groth16.NewVerifyingKey(inner292)
+	must295(t, load("link.vk", key))
+	vk, err := rec.ValueOfVerifyingKeyFixed[sw.G1Affine, sw.G2Affine, sw.GT](key)
+	must295(t, err)
+	a := tree295{Key: vk}
+	expected := make([]frontend.Variable, len(a.Rows))
+	for i := range a.Rows {
+		a.readNode(t, i, i)
+		z := assignment377(t, i).Authorization.(bls.Element)
+		expected[i] = z.BigInt(new(big.Int))
+	}
+	a.rehash()
+	anchor := root294(expected)
+	if a.Root != anchor {
+		t.Fatal("anchor mismatch")
+	}
+	raw := anchor.Bytes()
+	must295(t, os.WriteFile("root.bin", raw[:], 0600))
+	field := outer292.ScalarField()
+	start := time.Now()
+	mark := func(stage string) {
+		elapsed := time.Since(start)
+		rss, _ := processmetrics.PeakRSSKiB()
+		fmt.Println(stage, elapsed, "peakKiB", rss)
+		start = time.Now()
+	}
+	for _, ablate := range []bool{true, false} {
+		start = time.Now()
+		cs, err := frontend.Compile(field, r1cs.NewBuilder, &tree295{Key: vk, Ablate: ablate})
+		must295(t, err)
+		fmt.Println("ablate", ablate, "constraints", cs.GetNbConstraints(), "public", cs.GetNbPublicVariables()-1)
+		mark("compile")
+		full, err := frontend.NewWitness(&a, field)
+		must295(t, err)
+		must295(t, cs.IsSolved(full))
+		mark("solve")
+		for _, test := range []struct {
+			name     string
+			slot, id int
+		}{
+			{"disconnect", 4, 10}, {"wrong-weight", 4, 11}, {"over-budget", 4, 12}, {"duplicate", 0, 1}, {"cross-round", 0, 5},
+		} {
+			b := a
+			b.readNode(t, test.slot, test.id)
+			b.rehash()
+			if b.Root == a.Root {
+				t.Fatal("unchanged test", test.name)
+			}
+			invalid, err := frontend.NewWitness(&b, field)
+			must295(t, err)
+			err = cs.IsSolved(invalid)
+			if ablate {
+				must295(t, err)
+			} else if err == nil {
+				t.Fatal("accepted", test.name)
+			}
+			fmt.Println(test.name, "recomputed-root accepted", err == nil)
+		}
+		mark("controls")
+		if ablate {
+			continue
+		}
+		pk, out, err := groth16.Setup(cs)
+		must295(t, err)
+		mark("setup")
+		must295(t, save("digest.vk", out))
+		pub, err := full.Public()
+		must295(t, err)
+		for i := 0; i < 3; i++ {
+			start = time.Now()
+			p, err := groth16.Prove(cs, pk, full)
+			must295(t, err)
+			mark("prove")
+			must295(t, groth16.Verify(p, out, pub))
+			if i == 0 {
+				must295(t, save("digest.proof", p))
+			}
+		}
+	}
+}

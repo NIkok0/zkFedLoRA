@@ -91,6 +91,9 @@ func TestInner292(t *testing.T) {
 		}
 	}
 	n := 5
+	if os.Getenv("SCALE293") == "10" {
+		n = 10
+	}
 	if os.Getenv("SCALE293") == "32" {
 		n = 32
 	}

@@ -71,7 +71,7 @@ func public292(t *testing.T) chainTree {
 	n := 5
 	if v := os.Getenv("SCALE293"); v != "" {
 		size, err := strconv.Atoi(v)
-		if err != nil || !slices.Contains([]int{1, 2, 3, 4, 8, 16, 32}, size) {
+		if err != nil || !slices.Contains([]int{1, 2, 3, 4, 8, 10, 16, 32}, size) {
 			t.Fatal("invalid scale")
 		}
 		n = size

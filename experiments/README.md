@@ -31,6 +31,7 @@
 | P2.9.2 | 换用 BLS12-377 → BW6-761 后，五合一递归的生成和验证成本如何变化？ | [曲线链复现](curve_chain/) · [外层电路](../proof/curve_outer_test.go) |
 | P2.9.3 | 批量多大时递归能节省通信或验证时间？ | [规模实验](curve_chain/README.md#p293) · [离线选择器](curve_chain/choose.py) |
 | P2.9.4 | 如何压缩递归证明的公开输入，同时绑定有序节点？ | [摘要实验](curve_chain/README.md#p294) · [外层电路](../proof/curve_digest_test.go) |
+| P2.9.5 | 如何拒绝单独有效但连接、权重或预算错误的聚合子证明？ | [完整树实验](curve_chain/README.md#p295) · [树约束](../proof/curve_tree_test.go) |
 
 ## 从零重跑
 

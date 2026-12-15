@@ -75,3 +75,25 @@ digest.csv reports both the original vector run and fresh digest run. Proving me
 The warm byte model adds the proof to fixed-width BW6 public elements (48 bytes each). The cold model adds the serialized key once. For an optimized baseline, vector_compact_B counts 32 bytes per BLS authorization before lifting into BW6. vector_json_B counts the actual previous JSON encoding. These exclude transport framing and fingerprints. Where verifiers already have the full statement and keys, both methods need transmit only the proof.
 
 Negative controls retain the expected root while swapping or duplicating proof/authorization pairs, substituting a later round when available or changing the proof alone. A shorter-prefix digest tests an omitted tail against the fixed-length circuit. A noncanonical scalar is tested even with a recomputed digest. Independent verification also checks a changed root and mutated, truncated and extended proof frames.
+
+<a id="p295"></a>
+
+## P2.9.5
+
+Run two complete four-group trees from rounds 2 and 3 of the pinned original TinyStories panel. The run rebuilds the local trajectory and both proof systems. It needs the same CPU model cache and toolchains as P2.9.2. Use a fresh private path outside Git.
+
+```bash
+bash experiments/curve_chain/tree.sh "$ROOT" "$PRIVATE/tree"
+bash experiments/curve_chain/verify_digest.sh "$PRIVATE/tree/public" "$TRUSTED_SHA256"
+python experiments/curve_chain/tree.py "$PRIVATE/tree"
+```
+
+The linked inner proof exposes nine scalars to the recursive verifier. The original authorization is followed by four adapter commitments, a candidate commitment, a common weight, the starting ID offset and an integer radius. The circuit reopens the authorization with those commitments under the same Poseidon2 encoding, checks consecutive client IDs and equal weights and enforces threshold = radius squared with a 28-bit radius. This binding assumes collision resistance. Only the final root is public outside recursion. Never distribute private replay files, node metadata or working directories.
+
+The BW6 circuit verifies all ten subproofs with canonical scalars and subgroup checks. For each round it checks four groups of four clients with offsets 0, 4, 8, 12 and weight 1, followed by the root with offset 0 and weight 4. The four group output commitments must equal the respective root inputs. The sum of the five radii must fit floor(16*2^32/500) separately per round. Adding the four group residuals to the weighted root residual cancels the intermediate products, so the triangle inequality gives a sufficient global error bound. This bound may be conservative.
+
+### Controls and interpretation
+
+The ablation uses identical linked subproofs and omits only the tree rules. Both variants rehash each altered batch before testing constraint satisfiability. Tests replace a root input with a sign-flipped factor pair preserving the product, lower all root weights to one, give the root the entire budget, duplicate a group or substitute the next round's group. All substituted proofs are individually verified. The ablation is a solver check. No invalid external proof under the original trusted digest is implied. The separate P2.9.4 baseline uses its original one-scalar inner interface, fresh keys and exactly the same honest root. Its timings are separate runs. Only the linked run includes the extra negative-control subproofs, excluded from the honest timing sum.
+
+Each public directory uses the same verifier format as P2.9.4. Authenticate both the expected root and the correct circuit key independently. The baseline key does not enforce linkage. The trusted root still selects the panel, ordered states, client commitments and output. Neither scheme proves local SGD, inter-round state transitions or completeness of any rounds outside the two selected trees. Experimental single-party setup only.
