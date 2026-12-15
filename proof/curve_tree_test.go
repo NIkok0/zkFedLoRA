@@ -20,12 +20,16 @@ import (
 	"zkfedlora/proof/internal/processmetrics"
 )
 
+type key295 = rec.VerifyingKey[sw.G1Affine, sw.G2Affine, sw.GT]
+
 type tree295 struct {
-	Root   frontend.Variable `gnark:",public"`
-	Rows   [10][width295]frontend.Variable
-	Proofs [10]rec.Proof[sw.G1Affine, sw.G2Affine]
-	Key    rec.VerifyingKey[sw.G1Affine, sw.G2Affine, sw.GT] `gnark:"-"`
-	Ablate bool                                              `gnark:"-"`
+	Mode    string            `gnark:"-"`
+	RootKey key295            `gnark:"-"`
+	Root    frontend.Variable `gnark:",public"`
+	Rows    [10][width295]frontend.Variable
+	Proofs  [10]rec.Proof[sw.G1Affine, sw.G2Affine]
+	Key     key295 `gnark:"-"`
+	Ablate  bool   `gnark:"-"`
 }
 
 func (c *tree295) Define(api frontend.API) error {
@@ -44,13 +48,14 @@ func (c *tree295) Define(api frontend.API) error {
 	}
 	for i, row := range c.Rows {
 		h.Write(api.Add(slot294(i), row[auth295]))
-		w := rec.Witness[sw.ScalarField]{Public: make([]emulated.Element[sw.ScalarField], width295)}
-		for j, val := range row {
+		inputs, key := c.publicInputs(api, i)
+		w := rec.Witness[sw.ScalarField]{Public: make([]emulated.Element[sw.ScalarField], len(inputs))}
+		for j, val := range inputs {
 			x := f.FromBits(api.ToBinary(val, inner292.ScalarField().BitLen())...)
 			f.AssertIsInRange(x)
 			w.Public[j] = *x
 		}
-		if err := v.AssertProof(c.Key, c.Proofs[i], w, rec.WithSubgroupCheck()); err != nil {
+		if err := v.AssertProof(key, c.Proofs[i], w, rec.WithSubgroupCheck()); err != nil {
 			return err
 		}
 	}
@@ -88,11 +93,14 @@ func (a *tree295) readNode(t *testing.T, slot, id int) {
 	t.Helper()
 	var vec bls.Vector
 	must295(t, load(fmt.Sprintf("node%d.pub", id), &vec))
-	if len(vec) != width295 {
+	if a.Mode != "" {
+		a.expand296(t, slot, vec)
+	} else if len(vec) != width295 {
 		t.Fatal("width")
-	}
-	for j := range vec {
-		a.Rows[slot][j] = vec[j].BigInt(new(big.Int))
+	} else {
+		for j := range vec {
+			a.Rows[slot][j] = vec[j].BigInt(new(big.Int))
+		}
 	}
 	raw, err := os.ReadFile(fmt.Sprintf("node%d.proof", id))
 	must295(t, err)
@@ -106,11 +114,26 @@ func TestTree295(t *testing.T) {
 	if os.Getenv("LINK295") != "outer" {
 		t.Skip("offline")
 	}
-	key := groth16.NewVerifyingKey(inner292)
-	must295(t, load("link.vk", key))
-	vk, err := rec.ValueOfVerifyingKeyFixed[sw.G1Affine, sw.G2Affine, sw.GT](key)
-	must295(t, err)
-	a := tree295{Key: vk}
+	fixed := func(path string) key295 {
+		key := groth16.NewVerifyingKey(inner292)
+		must295(t, load(path, key))
+		vk, err := rec.ValueOfVerifyingKeyFixed[sw.G1Affine, sw.G2Affine, sw.GT](key)
+		must295(t, err)
+		return vk
+	}
+	shape := tree295{Mode: os.Getenv("COMPACT296")}
+	switch shape.Mode {
+	case "":
+		shape.Key = fixed("link.vk")
+	case "packed":
+		shape.Key = fixed("key5.vk")
+	case "split":
+		shape.Key = fixed("key1.vk")
+		shape.RootKey = fixed("key4.vk")
+	default:
+		t.Fatal("unknown shape")
+	}
+	a := shape
 	expected := make([]frontend.Variable, len(a.Rows))
 	for i := range a.Rows {
 		a.readNode(t, i, i)
@@ -134,7 +157,8 @@ func TestTree295(t *testing.T) {
 	}
 	for _, ablate := range []bool{true, false} {
 		start = time.Now()
-		cs, err := frontend.Compile(field, r1cs.NewBuilder, &tree295{Key: vk, Ablate: ablate})
+		shape.Ablate = ablate
+		cs, err := frontend.Compile(field, r1cs.NewBuilder, &shape)
 		must295(t, err)
 		fmt.Println("ablate", ablate, "constraints", cs.GetNbConstraints(), "public", cs.GetNbPublicVariables()-1)
 		mark("compile")

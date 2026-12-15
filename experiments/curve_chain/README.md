@@ -97,3 +97,28 @@ The BW6 circuit verifies all ten subproofs with canonical scalars and subgroup c
 The ablation uses identical linked subproofs and omits only the tree rules. Both variants rehash each altered batch before testing constraint satisfiability. Tests replace a root input with a sign-flipped factor pair preserving the product, lower all root weights to one, give the root the entire budget, duplicate a group or substitute the next round's group. All substituted proofs are individually verified. The ablation is a solver check. No invalid external proof under the original trusted digest is implied. The separate P2.9.4 baseline uses its original one-scalar inner interface, fresh keys and exactly the same honest root. Its timings are separate runs. Only the linked run includes the extra negative-control subproofs, excluded from the honest timing sum.
 
 Each public directory uses the same verifier format as P2.9.4. Authenticate both the expected root and the correct circuit key independently. The baseline key does not enforce linkage. The trusted root still selects the panel, ordered states, client commitments and output. Neither scheme proves local SGD, inter-round state transitions or completeness of any rounds outside the two selected trees. Experimental single-party setup only.
+
+<a id="p296"></a>
+
+## P2.9.6
+
+Run a matched three-way comparison on the same two complete trees as P2.9.5. Use the same model cache, Go and training dependencies and a fresh private directory.
+
+```bash
+bash experiments/curve_chain/compact.sh "$ROOT" "$PRIVATE/compact"
+python experiments/curve_chain/compact.py "$PRIVATE/compact"
+bash experiments/curve_chain/verify_digest.sh "$PRIVATE/compact/split/public" "$TRUSTED_SHA256"
+```
+
+The reference uses the original linked circuit. The packed circuit uses one verification key for all roles. The split circuit fixes a group key and a root key in the outer circuit, choosing by position. All three expose only the same ordered digest to the final verifier. The verification key for the intended circuit and the expected root must be authenticated together. A matching digest alone cannot select the policy. Do not distribute private node files.
+
+| Node interface | Authorization | Metadata | Adapter commitments |
+| --- | --- | --- | --- |
+| Reference | 1 | 3 | Four inputs and one output |
+| Packed | 1 | 1 | Four inputs and one output |
+| Split group | 1 | 1 | Group output |
+| Split root | 1 | 1 | Four group inputs |
+
+Metadata uses radius in bits 0–27, weight in bits 28–43 and ID offset in bits 44–47. The inner circuit decomposes a 48-bit scalar. The outer circuit range-checks each component before recomposition and checks the canonical scalar for the recursive verifier. This encoding assumes the fixed 16-client policy. Both compact circuits still check the original complete authorization against the local private factors. Only commitments needed for a parent-child equality travel across the split interface. The outer circuit fixes unused local entries to zero and enforces the P2.9.5 connections, ID offsets, weights and per-round budgets.
+
+Each compact run rejects isolated changes to the metadata fields, a bit above the encoding and one exposed commitment for representative group and root assignments. Each outer run repeats the five recomputed-root solver controls with tree checks disabled then enabled. The honest outer proof is produced three times and verified, then the first proof is checked from its public directory. Timings are sequential single-host samples. Outer tests run split, packed, then reference. The split inner setup total charges both keys. Honest inner totals exclude the three extra proof fixtures. Peak RSS is for the outer process including the solver ablation. The experiment tests fixed-shape linkage, not local SGD or inter-round state continuity.
