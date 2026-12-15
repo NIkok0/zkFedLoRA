@@ -28,6 +28,7 @@
 | P2.8.1–2 | 相同更新和输出下，直接证明与分层证明的代价如何？ | [配对成本](flat_vs_tree/) · [固定 CPU 并行](parallel_tree/) |
 | P2.8.3–4 | 资源约束和切换开销怎样影响选择？ | [静态调度](scheduler/USAGE.md) · [在线调度](scheduler/ONLINE.md) |
 | P2.9.1 | 如何把同一把验证密钥下的五份证明压缩成一份？ | [递归复现](recursive_tree/) · [外层电路](../proof/recursive_tree_test.go) |
+| P2.9.2 | 换用 BLS12-377 → BW6-761 后，五合一递归的生成和验证成本如何变化？ | [曲线链复现](curve_chain/) · [外层电路](../proof/curve_outer_test.go) |
 
 ## 从零重跑
 
@@ -49,4 +50,4 @@
 - **动态策略与协议成本** [adaptive](tinystories_adaptive/) · [mandatory](tinystories_mandatory/) · [dynamic_loop](tinystories_dynamic_loop/) · [dynamic_panel](tinystories_dynamic_panel/) · [protocol_cost](tinystories_protocol_cost/) · [bundle](tinystories_bundle/)
 - **紧凑证明与消融** [fold](tinystories_fold/) · [bridge](tinystories_bridge/) · [resident_compact](tinystories_resident_compact/) · [compact_chain](tinystories_compact_chain/) · [ablation](tinystories_ablation/) · [proof_scaling](proof_scaling/)
 - **聚合电路** [aggregation_scale](aggregation_scale/) · [aggregation_width_panel](aggregation_width_panel/) · [adaptive_crossover](adaptive_crossover/) · [backend_selector](backend_selector/) · [block_gram](block_gram/)
-- **分层、调度与递归** [hierarchical](hierarchical/) · [hierarchical_loop](hierarchical_loop/) · [hierarchical_proofs](hierarchical_proofs/) · [flat_vs_tree](flat_vs_tree/) · [parallel_tree](parallel_tree/) · [scheduler](scheduler/) · [recursive_tree](recursive_tree/)
+- **分层、调度与递归** [hierarchical](hierarchical/) · [hierarchical_loop](hierarchical_loop/) · [hierarchical_proofs](hierarchical_proofs/) · [flat_vs_tree](flat_vs_tree/) · [parallel_tree](parallel_tree/) · [scheduler](scheduler/) · [recursive_tree](recursive_tree/) · [curve_chain](curve_chain/)

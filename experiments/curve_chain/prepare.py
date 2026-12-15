@@ -1,0 +1,33 @@
+"""Reconstruct round two from the matched original-panel trajectory."""
+import math
+import json
+import sys
+from pathlib import Path
+
+from numeric import compress, product, squared
+from chain import plans, write, digest, require, TAU, STEP
+
+
+def prepare(d):
+    src = Path(__file__).resolve().parents[1]/'hierarchical_proofs/panels/original-27601'
+    b = json.loads((src/'bundle.json').read_text())
+    require(digest(b['anchor']) == (src/'pin').read_text().strip(), 'anchor')
+    groups,_ = plans(b['anchor'], b['schedule'], d)
+    r = json.loads((d/'raw/27601-mid5-2.json').read_text())
+    require(r['threshold']==TAU and digest(r['final'])==b['anchor']['rounds'][1]['after'], 'candidate')
+    xs, y = r['clients']['v_proj'], r['final']['v_proj']
+    sums = [sum(map(product,xs[j:j+4])) for j in range(0,16,4)]
+    mid = [compress(s,4,5) for s in sums]
+    errors = [squared(s-4*product(m)) for s,m in zip(sums,mid)]
+    errors.append(squared(4*sum(map(product,mid))-16*product(y)))
+    require(squared(sum(sums)-16*product(y)) <= TAU, 'exact residual')
+    require([(math.isqrt(e-1)//STEP+1) if e else 0 for e in errors]
+            == b['schedule'][1]['v_proj']['units'], 'budget')
+    for i,c in enumerate(mid+[y]):
+        node = f'2-v_proj-{i}'
+        require(node in groups['5-5'], 'shape')
+        write(d/(node+'.private'),dict(clients=mid if i==4 else xs[4*i:4*i+4],candidate=c))
+
+
+if __name__ == '__main__':
+    prepare(Path(sys.argv[1]))
