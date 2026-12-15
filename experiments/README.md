@@ -1,0 +1,52 @@
+# zkFedLoRA 实验导航
+
+从仓库根目录运行命令。已有目录名和相对路径保持不变，便于复用原始脚本、模型清单和证明绑定信息。
+
+## 先选验证范围
+
+| 目标 | 命令 | 依赖与范围 |
+|---|---|---|
+| 轻量参考层 | `python -m zkfedlora` | Python 3.10+，合成数据 |
+| 单元测试与历史表格检查 | `bash experiments/check.sh tests` | Python、NumPy、Bash。按目录隔离同名测试模块 |
+| 复验仓库内的聚合证明 | `bash experiments/check.sh proofs` | Python 标准库、Bash、Go，首次构建需要下载模块。包括 P2.7.6 的单组与六组实验、P2.8.1 配对与同机对照、P2.8.2 并行结果 |
+| 检查调度策略 | `python experiments/scheduler/schedule.py --memory-mib 4096 --rounds 8` | 输出可选方案与代价估计 |
+| 复验递归证明 | [P2.9.1 独立验证说明](recursive_tree/README.md) | 另需外层证明、验证密钥和从可信渠道取得的密钥指纹 |
+
+公开复验使用可信版本中的锚点和验证密钥摘要，不读取本地训练因子。配对实验重复检查同一批分层证明，不能把每次调用的证明数简单相加。历史计时、NLL 和内存统计不属于密码学证明的结论。
+
+## 研究主线
+
+| 阶段 | 要回答的问题 | 复现入口 |
+|---|---|---|
+| 参考实现 | 如何核对 Q16 前向、梯度和更新？ | [VeriLoRA 基线](../baselines/verilora/README.md) · [Python 参考层](../zkfedlora/layer.py) · [Groth16](../proof/README.md) |
+| Decoder 与 FL | 如何绑定训练、客户端准入和跨轮状态？ | [训练](../proof/DECODER_TRAINING.md) · [联邦轮次](../proof/DECODER_FL_ROUND.md) · [跨轮审计](../proof/DECODER_FL_CHAIN.md) |
+| TinyStories-1M | 如何生成真实 LoRA 更新并检验聚合误差？ | [联邦实验代码](../zkfedlora/tinystories_federated_bench.py) · [聚合闭环](../zkfedlora/tinystories_aggregation_loop.py) · [误差电路](../proof/aggregation_error.go) |
+| P2.1–P2.3 | 如何降低矩阵开口和跨层连接成本？ | [折叠开口](tinystories_fold/) · [紧凑连接](tinystories_bridge/) · [常驻证明器](tinystories_resident_compact/) |
+| P2.4–P2.6 | 动态 Rank 与证明规模如何影响成本？ | [动态证明链](tinystories_compact_chain/) · [配对消融](tinystories_ablation/) · [规模测试](proof_scaling/) |
+| P2.7 | Dense 和 Gram 在哪些形状下各有优势？ | [宽度](aggregation_width_panel/) · [交叉点](adaptive_crossover/) · [选择器](backend_selector/) · [分块 Gram](block_gram/) |
+| P2.7.5–6 | 分层误差预算能否连续通过八轮？ | [分层预算](hierarchical/) · [数值轨迹](hierarchical_loop/) · [单组证明](hierarchical_proofs/) · [双面板复验](hierarchical_proofs/panels/) |
+| P2.8.1–2 | 相同更新和输出下，直接证明与分层证明的代价如何？ | [配对成本](flat_vs_tree/) · [固定 CPU 并行](parallel_tree/) |
+| P2.8.3–4 | 资源约束和切换开销怎样影响选择？ | [静态调度](scheduler/USAGE.md) · [在线调度](scheduler/ONLINE.md) |
+| P2.9.1 | 如何把同一把验证密钥下的五份证明压缩成一份？ | [递归复现](recursive_tree/) · [外层电路](../proof/recursive_tree_test.go) |
+
+## 从零重跑
+
+- Go 工具链版本和 gnark 依赖以 [go.mod](../proof/go.mod) 为准。CPU 训练可参考本次环境的 Python 3.12、NumPy 2.3.5、PyTorch 2.10.0+cpu、Transformers 4.57.6。并行实验使用 Linux、taskset、procfs 和至少 8 个可用逻辑 CPU。
+- 用[模型与语料清单](tinystories_alignment_long_horizon/environment.json)核对版本和哈希。训练脚本中的 ROOT 指向包含 tiny-stories-1m 的父目录。每次运行使用仓库外全新工作目录，保留生成的私有输入与密钥在本地。
+- 先读阶段说明。部分训练与统计脚本会覆盖目录中的结果表。只想验证现有数据时使用上面的 check.sh。调度实跑和递归证明包按各阶段说明单独生成。
+- P2.7.6 以后的聚合实验验证给定客户端承诺和候选输出间的误差界。该结论依赖可信锚点，不能单独证明本地 SGD、数据来源或 SVD 最优性。
+
+## 全部实验目录
+
+早期目录有些只保存结果，生成器集中在 [zkfedlora](../zkfedlora/) 和 [proof](../proof/) 下。下表按用途收录当前实验目录，点击目录名查看原始文件。
+
+- **CPU 与常驻证明器** [phase5_cpu](phase5_cpu/) · [phase5_profile](phase5_profile/) · [resident_prover](resident_prover/) · [resident_longrun](resident_longrun/)
+- **Decoder 结构** [baselines](decoder_baselines/) · [constraints](decoder_constraints/) · [scaling](decoder_scaling/) · [rank](decoder_rank/) · [width](decoder_width/) · [sequence](decoder_sequence/) · [extended_sequence](decoder_extended_sequence/) · [local_steps](decoder_local_steps/)
+- **Decoder 语句与连接** [statement](decoder_statement/) · [bridge](decoder_bridge/) · [bridge_sponge](decoder_bridge_sponge/) · [fixed_base](decoder_fixed_base/) · [fixed_rank](decoder_fixed_rank/) · [fixed_width](decoder_fixed_width/) · [packing](decoder_packing/) · [packed_trace](decoder_packed_trace/) · [round_parallel](decoder_round_parallel/) · [round_parameter_reuse](decoder_round_parameter_reuse/)
+- **TinyStories 训练和聚合** [federated](tinystories_federated/) · [projection](tinystories_projection/) · [joint_projection](tinystories_joint_projection/) · [sequence](tinystories_sequence/) · [layout](tinystories_layout/) · [aggregation_loop](tinystories_aggregation_loop/) · [aggregation_error](tinystories_aggregation_error/) · [aggregation_scaling](tinystories_aggregation_scaling/)
+- **因子对齐与 SVD** [factor_alignment](tinystories_factor_alignment/) · [alignment_long_horizon](tinystories_alignment_long_horizon/) · [alignment_replication](tinystories_alignment_replication/) · [svd_chain](tinystories_svd_chain/)
+- **Rank 选择与转换** [value_rank](tinystories_value_rank/) · [minimum_rank](tinystories_minimum_rank/) · [minimum_policy](tinystories_minimum_policy/) · [rank_adaptive](tinystories_rank_adaptive/) · [rank_frontier](tinystories_rank_frontier/) · [rank_lift](tinystories_rank_lift/) · [rank_transition](tinystories_rank_transition/) · [rank9_chain](tinystories_rank9_chain/) · [joint9](tinystories_joint9/) · [split9](tinystories_split9/)
+- **动态策略与协议成本** [adaptive](tinystories_adaptive/) · [mandatory](tinystories_mandatory/) · [dynamic_loop](tinystories_dynamic_loop/) · [dynamic_panel](tinystories_dynamic_panel/) · [protocol_cost](tinystories_protocol_cost/) · [bundle](tinystories_bundle/)
+- **紧凑证明与消融** [fold](tinystories_fold/) · [bridge](tinystories_bridge/) · [resident_compact](tinystories_resident_compact/) · [compact_chain](tinystories_compact_chain/) · [ablation](tinystories_ablation/) · [proof_scaling](proof_scaling/)
+- **聚合电路** [aggregation_scale](aggregation_scale/) · [aggregation_width_panel](aggregation_width_panel/) · [adaptive_crossover](adaptive_crossover/) · [backend_selector](backend_selector/) · [block_gram](block_gram/)
+- **分层、调度与递归** [hierarchical](hierarchical/) · [hierarchical_loop](hierarchical_loop/) · [hierarchical_proofs](hierarchical_proofs/) · [flat_vs_tree](flat_vs_tree/) · [parallel_tree](parallel_tree/) · [scheduler](scheduler/) · [recursive_tree](recursive_tree/)

@@ -8,10 +8,11 @@ import math
 from pathlib import Path
 
 from chain import require, write, digest, batch, plans, SHAPES, LAYERS, TAU, STEP
-from numeric import product, compress, squared
 
 
 def prepare(d, panel=None, seed=27601, *, inputs_only=False):
+    from numeric import product, compress, squared
+
     require(panel in (None, 'original', 'confirmation') and seed in range(27601, 27604)
             and (panel or seed == 27601), 'unknown trajectory')
     base = Path(__file__).resolve().parents[1]/'hierarchical_loop'

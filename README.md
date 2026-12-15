@@ -1,14 +1,17 @@
 # zkFedLoRA
 
-zkFedLoRA 研究联邦 LoRA 微调的零知识验证。当前实现包含同一整数语义下的 **CPU 训练参考层、单层 Groth16 dense 与低秩基线，以及 LoRA 矩阵关系的 Sumcheck 与 IPA 开口实验**。单层 Groth16 证明将前向、梯度、舍入与一次 SGD 绑定到同一格式的公开训练语句和最终 adapter 摘要。矩阵图实验将承诺式 Sumcheck 和隐藏批量开口组成一份可独立验证的证明。
+zkFedLoRA 研究联邦 LoRA 微调的零知识验证，涵盖 Q16 训练、Dense 与 Gram 聚合误差证明、分层预算、资源调度，以及五合一 Groth16 递归验证。
+
+**[实验导航与复现指南](experiments/README.md)** · [分层联邦证明](experiments/hierarchical_proofs/panels/) · [在线调度](experiments/scheduler/ONLINE.md) · [递归验证](experiments/recursive_tree/)
 
 ## 运行
 
-Python 3.10+，无第三方依赖。从本项目根目录运行：
+Python 3.10+ 可运行参考演示。完整 Python 测试另需 NumPy。公开证明复验需要 Bash 和 [Go 工具链](proof/go.mod)，无需下载训练模型。
 
 ~~~sh
-python3 -m zkfedlora
-python3 -m unittest discover -s tests -v
+python -m zkfedlora
+bash experiments/check.sh tests
+bash experiments/check.sh proofs
 ~~~
 
 演示使用固定合成样例。测试覆盖 48 组随机矩形尺寸、负数舍入、形状和范围错误、旧轮次及工件替换。明文 replay 需要完整输入与承诺开口，作为证明电路的调试参考。
