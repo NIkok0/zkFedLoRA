@@ -122,3 +122,27 @@ The reference uses the original linked circuit. The packed circuit uses one veri
 Metadata uses radius in bits 0–27, weight in bits 28–43 and ID offset in bits 44–47. The inner circuit decomposes a 48-bit scalar. The outer circuit range-checks each component before recomposition and checks the canonical scalar for the recursive verifier. This encoding assumes the fixed 16-client policy. Both compact circuits still check the original complete authorization against the local private factors. Only commitments needed for a parent-child equality travel across the split interface. The outer circuit fixes unused local entries to zero and enforces the P2.9.5 connections, ID offsets, weights and per-round budgets.
 
 Each compact run rejects isolated changes to the metadata fields, a bit above the encoding and one exposed commitment for representative group and root assignments. Each outer run repeats the five recomputed-root solver controls with tree checks disabled then enabled. The honest outer proof is produced three times and verified, then the first proof is checked from its public directory. Timings are sequential single-host samples. Outer tests run split, packed, then reference. The split inner setup total charges both keys. Honest inner totals exclude the three extra proof fixtures. Peak RSS is for the outer process including the solver ablation. The experiment tests fixed-shape linkage, not local SGD or inter-round state continuity.
+
+<a id="p297"></a>
+
+## P2.9.7
+
+Use the private split directory from P2.9.6. Keep both directories outside Git. No retraining or inner setup is needed when those files are available.
+
+```bash
+bash experiments/curve_chain/fft.sh "$PRIVATE/compact/split" "$PRIVATE/fft"
+python experiments/curve_chain/fft.py "$PRIVATE/fft"
+bash experiments/curve_chain/verify_digest.sh "$PRIVATE/fft/folded/public" "$TRUSTED_SHA256"
+```
+
+### Fixed-base metadata multiplication
+
+The split interface orders authorization, a 48-bit metadata scalar m, then adapter commitments. The constant term K[0] and metadata base K[2] belong to the circuit's fixed inner verification key. The optimized path computes K[0] + m K[2] in the circuit and uses this sum in place of K[0], dropping the corresponding scalar and base from the remaining multiscalar multiplication. The sum checked by Groth16 is unchanged. The second public scalar is bounded using 28, 16 and 4-bit components, with a 48-bit decomposition for the table lookup. The fixed base is checked for subgroup membership and non-infinity at compile time. Each two-bit window selects one of four constant points and uses complete addition. The generic verifier still checks all remaining scalars and proof subgroups. This implementation excludes Groth16 commitment extensions.
+
+TestFold297 compares against native multiplication, including zero, the maximum, single bits, alternating bits, infinity, wrong outputs and overflow. All benchmark shapes use the same ten inner proofs and three extra fixtures. Each repeats the five recomputed-root controls and rejects six one-bit metadata changes even with tree rules disabled. Honest public roots must match the P2.9.6 split root. Trust the intended circuit key as well as the digest when verifying. The constraints do not prove local SGD or continuity between rounds.
+
+### FFT experiment
+
+The serial run order is folded, high, low, generic. Folded applies the optimization without padding. Generic reruns P2.9.6 split. High and low repeat the existing digest equality to reach exactly 262145 and 262144 constraints, respectively. These synthetic controls differ by one redundant equality. The script fails on a count mismatch. For the pinned gnark BW6-761 Groth16 backend, setup calls fft.NewDomain on the constraint count and the domain rounds up to a power of two. The summary reports this derived size.
+
+Each process performs a solver ablation, a fresh outer setup and five verified proofs. Only proving is timed in the five samples. The first proof per shape is serialized and checked independently. Peak RSS includes compilation, solver controls and setup. The timing samples share one setup for each shape. Sequential runs are sensitive to host load and do not establish a universal speedup. The controls test the domain boundary, not an additional application workload.

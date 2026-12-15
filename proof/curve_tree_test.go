@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/big"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -23,6 +24,8 @@ import (
 type key295 = rec.VerifyingKey[sw.G1Affine, sw.G2Affine, sw.GT]
 
 type tree295 struct {
+	Fold    bool              `gnark:"-"`
+	Pad     int               `gnark:"-"`
 	Mode    string            `gnark:"-"`
 	RootKey key295            `gnark:"-"`
 	Root    frontend.Variable `gnark:",public"`
@@ -49,6 +52,15 @@ func (c *tree295) Define(api frontend.API) error {
 	for i, row := range c.Rows {
 		h.Write(api.Add(slot294(i), row[auth295]))
 		inputs, key := c.publicInputs(api, i)
+		if c.Fold {
+			if c.Mode != "split" {
+				return fmt.Errorf("folding requires split nodes")
+			}
+			key, inputs, err = fold297(api, key, inputs)
+			if err != nil {
+				return err
+			}
+		}
 		w := rec.Witness[sw.ScalarField]{Public: make([]emulated.Element[sw.ScalarField], len(inputs))}
 		for j, val := range inputs {
 			x := f.FromBits(api.ToBinary(val, inner292.ScalarField().BitLen())...)
@@ -59,7 +71,12 @@ func (c *tree295) Define(api frontend.API) error {
 			return err
 		}
 	}
-	api.AssertIsEqual(h.Sum(), c.Root)
+	computed := h.Sum()
+	api.AssertIsEqual(computed, c.Root)
+	// Repeat an existing constraint only in the FFT boundary controls.
+	for i := 0; i < c.Pad; i++ {
+		api.AssertIsEqual(computed, c.Root)
+	}
 	if c.Ablate {
 		return nil
 	}
@@ -133,6 +150,15 @@ func TestTree295(t *testing.T) {
 	default:
 		t.Fatal("unknown shape")
 	}
+	if value := os.Getenv("FFT297"); value != "" {
+		pad, e := strconv.Atoi(value)
+		must295(t, e)
+		if pad < 0 || pad > 20000 {
+			t.Fatal("padding out of range")
+		}
+		shape.Fold = true
+		shape.Pad = pad
+	}
 	a := shape
 	expected := make([]frontend.Variable, len(a.Rows))
 	for i := range a.Rows {
@@ -188,9 +214,31 @@ func TestTree295(t *testing.T) {
 			}
 			fmt.Println(test.name, "recomputed-root accepted", err == nil)
 		}
+		if ablate && os.Getenv("FFT297_REPEAT") == "5" {
+			// Without tree rules, the proof itself must bind every metadata bit.
+			for _, i := range []int{0, 4} {
+				for _, j := range []int{bound295, weight295, base295} {
+					b := a
+					b.Rows[i][j] = a.Rows[i][j].(uint64) ^ 1
+					bad, e := frontend.NewWitness(&b, field)
+					must295(t, e)
+					if cs.IsSolved(bad) == nil {
+						t.Fatal("accepted metadata mutation", i, j)
+					}
+				}
+			}
+			fmt.Println("rejected six metadata mutations")
+		}
 		mark("controls")
 		if ablate {
 			continue
+		}
+		if want := os.Getenv("FFT297_EXPECT"); want != "" {
+			count, e := strconv.Atoi(want)
+			must295(t, e)
+			if count != cs.GetNbConstraints() {
+				t.Fatal("unexpected constraint count")
+			}
 		}
 		pk, out, err := groth16.Setup(cs)
 		must295(t, err)
@@ -198,7 +246,11 @@ func TestTree295(t *testing.T) {
 		must295(t, save("digest.vk", out))
 		pub, err := full.Public()
 		must295(t, err)
-		for i := 0; i < 3; i++ {
+		reps := 3
+		if os.Getenv("FFT297_REPEAT") == "5" {
+			reps = 5
+		}
+		for i := 0; i < reps; i++ {
 			start = time.Now()
 			p, err := groth16.Prove(cs, pk, full)
 			must295(t, err)

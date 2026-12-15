@@ -33,6 +33,7 @@
 | P2.9.4 | 如何压缩递归证明的公开输入，同时绑定有序节点？ | [摘要实验](curve_chain/README.md#p294) · [外层电路](../proof/curve_digest_test.go) |
 | P2.9.5 | 如何拒绝单独有效但连接、权重或预算错误的聚合子证明？ | [完整树实验](curve_chain/README.md#p295) · [树约束](../proof/curve_tree_test.go) |
 | P2.9.6 | 打包元数据和按节点角色选择承诺能减少多少递归约束？ | [三组对照](curve_chain/README.md#p296) · [压缩电路](../proof/curve_compact_test.go) |
+| P2.9.7 | 对 48 位元数据使用定基乘法，跨过 FFT 边界能节省多少生成时间？ | [边界实验](curve_chain/README.md#p297) · [定基乘法](../proof/curve_fft_test.go) |
 
 ## 从零重跑
 
