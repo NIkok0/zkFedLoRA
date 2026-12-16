@@ -1,0 +1,266 @@
+//go:build zkfed_width64 && zkfed_rank5 && zkfed_packed_statement
+
+package main
+
+import (
+	"fmt"
+	"math/big"
+	"math/bits"
+	"os"
+	"strconv"
+	"testing"
+	"time"
+
+	bls "github.com/consensys/gnark-crypto/ecc/bls12-377/fr"
+	"github.com/consensys/gnark-crypto/ecc/bw6-761/fr"
+	native "github.com/consensys/gnark-crypto/ecc/bw6-761/fr/poseidon2"
+	"github.com/consensys/gnark/backend/groth16"
+	"github.com/consensys/gnark/frontend"
+	"github.com/consensys/gnark/frontend/cs/r1cs"
+	sw "github.com/consensys/gnark/std/algebra/native/sw_bls12377"
+	"github.com/consensys/gnark/std/hash/poseidon2"
+	"github.com/consensys/gnark/std/math/emulated"
+	rec "github.com/consensys/gnark/std/recursion/groth16"
+	"zkfedlora/proof/internal/processmetrics"
+)
+
+const domain2101 = 0x5a464c32313031
+
+type frame2101 struct {
+	Rows           [5][width295]frontend.Variable
+	Proofs         [5]rec.Proof[sw.G1Affine, sw.G2Affine]
+	Starts, Rounds [5]frontend.Variable
+	End            frontend.Variable
+}
+type window2101 struct {
+	Frames       []frame2101
+	Key, RootKey key295 `gnark:"-"`
+	// first round, start, end, radius sum, incoming and outgoing transcript
+	Header [6]frontend.Variable `gnark:",public"`
+}
+
+func cap2101(n int) int { return n * radius295 / 2 }
+func (c *window2101) Define(api frontend.API) error {
+	h, err := poseidon2.New(api)
+	if err != nil {
+		return err
+	}
+	v, err := rec.NewVerifier[sw.ScalarField, sw.G1Affine, sw.G2Affine, sw.GT](api)
+	if err != nil {
+		return err
+	}
+	f, err := emulated.NewField[sw.ScalarField](api)
+	if err != nil {
+		return err
+	}
+	prev, acc, total := c.Header[1], c.Header[4], frontend.Variable(0)
+	for r, a := range c.Frames {
+		tree := tree295{Mode: "split", Key: c.Key, RootKey: c.RootKey}
+		copy(tree.Rows[:], a.Rows[:])
+		number := api.Add(c.Header[0], r)
+		h.Reset()
+		h.Write(domain2101, acc, number)
+		sum := frontend.Variable(0)
+		for i, row := range a.Rows {
+			api.AssertIsEqual(a.Starts[i], prev)
+			api.AssertIsEqual(a.Rounds[i], number)
+			sum = api.Add(sum, row[bound295])
+			h.Write(row[auth295])
+			inputs, key := tree.publicInputs(api, i)
+			if i == 4 {
+				api.AssertIsEqual(row[base295], 0)
+				api.AssertIsEqual(row[weight295], 4)
+				inputs = append(inputs, a.End)
+			} else {
+				api.AssertIsEqual(row[base295], 4*i)
+				api.AssertIsEqual(row[weight295], 1)
+				api.AssertIsEqual(row[output295], a.Rows[4][first295+i])
+			}
+			inputs = append(inputs, a.Starts[i], a.Rounds[i])
+			key, inputs, err = fold297(api, key, inputs)
+			if err != nil {
+				return err
+			}
+			w := rec.Witness[sw.ScalarField]{Public: make([]emulated.Element[sw.ScalarField], len(inputs))}
+			for j, val := range inputs {
+				x := f.FromBits(api.ToBinary(val, inner292.ScalarField().BitLen())...)
+				f.AssertIsInRange(x)
+				w.Public[j] = *x
+			}
+			if err = v.AssertProof(key, a.Proofs[i], w, rec.WithSubgroupCheck()); err != nil {
+				return err
+			}
+		}
+		api.ToBinary(api.Sub(radius295, sum), 28)
+		total = api.Add(total, sum)
+		prev = a.End
+		acc = h.Sum()
+	}
+	if len(c.Frames) > 1 {
+		api.ToBinary(api.Sub(cap2101(len(c.Frames)), total), 32)
+	}
+	api.AssertIsEqual(prev, c.Header[2])
+	api.AssertIsEqual(total, c.Header[3])
+	api.AssertIsEqual(acc, c.Header[5])
+	return nil
+}
+func frameFrom2101(t *testing.T, index int) frame2101 {
+	a := transition210{Tree: tree295{Mode: "split"}}
+	for i := 0; i < 5; i++ {
+		id := 5*index + i
+		if index >= 2 {
+			id += 9
+		}
+		if index == -1 {
+			id = 13 + i
+		}
+		if index == -2 {
+			id = i
+			if i == 4 {
+				id = 18
+			}
+		}
+		a.put(t, i, id)
+		src := stateAssignment210(t, id)
+		check := func(x frontend.Variable, y frontend.Variable) {
+			e := y.(bls.Element)
+			if e.BigInt(new(big.Int)).Cmp(x.(*big.Int)) != 0 {
+				t.Fatal("anchor mismatch", id)
+			}
+		}
+		check(a.Tree.Rows[i][auth295], src.Core.Node.Authorization)
+		check(a.Starts[i], src.Start)
+		if a.Tree.Rows[i][bound295].(uint64) != src.Core.Meta.(uint64)&((1<<28)-1) || a.Rounds[i].(*big.Int).Uint64() != src.Round.(uint64) {
+			t.Fatal("metadata", id)
+		}
+		if i == 4 {
+			check(a.Ends[0], src.Core.Output)
+		}
+	}
+	var b frame2101
+	copy(b.Rows[:], a.Tree.Rows[:])
+	copy(b.Proofs[:], a.Tree.Proofs[:])
+	copy(b.Starts[:], a.Starts[:])
+	copy(b.Rounds[:], a.Rounds[:])
+	b.End = a.Ends[0]
+	return b
+}
+func as2101(v frontend.Variable) fr.Element { var e fr.Element; e.SetBigInt(v.(*big.Int)); return e }
+func (a *window2101) bind(seed fr.Element) {
+	acc := seed
+	var sum uint64
+	for _, b := range a.Frames {
+		h := native.NewHasher()
+		h.WriteElements(fr.NewElement(domain2101), acc, as2101(b.Rounds[0]))
+		for _, row := range b.Rows {
+			sum += row[bound295].(uint64)
+			h.WriteElements(as2101(row[auth295]))
+		}
+		acc = h.SumDigest()
+	}
+	a.Header = [6]frontend.Variable{as2101(a.Frames[0].Rounds[0]), as2101(a.Frames[0].Starts[0]), as2101(a.Frames[len(a.Frames)-1].End), fr.NewElement(sum), seed, acc}
+}
+func TestWindow2101(t *testing.T) {
+	if os.Getenv("SPAN") == "" {
+		t.Skip("offline")
+	}
+	n, e := strconv.Atoi(os.Getenv("SPAN"))
+	must295(t, e)
+	if n != 1 && n != 2 && n != 4 && n != 7 {
+		t.Fatal("span")
+	}
+	fixed := func(path string) key295 {
+		k := groth16.NewVerifyingKey(inner292)
+		must295(t, load(path, k))
+		vk, e := rec.ValueOfVerifyingKeyFixed[sw.G1Affine, sw.G2Affine, sw.GT](k)
+		must295(t, e)
+		return vk
+	}
+	a := window2101{Key: fixed("key1.vk"), RootKey: fixed("key5.vk"), Frames: make([]frame2101, n)}
+	field := outer292.ScalarField()
+	start := time.Now()
+	mark := func(label string) {
+		elapsed := time.Since(start)
+		rss, _ := processmetrics.PeakRSSKiB()
+		fmt.Println(label, elapsed.Nanoseconds(), rss)
+		start = time.Now()
+	}
+	cs, e := frontend.Compile(field, r1cs.NewBuilder, &a)
+	must295(t, e)
+	mark("compile")
+	if cs.GetNbPublicVariables() != 7 {
+		t.Fatal("arity")
+	}
+	fmt.Println("shape", n, cs.GetNbConstraints(), 1<<bits.Len(uint(cs.GetNbConstraints()+6)))
+	for i := range a.Frames {
+		a.Frames[i] = frameFrom2101(t, i)
+	}
+	a.bind(fr.Element{})
+	solve := func(b window2101, name string) {
+		b.bind(fr.Element{})
+		w, e := frontend.NewWitness(&b, field)
+		must295(t, e)
+		if (cs.IsSolved(w) == nil) != (name == "honest") {
+			t.Fatal(name)
+		}
+		fmt.Println("checked", name)
+	}
+	solve(a, "honest")
+	if n > 1 {
+		b := a
+		b.Frames = append([]frame2101(nil), a.Frames...)
+		b.Frames[1] = frameFrom2101(t, -1)
+		solve(b, "rollback")
+		b.Frames[1] = a.Frames[0]
+		solve(b, "repeat")
+		b.Frames[1] = frameFrom2101(t, 2)
+		solve(b, "skip")
+		if n == 2 {
+			b.Frames[1] = a.Frames[1]
+			b.Frames[0] = frameFrom2101(t, -2)
+			solve(b, "budget")
+		}
+	}
+	start = time.Now()
+	pk, vk, e := groth16.Setup(cs)
+	must295(t, e)
+	mark("setup")
+	must295(t, save(fmt.Sprintf("public/key%d.vk", n), vk))
+	prove := func(name string) {
+		w, e := frontend.NewWitness(&a, field)
+		must295(t, e)
+		pub, e := w.Public()
+		must295(t, e)
+		start = time.Now()
+		p, e := groth16.Prove(cs, pk, w)
+		must295(t, e)
+		mark("prove " + name)
+		must295(t, groth16.Verify(p, vk, pub))
+		must295(t, save("public/"+name+".proof", p))
+		var raw []byte
+		for i, x := range pub.Vector().(fr.Vector) {
+			if x != a.Header[i].(fr.Element) {
+				t.Fatal("order")
+			}
+			v := x.Bytes()
+			raw = append(raw, v[:]...)
+		}
+		must295(t, os.WriteFile("public/"+name+".bin", raw, 0600))
+	}
+	if n > 1 {
+		prove(fmt.Sprintf("mono%d", n))
+		return
+	}
+	var seed fr.Element
+	for i := 0; i < 7; i++ {
+		if i == 1 {
+			a.Frames[0] = frameFrom2101(t, -1)
+			a.bind(seed)
+			prove("rollback")
+		}
+		a.Frames[0] = frameFrom2101(t, i)
+		a.bind(seed)
+		prove(fmt.Sprintf("w%d", i))
+		seed = a.Header[5].(fr.Element)
+	}
+}

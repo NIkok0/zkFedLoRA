@@ -8,8 +8,8 @@ from chain import digest, require, write
 from prepare import prepare
 
 
-def replay(root, work):
-    starts = {2: [], 3: []}
+def replay(root, work, last=3):
+    starts = {i: [] for i in range(2, last+1)}
     original = train.joint_terminals
 
     def capture(model, proj, bases, state, draw, number):
@@ -25,7 +25,7 @@ def replay(root, work):
     finally:
         train.joint_terminals = original
         train.MODES = modes
-    prepare(work, 3)
+    prepare(work, last)
     for number, groups in starts.items():
         before, current = [json.loads((work/f'raw/27601-mid5-{i}.json').read_text())
                            for i in (number-1, number)]
@@ -39,4 +39,4 @@ def replay(root, work):
 
 
 if __name__=='__main__':
-    replay(*map(Path,sys.argv[1:]))
+    replay(Path(sys.argv[1]), Path(sys.argv[2]), 8 if sys.argv[3:] == ["--scale"] else 3)

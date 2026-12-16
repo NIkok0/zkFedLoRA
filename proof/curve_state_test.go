@@ -60,6 +60,8 @@ func stateCase210(id int) (index, startRound int, variant string) {
 		variant = []string{"disconnect", "weight", "budget"}[id-10]
 	case id >= 13 && id <= 17:
 		index = id - 8 // round 3 initialized from round 1
+	case id >= 19:
+		index = id - 9 // extended trajectory after the nine negative fixtures
 	case id == 18:
 		index = 4 // each round fits but the total exceeds the window budget
 	}
@@ -127,7 +129,11 @@ func TestStateInner210(t *testing.T) {
 		must295(t, err)
 		fmt.Println("setup", size, time.Since(start))
 		must295(t, save(fmt.Sprintf("key%d.vk", size), vk))
-		for id := 0; id < 19; id++ {
+		count := 19
+		if os.Getenv("WINDOW2101") == "1" {
+			count = 44
+		}
+		for id := 0; id < count; id++ {
 			index, _, _ := stateCase210(id)
 			if (index%5 == 4) != (size == 5) {
 				continue
