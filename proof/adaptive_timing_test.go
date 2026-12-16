@@ -1,4 +1,4 @@
-//go:build (zkfed_width16 || zkfed_width32) && (zkfed_rank2 || zkfed_rank4 || zkfed_rank8) && zkfed_packed_statement
+//go:build (zkfed_width16 || zkfed_width32 || zkfed_width64) && (zkfed_rank2 || zkfed_rank4 || zkfed_rank8) && zkfed_packed_statement
 
 package main
 

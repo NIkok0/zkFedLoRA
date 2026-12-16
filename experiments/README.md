@@ -34,6 +34,7 @@
 | P2.9.5 | 如何拒绝单独有效但连接、权重或预算错误的聚合子证明？ | [完整树实验](curve_chain/README.md#p295) · [树约束](../proof/curve_tree_test.go) |
 | P2.9.6 | 打包元数据和按节点角色选择承诺能减少多少递归约束？ | [三组对照](curve_chain/README.md#p296) · [压缩电路](../proof/curve_compact_test.go) |
 | P2.9.7 | 对 48 位元数据使用定基乘法，跨过 FFT 边界能节省多少生成时间？ | [边界实验](curve_chain/README.md#p297) · [定基乘法](../proof/curve_fft_test.go) |
+| P2.9.8 | FFT 代价模型能否改进 Dense 与 Gram 的选择？ | [配对实验](fft_selector/) · [选择器](fft_selector/model.py) |
 
 ## 从零重跑
 
@@ -54,5 +55,5 @@
 - **Rank 选择与转换** [value_rank](tinystories_value_rank/) · [minimum_rank](tinystories_minimum_rank/) · [minimum_policy](tinystories_minimum_policy/) · [rank_adaptive](tinystories_rank_adaptive/) · [rank_frontier](tinystories_rank_frontier/) · [rank_lift](tinystories_rank_lift/) · [rank_transition](tinystories_rank_transition/) · [rank9_chain](tinystories_rank9_chain/) · [joint9](tinystories_joint9/) · [split9](tinystories_split9/)
 - **动态策略与协议成本** [adaptive](tinystories_adaptive/) · [mandatory](tinystories_mandatory/) · [dynamic_loop](tinystories_dynamic_loop/) · [dynamic_panel](tinystories_dynamic_panel/) · [protocol_cost](tinystories_protocol_cost/) · [bundle](tinystories_bundle/)
 - **紧凑证明与消融** [fold](tinystories_fold/) · [bridge](tinystories_bridge/) · [resident_compact](tinystories_resident_compact/) · [compact_chain](tinystories_compact_chain/) · [ablation](tinystories_ablation/) · [proof_scaling](proof_scaling/)
-- **聚合电路** [aggregation_scale](aggregation_scale/) · [aggregation_width_panel](aggregation_width_panel/) · [adaptive_crossover](adaptive_crossover/) · [backend_selector](backend_selector/) · [block_gram](block_gram/)
+- **聚合电路** [aggregation_scale](aggregation_scale/) · [aggregation_width_panel](aggregation_width_panel/) · [adaptive_crossover](adaptive_crossover/) · [backend_selector](backend_selector/) · [block_gram](block_gram/) · [fft_selector](fft_selector/)
 - **分层、调度与递归** [hierarchical](hierarchical/) · [hierarchical_loop](hierarchical_loop/) · [hierarchical_proofs](hierarchical_proofs/) · [flat_vs_tree](flat_vs_tree/) · [parallel_tree](parallel_tree/) · [scheduler](scheduler/) · [recursive_tree](recursive_tree/) · [curve_chain](curve_chain/)
