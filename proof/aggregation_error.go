@@ -28,6 +28,9 @@ type aggregationOutputFactors struct {
 }
 
 type aggregationErrorCircuit struct {
+	// Optional fixed capacities for a specialized Gram circuit. The committed
+	// factors keep the original encoding. All omitted entries must be zero.
+	activeRanks   []int
 	BlockSize     int               `gnark:"-"`
 	LowRank       bool              `gnark:"-"`
 	Authorization frontend.Variable `gnark:",public"`
@@ -135,12 +138,44 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 	// The factors represent R = sum_i w_i B_i A_i - (sum_i w_i) B_g A_g.
 	// For Q16 factors the unscaled error is ||R||_F / (sum_i w_i * 2^32).
 	inner := clientCount*rank + outputRank
+	if len(c.activeRanks) != 0 {
+		if !c.LowRank || len(c.activeRanks) != clientCount {
+			return fmt.Errorf("invalid active ranks")
+		}
+		inner = outputRank
+		for _, r := range c.activeRanks {
+			if r < 1 || r > rank {
+				return fmt.Errorf("invalid active rank")
+			}
+			inner += r
+		}
+	}
 	u := tensor{make([]frontend.Variable, inputWidth*inner), inputWidth, inner}
 	v := tensor{make([]frontend.Variable, inner*outputWidth), inner, outputWidth}
+	offset := 0
 	for i, factors := range c.Clients {
-		appendAggregationFactors(api, u, v, i*rank, rank, c.Weights[i], factors.A[:], factors.B[:])
+		r := rank
+		if len(c.activeRanks) != 0 {
+			r = c.activeRanks[i]
+		}
+		b := factors.B[:]
+		if r < rank {
+			for _, x := range factors.A[r*outputWidth:] {
+				api.AssertIsEqual(x, 0)
+			}
+			b = make([]frontend.Variable, 0, r*inputWidth)
+			for j := 0; j < inputWidth; j++ {
+				row := factors.B[j*rank : (j+1)*rank]
+				b = append(b, row[:r]...)
+				for _, x := range row[r:] {
+					api.AssertIsEqual(x, 0)
+				}
+			}
+		}
+		appendAggregationFactors(api, u, v, offset, r, c.Weights[i], factors.A[:r*outputWidth], b)
+		offset += r
 	}
-	appendAggregationFactors(api, u, v, clientCount*rank, outputRank, api.Neg(total), c.Candidate.A, c.Candidate.B)
+	appendAggregationFactors(api, u, v, offset, outputRank, api.Neg(total), c.Candidate.A, c.Candidate.B)
 	var squared frontend.Variable
 	if c.BlockSize != 0 {
 		if !c.LowRank || c.BlockSize < 1 || c.BlockSize > inner {

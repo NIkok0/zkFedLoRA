@@ -33,6 +33,10 @@ type frame2101 struct {
 	End            frontend.Variable
 }
 type window2101 struct {
+	SharedTable bool `gnark:"-"`
+	// Only P2.10.6 supplies a fixed menu and a single private selection.
+	Menu         []key295 `gnark:"-"`
+	Choice       []frontend.Variable
 	Frames       []frame2101
 	Key, RootKey key295 `gnark:"-"`
 	// first round, start, end, radius sum, incoming and outgoing transcript
@@ -53,9 +57,26 @@ func (c *window2101) Define(api frontend.API) error {
 	if err != nil {
 		return err
 	}
+	groupKey := c.Key
+	if len(c.Menu) > 0 {
+		if len(c.Choice) != 1 {
+			return fmt.Errorf("missing policy selector")
+		}
+		groupKey, err = v.SwitchVerificationKey(c.Choice[0], c.Menu)
+		if err != nil {
+			return err
+		}
+	}
+	var table table2106
+	if c.SharedTable {
+		if len(c.Menu) == 0 || len(groupKey.G1.K) != 6 || len(groupKey.CommitmentKeys) != 0 || len(groupKey.PublicAndCommitmentCommitted) != 0 {
+			return fmt.Errorf("invalid selected key")
+		}
+		table = multiples2106(api, groupKey.G1.K[2])
+	}
 	prev, acc, total := c.Header[1], c.Header[4], frontend.Variable(0)
 	for r, a := range c.Frames {
-		tree := tree295{Mode: "split", Key: c.Key, RootKey: c.RootKey}
+		tree := tree295{Mode: "split", Key: groupKey, RootKey: c.RootKey}
 		copy(tree.Rows[:], a.Rows[:])
 		number := api.Add(c.Header[0], r)
 		h.Reset()
@@ -77,9 +98,17 @@ func (c *window2101) Define(api frontend.API) error {
 				api.AssertIsEqual(row[output295], a.Rows[4][first295+i])
 			}
 			inputs = append(inputs, a.Starts[i], a.Rounds[i])
-			key, inputs, err = fold297(api, key, inputs)
-			if err != nil {
-				return err
+			// Fixed bases use the existing fold. A selected base may share a constrained table.
+			if i == 4 || len(c.Menu) == 0 {
+				key, inputs, err = fold297(api, key, inputs)
+				if err != nil {
+					return err
+				}
+			} else if c.SharedTable {
+				k := key.G1.K
+				acc := table.add(api, k[0], inputs[1])
+				key.G1.K = append([]sw.G1Affine{acc, k[1]}, k[3:]...)
+				inputs = append([]frontend.Variable{inputs[0]}, inputs[2:]...)
 			}
 			w := rec.Witness[sw.ScalarField]{Public: make([]emulated.Element[sw.ScalarField], len(inputs))}
 			for j, val := range inputs {
@@ -187,6 +216,17 @@ func TestWindow2101(t *testing.T) {
 		return vk
 	}
 	a := window2101{Key: fixed("key1.vk"), RootKey: fixed("key5.vk"), Frames: make([]frame2101, n)}
+	special := os.Getenv("MENU2106") == "1"
+	if special {
+		if !hetero {
+			t.Fatal("menu requires panels")
+		}
+		a.SharedTable = os.Getenv("TABLE2106") == "1"
+		a.Choice = make([]frontend.Variable, 1)
+		for _, name := range cases2105 {
+			a.Menu = append(a.Menu, fixed(name+"/native.vk"))
+		}
+	}
 	field := outer292.ScalarField()
 	start := time.Now()
 	mark := func(label string) {
@@ -211,6 +251,23 @@ func TestWindow2101(t *testing.T) {
 			for j := range panel.Frames {
 				panel.Frames[j] = frameFrom2101(t, j)
 			}
+			if special {
+				panel.Choice = []frontend.Variable{len(panels)}
+				for j := range panel.Frames {
+					for slot := 0; slot < 4; slot++ {
+						id := j*5 + slot
+						if id >= 10 {
+							id += 9
+						}
+						raw, err := os.ReadFile(fmt.Sprintf("native%d.proof", id))
+						must295(t, err)
+						proof, err := read292(inner292, raw)
+						must295(t, err)
+						panel.Frames[j].Proofs[slot], err = rec.ValueOfProof[sw.G1Affine, sw.G2Affine](proof)
+						must295(t, err)
+					}
+				}
+			}
 			panel.bind(fr.Element{})
 			panels = append(panels, panel)
 			must295(t, os.Chdir(".."))
@@ -233,6 +290,13 @@ func TestWindow2101(t *testing.T) {
 	if hetero {
 		for i, p := range panels {
 			solve(p, "honest")
+			if special {
+				wrong := p
+				wrong.Choice = []frontend.Variable{(i + 1) % len(panels)}
+				solve(wrong, "wrong-key")
+				wrong.Choice = []frontend.Variable{len(panels)}
+				solve(wrong, "out-of-range")
+			}
 			bad := p
 			bad.Frames = append([]frame2101(nil), p.Frames...)
 			bad.Frames[1] = panels[(i+1)%len(panels)].Frames[1]

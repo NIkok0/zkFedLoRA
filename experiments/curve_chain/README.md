@@ -273,3 +273,24 @@ This certifies a representation with an upper bound on factor dimension. It does
 For each policy, sum 15 honest inner proving calls and report the median of three outer draws on the same three-round witness. Outer draws rotate policy order. Thirty verification trials per policy include decoding and witness construction with keys and proof bytes in memory. Training, setup, witness preparation and controls are excluded from generation times. The shared circuit pays the capacity-eight cost even for smaller clients. P2.10.4 native-rank runs used different output ranks and trajectories. They cannot quantify a matched speedup here.
 
 The control suite compares the original and extended relations after recomputing authorizations for invalid rank tags. It also mutates each side of a zero-padded pair separately for ranks 2, 4 and 5, preserving the product. Other controls splice a middle round from another panel and substitute each of the other four expected headers during verification.
+
+<a id="p2106"></a>
+## P2.10.6 — Native heterogeneous Gram versus shared padding
+
+Run from the repository root with the same P2.10.5 dependencies and a fresh private path.
+
+```bash
+bash experiments/curve_chain/native_run.sh "$ROOT" "$PRIVATE/native"
+python experiments/curve_chain/native_summary.py "$PRIVATE/native"
+bash experiments/curve_chain/verify_hetero.sh "$PRIVATE/native/padded/public" "$PADDED_PIN"
+bash experiments/curve_chain/verify_hetero.sh "$PRIVATE/native/native/public" "$NATIVE_PIN"
+bash experiments/curve_chain/verify_hetero.sh "$PRIVATE/native/folded/public" "$FOLDED_PIN"
+```
+
+The comparison replays the five P2.10.5 client policies under seed 27602. For each of the 60 group nodes the host removes only zero tails and checks the public vector for exact equality against the shared padding circuit. The specialized witness has four differently sized factor pairs. Constants restore the capacity-eight commitment encoding. The hash of the declared rank byte is unchanged. With capacities fixed at compilation, the Gram calculation concatenates only active columns and rows. Its inner dimension K is eight plus the sum of the four ranks. Symmetry leaves K(K+1)/2 dot-product pairs. The 15 root proofs and three-round state commitments are shared.
+
+The native run uses five specialized group setups, one per ordered tuple. One fixed menu of verification keys is compiled into a common outer circuit. The private selection is shared by all 12 group verifications in a proof. It cannot vary by round or group. The native control uses generic multiplication for group metadata because the selected base is variable. The folded variant derives a table of 24 triples of G1 multiples inside the circuit, once per selected key. Twelve group checks reuse the table to consume the 48-bit metadata in two-bit digits. The root retains fixed-base folding. All three outer designs expose the same six public fields, with different verification keys. Verify their fingerprints independently. Extending the menu needs a new outer setup. The experiment supports these five policies only.
+
+Checks include wrong rank tags, incompatible group verification keys, switched-key mismatches, invalid indices, cross-policy splices and public-header swaps. On the first group in each round and policy an independent dense integer oracle computes the smallest integer radius covering the residual. Both solvers must accept that radius and reject one less with recomputed authorization. Pin trust, local projection and training limitations follow P2.10.5.
+
+Timing uses eight Go workers. Padded groups run before native groups. Each node is proved once per mode and the common root cost is counted once per layout. Serial estimates sum group, root and median-of-three outer times. Compilation, setup, training and I/O are excluded. Each mode runs 30 independent-verifier timing trials per policy in memory. Setup totals include all provisioned keys. During the initial run, the native control setup overlapped compilation and solver checks, so its setup timing may be inflated. Treat time differences as descriptive on this host. Keep private assignments and the inner proofs out of the public results bundle.
