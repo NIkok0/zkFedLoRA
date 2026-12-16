@@ -37,6 +37,7 @@
 | P2.9.8 | FFT 代价模型能否改进 Dense 与 Gram 的选择？ | [配对实验](fft_selector/) · [选择器](fft_selector/model.py) |
 | P2.10 | 如何在电路中检查相邻轮次的状态交接与误差预算？ | [两轮实验](curve_chain/README.md#p210) · [跨轮电路](../proof/curve_transition_test.go) |
 | P2.10.1 | 单体证明和逐轮证明在内存、验证时间和通信量上如何取舍？ | [同轨迹对照](curve_chain/README.md#p2101) · [窗口电路](../proof/curve_window_test.go) · [独立验证](../proof/curve_window_verify_test.go) |
+| P2.10.2 | 七轮固定轨迹中，内存预算和密钥复用如何改变窗口选择？ | [五种划分](curve_chain/README.md#p2102) · [调度评估](curve_chain/mixed_summary.py) · [混合验证](../proof/curve_mixed_test.go) |
 
 ## 从零重跑
 

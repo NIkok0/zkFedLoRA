@@ -166,7 +166,8 @@ func TestWindow2101(t *testing.T) {
 	}
 	n, e := strconv.Atoi(os.Getenv("SPAN"))
 	must295(t, e)
-	if n != 1 && n != 2 && n != 4 && n != 7 {
+	mixed := os.Getenv("MIX2102") == "1"
+	if n != 1 && !(mixed && n == 3) && n != 2 && n != 4 && n != 7 {
 		t.Fatal("span")
 	}
 	fixed := func(path string) key295 {
@@ -246,6 +247,29 @@ func TestWindow2101(t *testing.T) {
 			raw = append(raw, v[:]...)
 		}
 		must295(t, os.WriteFile("public/"+name+".bin", raw, 0600))
+	}
+	if mixed {
+		// Reconstruct the incoming transcript from the same checked assignments.
+		all := make([]frame2101, 7)
+		for i := range all {
+			all[i] = frameFrom2101(t, i)
+		}
+		starts := map[int][]int{1: {0, 1, 2, 3, 4, 5, 6}, 2: {0, 2, 4}, 3: {4}, 4: {0}, 7: {0}}[n]
+		for rep := 0; rep < 3; rep++ {
+			for j := range starts {
+				off := starts[(j+rep)%len(starts)]
+				var seed fr.Element
+				if off > 0 {
+					prefix := window2101{Frames: all[:off]}
+					prefix.bind(seed)
+					seed = prefix.Header[5].(fr.Element)
+				}
+				a.Frames = all[off : off+n]
+				a.bind(seed)
+				prove(fmt.Sprintf("s%d_o%d_r%d", n, off, rep))
+			}
+		}
+		return
 	}
 	if n > 1 {
 		prove(fmt.Sprintf("mono%d", n))
