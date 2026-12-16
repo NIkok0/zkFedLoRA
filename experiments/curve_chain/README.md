@@ -211,3 +211,27 @@ Five layouts cover rounds 2–8 in order. They are seven singles, 2+2+2+1, 4+2+1
 The benchmark sums serial Groth16 proving calls within a repetition, reusing observations for windows common to multiple layouts. It reports the median of three sums. It excludes training, common inner proofs, compilation, witness assembly, key loading and process switching. Verification covers all joins and proof decoding with in-memory keys and packet bytes. Thirty trials per layout rotate order and proof repetition. Wire sizes count the public headers and proofs. Peak memory uses the largest observed span-process high-water mark including setup and repeated proving. This approximates sequential workers that release their memory between spans. Keeping multiple keys resident may require more memory.
 
 The offline selector filters five candidates by observed peak RSS, optionally multiplying memory by 1.1. These are simulated budgets, not OS limits. It minimizes first-draw proving time with wire bytes as a tie-break. Cold estimates add one measured setup per distinct span. The other two timing draws estimate regret relative to the fastest eligible layout on those draws. The memory profile uses all repetitions. These are same-trace timing checks, not held-out training seeds. The selector does not optimize verifier latency or search unmeasured partitions. P2.10.1 scope and setup limitations apply.
+
+<a id="p2103"></a>
+## P2.10.3 — Scheduling with a held-out TinyStories trajectory
+
+Use the P2.10.2 environment. The third argument is the extracted P2.10.2 results directory for seed 27601 containing span{1,2,3,4,7}.log. Supply a new private work directory. The run script supports the original panel for seed 27603. The public comparison verifier requires a trusted SHA-256 fingerprint from the benchmark operator.
+
+```bash
+python experiments/curve_chain/test_schedule.py
+bash experiments/curve_chain/sweep.sh "$ROOT" "$PRIVATE/sweep" "$CALIBRATION"
+python experiments/curve_chain/sweep_summary.py "$PRIVATE/sweep"
+bash experiments/curve_chain/verify_sweep.sh "$PRIVATE/sweep/public" "$TRUSTED_SHA256"
+```
+
+### Calibration and search
+
+The estimator takes the median prove time across the available offsets and repeats for each known span and the maximum observed process RSS. For unseen spans 5 and 6 it fits constraints as an affine function of span. The FFT domain is the next power of two covering constraints plus seven wires. Nonnegative least squares on an intercept, constraints and domain × log2(domain) estimates proving time, setup and peak memory. The linear ablation drops the FFT feature. The single-sample control uses the first prove timing per known span. All calibration comes from the earlier seed. No new timing is used to select a layout.
+
+A transition extends a prefix by a contiguous window only if predicted memory and certified radii fit. Every round, window and seven-round total follows P2.10.2 limits. Warm scheduling minimizes summed prove time. Cold scheduling also charges setup once per distinct span and tracks a bitmask of keys used. Equal costs prefer fewer packets then lexicographic order. The fixed baseline uses the same calibrated span costs on the five P2.10.2 layouts. All five are valid on this trajectory. Margin10 multiplies predicted RSS by 1.1. Memory budgets are retrospective filters, not enforced limits. Failed fits retain a null regret and are not counted as successful selections.
+
+### Validation and limitations
+
+For seed 27603 the harness creates 28 distinct outer proofs, one per interval, under seven span-specific keys. The verifier binds those keys and the complete expected header via the supplied fingerprint. It checks all 64 ordered partitions, rejects truncation and substitution for each, then times five verification passes per partition after warm-up. The summary reconciles the headers of every interval with its constituent rounds. It estimates the time of each partition by adding measured interval costs and memory by taking the maximum span-process RSS. It assumes sequential workers and excludes loading, training, witness generation and common inner costs. Timings share intervals, and the minimum of 64 sums is an optimistic in-sample reference. Offset effects and timing noise cannot be separated from a single sweep.
+
+The rank probe exposes circuit types in an isolated build copy, compiles rank-4 and rank-8 inner circuits, generates corresponding inner keys and compiles outer spans 1, 3 and 6. Only rank 5 uses training witnesses and timed proofs. The P2.10.1 statement and experimental trust assumptions still apply. Keep private factors and assignments out of the public bundle.

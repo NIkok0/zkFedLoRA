@@ -8,7 +8,7 @@ from chain import digest, require, write
 from prepare import prepare
 
 
-def replay(root, work, last=3):
+def replay(root, work, last=3, seed=27601):
     starts = {i: [] for i in range(2, last+1)}
     original = train.joint_terminals
 
@@ -21,13 +21,13 @@ def replay(root, work, last=3):
     train.joint_terminals = capture
     train.MODES = ('mid5',)
     try:
-        train.train(root, work/'raw', 0)
+        train.train(root, work/'raw', seed-27601)
     finally:
         train.joint_terminals = original
         train.MODES = modes
-    prepare(work, last)
+    prepare(work, last, seed)
     for number, groups in starts.items():
-        before, current = [json.loads((work/f'raw/27601-mid5-{i}.json').read_text())
+        before, current = [json.loads((work/f'raw/{seed}-mid5-{i}.json').read_text())
                            for i in (number-1, number)]
         require(len(groups)==4, 'group count')
         for i, state in enumerate(groups):

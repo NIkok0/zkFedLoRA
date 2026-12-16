@@ -167,7 +167,11 @@ func TestWindow2101(t *testing.T) {
 	n, e := strconv.Atoi(os.Getenv("SPAN"))
 	must295(t, e)
 	mixed := os.Getenv("MIX2102") == "1"
-	if n != 1 && !(mixed && n == 3) && n != 2 && n != 4 && n != 7 {
+	sweep := os.Getenv("SWEEP2103") == "1"
+	if sweep && (n < 1 || n > 7) {
+		t.Fatal("sweep span")
+	}
+	if !sweep && n != 1 && !(mixed && n == 3) && n != 2 && n != 4 && n != 7 {
 		t.Fatal("span")
 	}
 	fixed := func(path string) key295 {
@@ -248,14 +252,22 @@ func TestWindow2101(t *testing.T) {
 		}
 		must295(t, os.WriteFile("public/"+name+".bin", raw, 0600))
 	}
-	if mixed {
+	if mixed || sweep {
 		// Reconstruct the incoming transcript from the same checked assignments.
 		all := make([]frame2101, 7)
 		for i := range all {
 			all[i] = frameFrom2101(t, i)
 		}
 		starts := map[int][]int{1: {0, 1, 2, 3, 4, 5, 6}, 2: {0, 2, 4}, 3: {4}, 4: {0}, 7: {0}}[n]
-		for rep := 0; rep < 3; rep++ {
+		reps := 3
+		if sweep {
+			starts = make([]int, 8-n)
+			for i := range starts {
+				starts[i] = i
+			}
+			reps = 1
+		}
+		for rep := 0; rep < reps; rep++ {
 			for j := range starts {
 				off := starts[(j+rep)%len(starts)]
 				var seed fr.Element
