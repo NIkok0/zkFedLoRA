@@ -36,6 +36,10 @@ type tree295 struct {
 }
 
 func (c *tree295) Define(api frontend.API) error {
+	return c.defineTree(api, nil)
+}
+
+func (c *tree295) defineTree(api frontend.API, extra func(int) []frontend.Variable) error {
 	h, err := poseidon2.New(api)
 	if err != nil {
 		return err
@@ -52,6 +56,9 @@ func (c *tree295) Define(api frontend.API) error {
 	for i, row := range c.Rows {
 		h.Write(api.Add(slot294(i), row[auth295]))
 		inputs, key := c.publicInputs(api, i)
+		if extra != nil {
+			inputs = append(inputs, extra(i)...)
+		}
 		if c.Fold {
 			if c.Mode != "split" {
 				return fmt.Errorf("folding requires split nodes")

@@ -146,3 +146,31 @@ TestFold297 compares against native multiplication, including zero, the maximum,
 The serial run order is folded, high, low, generic. Folded applies the optimization without padding. Generic reruns P2.9.6 split. High and low repeat the existing digest equality to reach exactly 262145 and 262144 constraints, respectively. These synthetic controls differ by one redundant equality. The script fails on a count mismatch. For the pinned gnark BW6-761 Groth16 backend, setup calls fft.NewDomain on the constraint count and the domain rounds up to a power of two. The summary reports this derived size.
 
 Each process performs a solver ablation, a fresh outer setup and five verified proofs. Only proving is timed in the five samples. The first proof per shape is serialized and checked independently. Peak RSS includes compilation, solver controls and setup. The timing samples share one setup for each shape. Sequential runs are sensitive to host load and do not establish a universal speedup. The controls test the domain boundary, not an additional application workload.
+
+<a id="p210"></a>
+
+## P2.10 — State handoff across two rounds
+
+Run from the repository root with the local TinyStories cache, CPU training environment and Go toolchain used in P2.9.2. Supply a new private directory. The public verifier has the same one-scalar interface as P2.9.4, with a new circuit key and a new expected digest.
+
+```bash
+bash experiments/curve_chain/state.sh "$ROOT" "$PRIVATE/state"
+python experiments/curve_chain/state_summary.py "$PRIVATE/state"
+bash experiments/curve_chain/verify_digest.sh "$PRIVATE/state/public" "$TRUSTED_SHA256"
+```
+
+The host replays eight mid5 rounds for seed 27601. It captures both adapters at each group training call in rounds 2 and 3, compares them to the preceding candidate and checks the replay hashes. Only the two complete width-64 rank-5 v_proj trees enter the proof. There are four groups of four simulated clients per round. Keep the raw data, private factors, intermediate node proofs and metadata private.
+
+### Relation
+
+Each BLS12-377 proof opens its declared starting adapter with the existing packed Poseidon2 commitment. Its authorization incorporates this commitment and a hash of a domain tag, a 32-bit round and the two original 128-bit plan limbs. It retains the original factor, ID, weight and radius binding. P2.9.6 split keys and P2.9.7 metadata arithmetic are used with newly compiled circuits. Compared with P2.9.7, the recursive verifier receives two additional scalars per node (start and round), plus a candidate commitment for each root. Both rounds share one group key and one root key.
+
+The BW6-761 circuit verifies all ten subproofs, enforces the P2.9.5 tree rules in each round, checks slots against rounds 2 and 3, equates all four group starts to the respective round start and equates the round 2 output commitment to the round 3 start. The public digest commits to the resulting ordered authorizations. The host reconstructs the expected digest independently of the submitted node public vectors. Verification requires a trusted root and key, using the SHA-256 of the two-line GNU sha256sum manifest as in P2.9.4.
+
+The experimental two-round budget caps the sum of all ten integer radii at floor(16 × 2^32 / 500). This deliberately reuses one round's allowance for the entire window. The sum bounds the sum of certified aggregation residual norms after normalization. It does not bound downstream training drift. The window control increases the first root radius to 90,000,000 while keeping each individual round within its allowance.
+
+### Controls and scope
+
+Nineteen independently verified subproofs include ten honest nodes and nine additional fixtures. The rollback fixture keeps the third round's terminal factors and substitutes the first round's output for the declared start of all five nodes. Mixed-start substitutes one such group. Replay and reverse use full honest trees in the wrong slots. For each control the host recomputes a new digest. A solver ablation retains the extended inner interface and all per-round aggregation rules but omits the handoff, round, start and window checks. It accepts those five adverse compositions and rejects the five previous within-tree controls. The complete circuit rejects all ten. No adverse proof under a trusted honest digest is implied.
+
+Only the complete outer circuit is set up and proved three times. Independent verification uses the first proof. The reported peak includes both solver runs. The initial input capture is a host check. The circuit does not certify local SGD, out_proj, client provenance, or whether the terminal updates actually arose from the declared starts. Rejecting a previously accepted whole certificate requires a verifier tracking freshness outside this fixed window. Single-party experimental setups only.
