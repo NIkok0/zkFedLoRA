@@ -166,7 +166,8 @@ func TestWindow2101(t *testing.T) {
 	}
 	n, e := strconv.Atoi(os.Getenv("SPAN"))
 	must295(t, e)
-	matched := os.Getenv("MATCH2104") == "1"
+	hetero := os.Getenv("OUTER2105") == "1"
+	matched := os.Getenv("MATCH2104") == "1" || hetero
 	if matched && n != 3 {
 		t.Fatal("matched span")
 	}
@@ -201,10 +202,25 @@ func TestWindow2101(t *testing.T) {
 		t.Fatal("arity")
 	}
 	fmt.Println("shape", n, cs.GetNbConstraints(), 1<<bits.Len(uint(cs.GetNbConstraints()+6)))
-	for i := range a.Frames {
-		a.Frames[i] = frameFrom2101(t, i)
+	var panels []window2101
+	if hetero {
+		for _, name := range cases2105 {
+			must295(t, os.Chdir(name))
+			panel := a
+			panel.Frames = make([]frame2101, n)
+			for j := range panel.Frames {
+				panel.Frames[j] = frameFrom2101(t, j)
+			}
+			panel.bind(fr.Element{})
+			panels = append(panels, panel)
+			must295(t, os.Chdir(".."))
+		}
+	} else {
+		for i := range a.Frames {
+			a.Frames[i] = frameFrom2101(t, i)
+		}
+		a.bind(fr.Element{})
 	}
-	a.bind(fr.Element{})
 	solve := func(b window2101, name string) {
 		b.bind(fr.Element{})
 		w, e := frontend.NewWitness(&b, field)
@@ -214,8 +230,18 @@ func TestWindow2101(t *testing.T) {
 		}
 		fmt.Println("checked", name)
 	}
-	solve(a, "honest")
-	if n > 1 {
+	if hetero {
+		for i, p := range panels {
+			solve(p, "honest")
+			bad := p
+			bad.Frames = append([]frame2101(nil), p.Frames...)
+			bad.Frames[1] = panels[(i+1)%len(panels)].Frames[1]
+			solve(bad, "cross-panel")
+		}
+	} else {
+		solve(a, "honest")
+	}
+	if n > 1 && !hetero {
 		b := a
 		b.Frames = append([]frame2101(nil), a.Frames...)
 		b.Frames[1] = frameFrom2101(t, -1)
@@ -255,6 +281,16 @@ func TestWindow2101(t *testing.T) {
 			raw = append(raw, v[:]...)
 		}
 		must295(t, os.WriteFile("public/"+name+".bin", raw, 0600))
+	}
+	if hetero {
+		for rep := 0; rep < 3; rep++ {
+			for j := range panels {
+				i := (j + rep) % len(panels)
+				a = panels[i]
+				prove(fmt.Sprintf("%s_%d", cases2105[i], rep))
+			}
+		}
+		return
 	}
 	if matched {
 		for i := 0; i < 3; i++ {

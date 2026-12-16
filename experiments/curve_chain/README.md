@@ -252,3 +252,24 @@ All runs use seed 27602 and four groups of four simulated clients on identical d
 The prover builds each rank in a temporary copy of the Go module to expose the existing rank-5 test helpers. Each rank has dedicated group, root and outer keys. Five extra inner proofs describe a stale round-3 starting state. Solver controls cover wrong openings, round changes, rollback, repeated and skipped rounds. The public comparison verifier checks every outer proof and rejects a substituted rank key and a substituted rank header for each rank.
 
 The serial cost estimate adds 15 honest inner proving calls and the median of three randomized outer proving calls over that same witness. It excludes setup, training, compilation, witness creation, controls and I/O. Outer verification times include canonical proof decoding and public witness creation after warm-up with keys and packet bytes in memory. The verifier rotates rank order over 30 trials per rank. Inner verification times use the in-memory proof and witness directly. Proof bytes exclude the six-field public header and verification key. Peak RSS is the outer process high-water mark including setup and solver controls. The rank order was 5, 8, 4. The three draws do not measure training-seed variability. Keep private factors, plans, metadata and inner proofs outside the public export. Experimental single-party setups only.
+
+<a id="p2105"></a>
+## P2.10.5 — Heterogeneous client capacities with shared keys
+
+Use the P2.10.4 CPU environment and a fresh private directory.
+
+```bash
+bash experiments/curve_chain/hetero_run.sh "$ROOT" "$PRIVATE/hetero"
+python experiments/curve_chain/hetero_summary.py "$PRIVATE/hetero"
+bash experiments/curve_chain/verify_hetero.sh "$PRIVATE/hetero/public" "$TRUSTED_SHA256"
+```
+
+Five policies assign ranks 4444, 8888, 4455, 4488 or 2458 to the ordered clients in each of four groups. All runs start from one shared round-1 candidate on the same TinyStories seed 27602. The host holds v_proj group and global outputs at rank 8 and out_proj at 4. In rounds 2–4 it projects the current global v_proj to the requested smaller rank by truncated SVD and Q16 rounding. Rank 8 receives the global factors directly. For each distinct rank the existing trainer computes a batch of independent client updates. The host takes each client's result only from its assigned rank. Extra batch work is excluded from proving metrics. The host verifies exact equality of each native and zero-extended product and checks integer residuals against the per-round and three-round limits.
+
+The BLS12-377 group circuit uses four capacity-eight inputs. Two bits per client encode 2, 4, 5 or 8 in slot order, least significant pair first, in byte 15 of the big-endian 32-byte context. Other bytes retain 248 bits of the panel hash. The existing state and node hashes bind this byte to the outer transcript. The group circuit enforces zero A rows and B columns beyond the declared capacity. Root inputs must all have capacity eight. The five policies share one group key, one root key and one BW6-761 outer key. The independent verifier requires a trusted fingerprint over the outer key and the five expected headers in the documented order. A trusted run supplies it separately from the proof packets. Sharing a key does not allow exchanging these headers.
+
+This certifies a representation with an upper bound on factor dimension. It does not establish exact mathematical rank, training at that rank, client provenance, local projection or local SGD. The common starting commitment refers to the pre-projection global adapter. The host builds the expected headers from its assignments. The authorized policy is enforced through these pins. Factors, raw training updates, private plans and inner packets stay outside the public export. These are single-party experimental setups.
+
+For each policy, sum 15 honest inner proving calls and report the median of three outer draws on the same three-round witness. Outer draws rotate policy order. Thirty verification trials per policy include decoding and witness construction with keys and proof bytes in memory. Training, setup, witness preparation and controls are excluded from generation times. The shared circuit pays the capacity-eight cost even for smaller clients. P2.10.4 native-rank runs used different output ranks and trajectories. They cannot quantify a matched speedup here.
+
+The control suite compares the original and extended relations after recomputing authorizations for invalid rank tags. It also mutates each side of a zero-padded pair separately for ranks 2, 4 and 5, preserving the product. Other controls splice a middle round from another panel and substitute each of the other four expected headers during verification.

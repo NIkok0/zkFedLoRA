@@ -40,6 +40,7 @@
 | P2.10.2 | 七轮固定轨迹中，内存预算和密钥复用如何改变窗口选择？ | [五种划分](curve_chain/README.md#p2102) · [调度评估](curve_chain/mixed_summary.py) · [混合验证](../proof/curve_mixed_test.go) |
 | P2.10.3 | 换训练种子后，如何根据 FFT 域和内存预算选择连续窗口？ | [全划分实验](curve_chain/README.md#p2103) · [动态规划](curve_chain/schedule.py) · [分区验证](../proof/curve_sweep_test.go) |
 | P2.10.4 | 真实训练中的 Rank 变化如何影响三轮内层与递归外层证明？ | [跨 Rank 对照](curve_chain/README.md#p2104) · [训练](curve_chain/rank_replay.py) · [独立验证](../proof/curve_rank_run_test.go) |
+| P2.10.5 | 不同客户端 Rank 能否共用聚合证明密钥并约束补零？ | [异构实验](curve_chain/README.md#p2105) · [原生训练](curve_chain/hetero_replay.py) · [补零电路](../proof/curve_hetero_test.go) |
 
 ## 从零重跑
 

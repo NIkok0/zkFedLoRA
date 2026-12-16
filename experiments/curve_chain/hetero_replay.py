@@ -1,0 +1,89 @@
+"""Train at each client's native rank and export canonical width-eight witnesses."""
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from chain import STEP, TAU, digest, require, write
+from generate import inputs, joint_initial, joint_terminals, encoded, LAYERS
+from numeric import product, squared, compress
+from zkfedlora.tinystories_dynamic_loop import adapter_from_json, joint_nll
+
+RANKS = (2,4,5,8)
+CASES = ('4444','8888','4455','4488','2458')
+
+
+def pad(x,r):
+    a = np.array(x['a']).reshape(r,64)
+    b = np.array(x['b']).reshape(64,r)
+    y = dict(a=np.pad(a,((0,8-r),(0,0))).flatten().tolist(),
+             b=np.pad(b,((0,0),(0,8-r))).flatten().tolist())
+    require(np.array_equal(product(y),product(x)),'padding')
+    return y
+
+
+def aggregate(xs,r):
+    sums = [sum(map(product,xs[j:j+4])) for j in range(0,16,4)]
+    mid = [compress(x,4,r) for x in sums]
+    approx = 4*sum(map(product,mid))
+    final = compress(approx,16,r)
+    errors = [squared(x-4*product(y)) for x,y in zip(sums,mid)]
+    errors.append(squared(approx-16*product(final)))
+    radii = [((math.isqrt(e-1)//STEP+1)*STEP) if e else 0 for e in errors]
+    return mid,final,radii,squared(sum(sums)-16*product(final))
+
+
+def replay(root,work):
+    cache = {r:inputs(root,r) for r in RANKS}
+    seed = 27602
+    model,proj,bases,draws,held,_ = cache[4]
+    keys = sorted(draws)[4:8]
+    draw_hash = digest([draws[k] for k in keys])
+    require(all(digest([v[3][k] for k in keys])==draw_hash for v in cache.values()),'draws')
+    initial = joint_initial(seed,proj)
+    warm = [joint_terminals(model,proj,bases,initial,draws[k],1) for k in keys]
+    common = {name:aggregate([encoded(a) for t in warm for a in t[name]],
+                            8 if name=='v_proj' else 4)[1] for name in LAYERS}
+    for case in CASES:
+        ranks = list(map(int,case))
+        folder = work/case
+        folder.mkdir()
+        state = common
+        total = 0
+        for number in range(2,5):
+            before = digest(state)
+            local = {r:{'v_proj':adapter_from_json(compress(product(state['v_proj']),1,r)
+                      if r!=8 else state['v_proj'],rank=r),
+                      'out_proj':adapter_from_json(state['out_proj'],rank=4)} for r in set(ranks)}
+            xs = {name:[] for name in LAYERS}
+            for k in keys:
+                # Independent local updates allow selecting the matching client
+                # from each native-rank batch without mixing gradients.
+                batches = {r:joint_terminals(*cache[r][:3],local[r],draws[k],number)
+                           for r in sorted(local)}
+                for name in LAYERS:
+                    for j,r in enumerate(ranks):
+                        x = encoded(batches[r][name][j])
+                        xs[name].append(pad(x,r) if name=='v_proj' else x)
+            mid,final,radii,exact = aggregate(xs['v_proj'],8)
+            require(exact<=sum(radii)**2<=TAU,'round budget')
+            total += sum(radii)
+            for i,candidate in enumerate(mid+[final]):
+                node = f'{number}-v_proj-{i}'
+                clients = mid if i==4 else xs['v_proj'][i*4:i*4+4]
+                tag = sum(RANKS.index(r)<<(2*j) for j,r in enumerate(ranks if i!=4 else [8]*4))
+                h = digest(['hetero2105',seed,draw_hash,case,node,before,xs,mid,final,radii])
+                write(folder/f'{node}.meta',dict(radius=radii[i],context=h[:30]+f'{tag:02x}'+h[32:]))
+                write(folder/f'{node}.private',dict(clients=clients,candidate=candidate))
+                write(folder/f'start-{number}-{i}.private',state['v_proj'])
+            state = dict(v_proj=final,out_proj=aggregate(xs['out_proj'],4)[1])
+            print('round',case,number,draw_hash,before,digest(state),sum(radii),exact,flush=True)
+        require(total<=3*math.isqrt(TAU)//2,'chain budget')
+        loss = joint_nll(*cache[8][:2],{k:adapter_from_json(v,rank=8 if k=='v_proj' else 4)
+                                       for k,v in state.items()},held)
+        print('result',case,total,loss,flush=True)
+
+
+if __name__=='__main__':
+    replay(Path(sys.argv[1]),Path(sys.argv[2]))
