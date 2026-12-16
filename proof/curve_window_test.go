@@ -166,7 +166,11 @@ func TestWindow2101(t *testing.T) {
 	}
 	n, e := strconv.Atoi(os.Getenv("SPAN"))
 	must295(t, e)
-	mixed := os.Getenv("MIX2102") == "1"
+	matched := os.Getenv("MATCH2104") == "1"
+	if matched && n != 3 {
+		t.Fatal("matched span")
+	}
+	mixed := os.Getenv("MIX2102") == "1" || matched
 	sweep := os.Getenv("SWEEP2103") == "1"
 	if sweep && (n < 1 || n > 7) {
 		t.Fatal("sweep span")
@@ -251,6 +255,12 @@ func TestWindow2101(t *testing.T) {
 			raw = append(raw, v[:]...)
 		}
 		must295(t, os.WriteFile("public/"+name+".bin", raw, 0600))
+	}
+	if matched {
+		for i := 0; i < 3; i++ {
+			prove(fmt.Sprintf("rep%d", i))
+		}
+		return
 	}
 	if mixed || sweep {
 		// Reconstruct the incoming transcript from the same checked assignments.

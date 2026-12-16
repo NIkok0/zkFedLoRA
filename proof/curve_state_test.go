@@ -113,9 +113,13 @@ func TestStateInner210(t *testing.T) {
 	if os.Getenv("STATE210") != "inner" {
 		t.Skip("offline")
 	}
+	matched := os.Getenv("MATCH2104") == "1"
+	if matched {
+		rankPlans2104(t)
+	}
 	field := inner292.ScalarField()
 	for _, size := range []int{1, 5} {
-		c, err := aggregationErrorForMode("low-rank", 4, 5)
+		c, err := aggregationErrorForMode("low-rank", 4, rank)
 		must295(t, err)
 		shape := stateNode210{Core: compact296{Node: c, Links: make([]frontend.Variable, size)}}
 		cs, err := frontend.Compile(field, r1cs.NewBuilder, &shape)
@@ -133,7 +137,13 @@ func TestStateInner210(t *testing.T) {
 		if os.Getenv("WINDOW2101") == "1" {
 			count = 44
 		}
+		if matched {
+			count = 24
+		}
 		for id := 0; id < count; id++ {
+			if matched && (id >= 10 && id <= 12 || id == 18) {
+				continue
+			}
 			index, _, _ := stateCase210(id)
 			if (index%5 == 4) != (size == 5) {
 				continue
@@ -168,10 +178,19 @@ func TestStateInner210(t *testing.T) {
 			p, err := groth16.Prove(cs, pk, full, rec.GetNativeProverOptions(outer292.ScalarField(), field))
 			must295(t, err)
 			elapsed := time.Since(start)
+			verifyStart := time.Now()
 			must295(t, groth16.Verify(p, vk, pub, rec.GetNativeVerifierOptions(outer292.ScalarField(), field)))
+			if matched {
+				fmt.Println("inner_verify_ns", id, time.Since(verifyStart).Nanoseconds())
+			}
 			fmt.Println("verified", id, elapsed, "radius", a.Core.Meta.(uint64)&((1<<28)-1))
 			must295(t, save(fmt.Sprintf("node%d.proof", id), p))
 			must295(t, save(fmt.Sprintf("node%d.pub", id), &vec))
+			if matched {
+				info, e := os.Stat(fmt.Sprintf("node%d.proof", id))
+				must295(t, e)
+				fmt.Println("inner_bytes", id, info.Size())
+			}
 		}
 	}
 }

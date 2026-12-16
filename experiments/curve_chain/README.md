@@ -235,3 +235,20 @@ A transition extends a prefix by a contiguous window only if predicted memory an
 For seed 27603 the harness creates 28 distinct outer proofs, one per interval, under seven span-specific keys. The verifier binds those keys and the complete expected header via the supplied fingerprint. It checks all 64 ordered partitions, rejects truncation and substitution for each, then times five verification passes per partition after warm-up. The summary reconciles the headers of every interval with its constituent rounds. It estimates the time of each partition by adding measured interval costs and memory by taking the maximum span-process RSS. It assumes sequential workers and excludes loading, training, witness generation and common inner costs. Timings share intervals, and the minimum of 64 sums is an optimistic in-sample reference. Offset effects and timing noise cannot be separated from a single sweep.
 
 The rank probe exposes circuit types in an isolated build copy, compiles rank-4 and rank-8 inner circuits, generates corresponding inner keys and compiles outer spans 1, 3 and 6. Only rank 5 uses training witnesses and timed proofs. The P2.10.1 statement and experimental trust assumptions still apply. Keep private factors and assignments out of the public bundle.
+
+<a id="p2104"></a>
+## P2.10.4 — Matched rank-specific three-round proofs
+
+From the repository root, use the same TinyStories CPU cache and environment as P2.10.3. Supply a new private path. The independent verifier needs only the public folder, the repository and Go dependencies, and the trusted SHA-256 fingerprint of the six-line manifest.
+
+```bash
+bash experiments/curve_chain/rank_run.sh "$ROOT" "$PRIVATE/ranks"
+python experiments/curve_chain/rank_summary.py "$PRIVATE/ranks"
+bash experiments/curve_chain/verify_rank.sh "$PRIVATE/ranks/public" "$TRUSTED_SHA256"
+```
+
+All runs use seed 27602 and four groups of four simulated clients on identical data draws. The first round starts at rank 4 and produces identical client updates. The host compresses the four groups and root to the target v_proj rank (4, 5 or 8). Rounds 2–4 train at that rank with two local steps per round. The jointly trained out_proj remains rank 4. Only v_proj aggregation and declared state handoffs for rounds 2–4 enter the proof. Each node uses a radius rounded upward to the existing integer grid. Each trajectory must pass the same per-round and three-round caps. The original plan context commits to the seed, rank, node, draw IDs, starting adapters, client updates, intermediate and final factors and scheduled radii. The harness constructs the assignments and authorized headers locally. For independent verification the expected headers and keys must be pinned by a trusted party. Neither training execution nor dataset provenance is proved.
+
+The prover builds each rank in a temporary copy of the Go module to expose the existing rank-5 test helpers. Each rank has dedicated group, root and outer keys. Five extra inner proofs describe a stale round-3 starting state. Solver controls cover wrong openings, round changes, rollback, repeated and skipped rounds. The public comparison verifier checks every outer proof and rejects a substituted rank key and a substituted rank header for each rank.
+
+The serial cost estimate adds 15 honest inner proving calls and the median of three randomized outer proving calls over that same witness. It excludes setup, training, compilation, witness creation, controls and I/O. Outer verification times include canonical proof decoding and public witness creation after warm-up with keys and packet bytes in memory. The verifier rotates rank order over 30 trials per rank. Inner verification times use the in-memory proof and witness directly. Proof bytes exclude the six-field public header and verification key. Peak RSS is the outer process high-water mark including setup and solver controls. The rank order was 5, 8, 4. The three draws do not measure training-seed variability. Keep private factors, plans, metadata and inner proofs outside the public export. Experimental single-party setups only.
