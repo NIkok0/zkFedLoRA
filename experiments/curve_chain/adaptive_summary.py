@@ -12,10 +12,10 @@ from hetero_summary import CAP
 from tree import require
 
 
-def training(path,seed):
+def training(path,seed,cases=CASES):
     rows = [s.split() for s in path.read_text().splitlines() if s.strip()]
     result,draws,starts = {},set(),set()
-    for case in CASES:
+    for case in cases:
         def records(label):
             return [r[2:] for r in rows if r[:2]==[label,case]]
         trace,plans,times = map(records,('round','allocation','selection_s'))

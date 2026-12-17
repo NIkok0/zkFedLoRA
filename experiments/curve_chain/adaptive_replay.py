@@ -23,7 +23,7 @@ def choose(mode, energy):
     return max(OPTIONS,key=score)
 
 
-def select(mode,seed,number,state,batch,keys):
+def select(mode,seed,number,state,batch,keys,*,observe=None):
     import numpy as np
     import torch
     from generate import CLIENTS, STEPS
@@ -61,6 +61,8 @@ def select(mode,seed,number,state,batch,keys):
                 else:
                     energy.append((np.linalg.svd(grad,compute_uv=False)**2).tolist())
             ranks = choose(mode,energy)
+            if observe is not None:
+                observe(ranks,energy)
         policies.append(''.join(map(str,ranks)))
     print('selection_s',mode,number,time.perf_counter()-start,flush=True)
     return policies

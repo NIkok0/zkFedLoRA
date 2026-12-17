@@ -368,3 +368,29 @@ The experiment uses three adapter initializations (27602, 27603 and 27604), the 
 Before local SGD, both signal-based strategies evaluate the current global rank-eight adapter on the first training window of the round for each client. They compute the dense v_proj weight gradient as the transpose of the input activation matrix times the output gradient. Selection enumerates the 28 tuples in lexicographic order with first-maximum tie breaking. The probe makes no parameter update and uses no validation data. Standard two-step training reuses that first window after projecting to the selected rank. This adds a forward and backward pass per client. Selection time includes this probe and excludes training and proving. The initial run overlapped CPU training for the three initializations and part of the padded reference. Do not use those timings as isolated microbenchmarks.
 
 Only the primary seed 27602 has recursive proofs. The two additional seeds serve as training replications. The shared circuit and independent verifier follow P2.10.8. The host compares the committed rank byte against all twelve group allocations per strategy. The verifier needs trusted pins for the expected headers. A changed schedule changes the statement. The circuit certifies the v_proj aggregation error and capacity constraints. It does not validate gradient collection, the selector's optimality, the privacy of allocation metadata, local training or NLL. Timing excludes setup, selection, training and witness preparation. Report only the allocation and timing logs, summary and shared/public packets. Keep probes and private assignments local.
+
+<a id="p21010"></a>
+## P2.10.10 — Client assignment ablation at fixed rank composition
+
+Use the P2.10.4 CPU environment, a fresh private directory and an independently trusted pin for the expected outer key and headers.
+
+```bash
+bash experiments/curve_chain/ablation_run.sh "$ROOT" "$PRIVATE/ablation"
+python experiments/curve_chain/ablation_summary.py "$PRIVATE/ablation"
+bash experiments/curve_chain/verify_ablation.sh "$PRIVATE/ablation/shared/public" "$TRUSTED_PIN"
+```
+
+Run the P2.10.9 spectral policy first on each initialization. Keep its selected multiset at each of the 12 group decisions. The shuffle and reverse trajectories each train from their own preceding states while replaying that reference composition. The reverse control minimizes retained energy on the spectral reference probes over permutations of the same multiset. It does not recompute priorities on its own trajectory. No validation loss enters selection.
+
+| Arm | Allocation | Trajectories per initialization |
+|---|---|---:|
+| spectral | Maximize retained squared singular values | 1 |
+| shuffle | Permute the reference multiset uniformly | 4 |
+| reverse | Minimize reference retained energy at that composition | 1 |
+| balanced_random | Uniformly permute 4555 | 4 |
+| fixed | Assign 2458 in slot order | 1 |
+| mixed_random | Uniformly permute 2458, added after the initial five-arm comparison | 4 |
+
+Shuffle, balanced_random and mixed_random apply matching random permutations to sorted ranks. A random assignment may equal the original. The three initialization seeds share data and held-out windows. Average random repetitions within seed first, then compare paired NLL differences across the three seeds. The 45 trajectories are not independent replications. The steps in the summary are descriptive differences between adjacent arms. No attribution of statistical significance is intended.
+
+Only seed 27602 and the first five arms enter the recursive proof experiment. Randomized arms use repetition zero, chosen in advance. The P2.10.9 statement, trust assumptions and timing convention apply. The proof covers v_proj aggregation and capacity bounds. The evaluator checks schedule tags against the host log. Probe collection and selector optimality are unproved. The initial run overlapped training with the padded reference, so reference timings are not benchmarks. Archive only replay.log and mix.log for each seed, inner.log, budget.log, shared/outer.log, shared/verify.log, shared/public and summary.json.

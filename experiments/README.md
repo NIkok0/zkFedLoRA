@@ -45,6 +45,7 @@
 | P2.10.7 | 固定总 Rank 后，能否跨客户端排列与不同 Rank 组合复用同一把组密钥？ | [实验](curve_chain/README.md#p2107) · [路由](../proof/aggregation_budget.go) · [核对](curve_chain/budget_summary.py) |
 | P2.10.8 | 多轮调整客户端 Rank 后能否继续复用同一套证明密钥？ | [实验](curve_chain/README.md#p2108) · [运行](curve_chain/dynamic_run.sh) · [核对](curve_chain/dynamic_summary.py) |
 | P2.10.9 | 相同 Rank 预算下，训练信号能否改善分配效果并复用证明密钥？ | [实验](curve_chain/README.md#p2109) · [分配策略](curve_chain/adaptive_replay.py) · [核对](curve_chain/adaptive_summary.py) |
+| P2.10.10 | 固定每组 Rank 组合后，客户端分配顺序能否稳定改善 NLL？ | [实验](curve_chain/README.md#p21010) · [调度](curve_chain/ablation_replay.py) · [汇总](curve_chain/ablation_summary.py) |
 
 ## 从零重跑
 

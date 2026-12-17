@@ -20,7 +20,9 @@ import (
 var cases2105 = []string{"4444", "8888", "4455", "4488", "2458"}
 
 func init() {
-	if os.Getenv("ADAPTIVE2109") == "1" {
+	if os.Getenv("ABLATION21010") == "1" {
+		cases2105 = []string{"spectral", "shuffle", "reverse", "balanced_random", "fixed"}
+	} else if os.Getenv("ADAPTIVE2109") == "1" {
 		cases2105 = []string{"fixed", "balanced", "random", "gradient", "spectral"}
 	} else if os.Getenv("DYNAMIC2108") == "1" {
 		cases2105 = []string{"245824582458", "245845828245", "245845822458", "245845555554", "245824584555"}
