@@ -51,13 +51,22 @@ func pack2107(name string, a stateNode210) (budget2107, error) {
 	}
 	return b, nil
 }
+func policy2108(schedule string, id int) string {
+	if len(schedule) == 4 {
+		return schedule
+	}
+	_, round, _ := stateCase210(id)
+	offset := 4 * (round - 2)
+	return schedule[offset : offset+4]
+}
+
 func TestBudget2107(t *testing.T) {
 	if os.Getenv("BUDGET2107") != "1" {
 		t.Skip("offline")
 	}
 	field := inner292.ScalarField()
 	must295(t, os.Chdir(cases2105[0]))
-	shape, e := pack2107(cases2105[0], stateAssignment210(t, 0))
+	shape, e := pack2107(policy2108(cases2105[0], 0), stateAssignment210(t, 0))
 	must295(t, e)
 	must295(t, os.Chdir(".."))
 	cs, e := frontend.Compile(field, r1cs.NewBuilder, &shape)
@@ -70,7 +79,7 @@ func TestBudget2107(t *testing.T) {
 	must295(t, save("budget.vk", vk))
 	for _, name := range cases2105 {
 		must295(t, os.Chdir(name))
-		bad, e := pack2107(name, retag2105(stateAssignment210(t, 0), retagSlot2107(name)))
+		bad, e := pack2107(policy2108(name, 0), retag2105(stateAssignment210(t, 0), retagSlot2107(name)))
 		must295(t, e)
 		w, e := frontend.NewWitness(&bad, field)
 		must295(t, e)
@@ -86,7 +95,7 @@ func TestBudget2107(t *testing.T) {
 		value.Xor(value, big.NewInt(int64(low^(low<<2|low>>6))))
 		limb.SetBigInt(value)
 		changed.Original[0] = limb
-		rotated, e := pack2107(name, retag2105(changed, -1))
+		rotated, e := pack2107(policy2108(name, 0), retag2105(changed, -1))
 		must295(t, e)
 		w, e = frontend.NewWitness(&rotated, field)
 		must295(t, e)
@@ -102,7 +111,7 @@ func TestBudget2107(t *testing.T) {
 				a.Core.Node.Threshold = r * r
 				a = retag2105(a, -1)
 
-				c, e := pack2107(name, a)
+				c, e := pack2107(policy2108(name, id), a)
 				must295(t, e)
 				y, e := frontend.NewWitness(&c, field)
 				must295(t, e)
@@ -112,10 +121,26 @@ func TestBudget2107(t *testing.T) {
 			}
 			fmt.Println("boundary", name, n+2, radius)
 		}
-		specialized := groth16.NewVerifyingKey(inner292)
-		must295(t, load("native.vk", specialized))
+		keyPath := "native.vk"
+		if os.Getenv("DYNAMIC2108") == "1" {
+			keyPath = "../key1.vk"
+		}
+		incompatible := groth16.NewVerifyingKey(inner292)
+		must295(t, load(keyPath, incompatible))
 		for _, id := range []int{0, 1, 2, 3, 5, 6, 7, 8, 19, 20, 21, 22} {
-			a, e := pack2107(name, stateAssignment210(t, id))
+			policy := policy2108(name, id)
+			original := stateAssignment210(t, id)
+			if len(name) == 12 {
+				limb := original.Original[0].(bls.Element)
+				code := limb.BigInt(new(big.Int)).Uint64() & 255
+				for j, ch := range policy {
+					if []rune("2458")[(code>>(2*j))&3] != ch {
+						t.Fatal("wrong allocation", name, id)
+					}
+				}
+				fmt.Println("tag", name, id, code)
+			}
+			a, e := pack2107(policy, original)
 			must295(t, e)
 			full, e := frontend.NewWitness(&a, field)
 			must295(t, e)
@@ -134,8 +159,8 @@ func TestBudget2107(t *testing.T) {
 				return groth16.Verify(p, v, pub, rec.GetNativeVerifierOptions(outer292.ScalarField(), field))
 			}
 			must295(t, verify(vk))
-			if verify(specialized) == nil {
-				t.Fatal("specialized key accepted")
+			if verify(incompatible) == nil {
+				t.Fatal("incompatible key accepted")
 			}
 			fmt.Println("paired", name, id, elapsed.Nanoseconds())
 			must295(t, save(fmt.Sprintf("budget%d.proof", id), p))

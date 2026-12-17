@@ -20,7 +20,9 @@ import (
 var cases2105 = []string{"4444", "8888", "4455", "4488", "2458"}
 
 func init() {
-	if os.Getenv("BUDGET2107") == "1" {
+	if os.Getenv("DYNAMIC2108") == "1" {
+		cases2105 = []string{"245824582458", "245845828245", "245845822458", "245845555554", "245824584555"}
+	} else if os.Getenv("BUDGET2107") == "1" {
 		cases2105 = []string{"2458", "4582", "8245", "4555", "5554"}
 	}
 }

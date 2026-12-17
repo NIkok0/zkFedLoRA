@@ -318,3 +318,28 @@ The shared circuit permits changes of allocation within the budget. The trusted 
 Use the P2.10.6 timing convention. Padded, specialized and shared group proofs run in that order, followed by folded and shared outer proofs. Each serial estimate sums twelve group times, three common root times and a median of three outer draws. The setup totals count one root, all group keys for that mode and one outer key. Compare timings descriptively. One sample per inner node and a fixed run order cannot establish a small speed difference. Export only public packets and timing logs, excluding inner proofs, plans and witnesses.
 
 In the initial P2.10.7 run, compilation and default tests overlapped part of the padded reference and root setup. Compare the two primary modes using the same measured root cost.
+
+<a id="p2108"></a>
+## P2.10.8 — Switching rank allocations between rounds
+
+Use the P2.10.4 CPU environment and a new private output directory.
+
+```bash
+bash experiments/curve_chain/dynamic_run.sh "$ROOT" "$PRIVATE/dynamic"
+python experiments/curve_chain/dynamic_summary.py "$PRIVATE/dynamic"
+bash experiments/curve_chain/verify_dynamic.sh "$PRIVATE/dynamic/shared/public" "$TRUSTED_PIN"
+```
+
+Each four-digit string gives the rank capacities for the four ordered client slots in every group. Read a directory name as three consecutive allocations.
+
+| Schedule | Round 2 | Round 3 | Round 4 |
+|---|---|---|---|
+| Static | 2458 | 2458 | 2458 |
+| Rotate | 2458 | 4582 | 8245 |
+| Return | 2458 | 4582 | 2458 |
+| Change composition | 2458 | 4555 | 5554 |
+| Late change | 2458 | 2458 | 4555 |
+
+All trajectories share the round-1 warm start, seed 27602, data draws and first allocation. The host projects the current global adapter to the requested dimensions before local training. Each group uses unit weights and total rank 19. The global v_proj output rank stays at eight. The audit checks equal model hashes for common schedule prefixes, all state handoffs, the 60 rank bytes against the requested capacities, the integer residual bounds and the three-round budget. Each shared group proof is checked against the public vector from a separate padded run. The independent dense boundary check covers the first group of each round in each trajectory. Negative controls include rehashed tags on the first group of each trajectory, incompatible keys, replacing a middle-round group proof while retaining its original row and exchanging public headers.
+
+The run generates a fresh P2.10.7 group key pair, a root pair and a three-round outer pair, each once across the five trajectories. The separate padded group key is only a reference and is excluded from reported setup totals. This tests key reuse within the run. Witnesses are replayed after training. The single-party setup, trusted pin, serial timing and statement limits of P2.10.7 apply. The verifier needs an independently trusted fingerprint over the expected headers and outer key. The rank schedule is predetermined and bound through the authenticated transcript. Local SGD, SVD, policy selection, held-out loss and out_proj are outside the proof. The first run overlapped reference setup with training. Public evidence may include only the shared/public directory and audit logs. Keep inner packets, plans and private factors out of the export.

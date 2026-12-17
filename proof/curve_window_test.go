@@ -311,7 +311,13 @@ func TestWindow2101(t *testing.T) {
 			}
 			bad := p
 			bad.Frames = append([]frame2101(nil), p.Frames...)
-			bad.Frames[1] = panels[(i+1)%len(panels)].Frames[1]
+			if os.Getenv("DYNAMIC2108") == "1" {
+				// Equal schedule prefixes can have identical handoffs. Substitute
+				// only a proof, keeping the original authenticated row unchanged.
+				bad.Frames[1].Proofs[0] = panels[(i+1)%len(panels)].Frames[1].Proofs[0]
+			} else {
+				bad.Frames[1] = panels[(i+1)%len(panels)].Frames[1]
+			}
 			solve(bad, "cross-panel")
 		}
 	} else {

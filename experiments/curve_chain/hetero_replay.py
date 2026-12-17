@@ -46,12 +46,17 @@ def replay(root,work,cases=CASES):
     common = {name:aggregate([encoded(a) for t in warm for a in t[name]],
                             8 if name=='v_proj' else 4)[1] for name in LAYERS}
     for case in cases:
-        ranks = list(map(int,case))
         folder = work/case
         folder.mkdir()
         state = common
         total = 0
         for number in range(2,5):
+            policy = case if len(case)==4 else case[4*(number-2):4*(number-1)]
+            ranks = list(map(int,policy))
+            require(len(case) in (4,12) and len(ranks)==4 and set(ranks)<=set(RANKS),"policy")
+            if len(case)==12:
+                require(sum(ranks)==19,"rank budget")
+                print("allocation",case,number,policy,flush=True)
             before = digest(state)
             local = {r:{'v_proj':adapter_from_json(compress(product(state['v_proj']),1,r)
                       if r!=8 else state['v_proj'],rank=r),
