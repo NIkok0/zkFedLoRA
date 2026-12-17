@@ -50,7 +50,7 @@ def audit_nodes(root, cases):
     return report, setup, padded, boundary
 
 
-def audit_outer(root, cases, report, setup, modes, shared_setup=None, anchor=False):
+def audit_outer(root, cases, report, setup, modes, shared_setup=None, anchor=False, batched=False):
     headers = {}
     schemes = {}
     for mode in modes:
@@ -65,6 +65,8 @@ def audit_outer(root, cases, report, setup, modes, shared_setup=None, anchor=Fal
         checks = ['honest','cross-panel'] if mode in ('padded','shared','full') else ['honest','wrong-key','out-of-range','cross-panel']
         if anchor and mode=='shared':
             checks.insert(1,'alternate-start')
+            if batched:
+                checks.insert(2,'wrong-opening')
         require([s[1] for s in outer if s[0]=='checked']==checks*len(cases),'controls')
         require(sorted((s[1],s[2]) for s in verify if s[0]=='rejected')==
                 sorted((k,j) for k in cases for j in cases if k!=j),'headers')

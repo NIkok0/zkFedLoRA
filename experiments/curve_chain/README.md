@@ -444,3 +444,23 @@ Each pair has identical public inputs and alternates proof generation order. Ver
 The diagnostic build in open_profile.py uses a disposable copy of the pinned gnark R1CS builder. It reads counts at intermediate stages while allowing unfinished wires. It never creates keys or proofs. The audit requires identical final shape to the normal build, where all wires are checked. The extra shape sweep compiles templates using a zero-extended 2222 fixture. It provides counts only. Setup and proving use the actual policies. The reported FFT sizes are derived from the constraint and public input counts. The full and shared comparison measures the combined change in constraints, witness size and FFT domain, so it does not isolate the timing effect of the FFT alone.
 
 Serial cost sums twelve leaf calls, three common root calls and the median of three outer proofs per trajectory. Exclude setup, training, witnesses, controls and I/O. The outer modes run sequentially. Timings are descriptive on this host. Public exports contain logs, summary and both outer public directories. Keep private factors, plans and intermediate packets local.
+
+<a id="p21013"></a>
+## P2.10.13 — Batched signed range checks and their recursive cost
+
+Use the P2.10.4 CPU environment and a new private destination. Authenticate both outer keys and the expected ordered headers independently of the proof sender.
+
+```bash
+bash experiments/curve_chain/range_run.sh "$ROOT" "$PRIVATE/range"
+python experiments/curve_chain/range_summary.py "$PRIVATE/range"
+bash experiments/curve_chain/verify_range.sh "$PRIVATE/range/full/public" "$BITS_PIN"
+bash experiments/curve_chain/verify_range.sh "$PRIVATE/range/shared/public" "$BATCH_PIN"
+```
+
+Both groups use the P2.10.12 common opening at the root. For compatibility with the paired harness, full denotes explicit bit decomposition and shared denotes the batched check. The capacity is 16, the output rank is eight and the group contains four unit-weight clients. The paired run covers 2222, 2444, 4444 and the schedule 2222 → 2444 → 4444 after a shared warmup. The seed is 27602. Both circuits commit to the same padded Q16 tensors and prove the same v_proj error bound. Local training and rank selection are outside the statement. The shared opening requires verification of the root and the complete linked outer statement.
+
+Each packed factor digit and each candidate digit is shifted by 2^31 and checked in the unsigned 32-bit interval. The batch arm uses the pinned gnark rangecheck implementation with eight-bit limbs and a single commitment. The reference uses signed bit decomposition. The existing one-hot prefix routing and tail checks remain. The additional commitment wire follows the public inputs. Fixed-base metadata folding is permitted only if no public scalar is included in its commitment transcript. Recursive verification retains the commitment opening, hash and subgroup checks. The root keeps its original verification key structure.
+
+Signed boundary tests generate and verify proofs at both endpoints separately for client A, client B, candidate A and candidate B. Both adjacent out-of-range values must fail for every slot. The alternate-start control uses a valid leaf proof with a mismatched state. A separate negative control exchanges only the commitment knowledge proof between two leaves. Other controls cover cross-trajectory splices, public header swaps, incompatible keys, public input equality and the dense integer radius boundary. The domain sweep at capacities 11, exact 19 and 24 is compile-only. Its bit reference at exact 19 retains the legacy expanded-digit range checks. Only capacity 16 has paired proving measurements in this experiment.
+
+The group proofs alternate proving order across 48 matched nodes. Serial estimates use twelve group calls, three common roots and the median of three outer draws. The batch outer arm runs before the bit arm. Setup is single-party and experimental. Training, setup, serialization, witness construction and controls are excluded from proving time. Check both levels before selecting a mode. A smaller group FFT domain may coincide with a larger outer domain. Export only logs, summary and outer public directories. Keep private assignments, factors and inner packets local.

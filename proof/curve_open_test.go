@@ -14,6 +14,7 @@ import (
 // Only used as a leaf of window2101. The root must open the identical
 // Start in every frame. No independent knowledge claim for the leaf.
 type leaf21012 struct {
+	Batch    bool `gnark:"-"`
 	Core     compact296
 	Start    frontend.Variable `gnark:",public"`
 	Round    frontend.Variable `gnark:",public"`
@@ -24,6 +25,7 @@ type leaf21012 struct {
 
 func (c *leaf21012) Define(api frontend.API) error {
 	s := stateNode210{Core: c.Core, Start: c.Start, Round: c.Round, Original: c.Original}
+	s.Core.Node.batchRange = c.Batch
 	if len(s.Core.Links) != 1 {
 		return fmt.Errorf("only group leaves allowed")
 	}
@@ -71,6 +73,10 @@ func variant21012(t *testing.T, policy, mode string, id int) frontend.Circuit {
 		return &b
 	case "padded":
 		return &hetero2105{State: s}
+	case "batch":
+		l := leafOf21012(t, policy, s, true)
+		l.Batch = true
+		return l
 	case "leaf", "compact":
 		return leafOf21012(t, policy, s, mode == "compact")
 	default:

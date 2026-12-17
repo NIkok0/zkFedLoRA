@@ -28,6 +28,8 @@ type aggregationOutputFactors struct {
 }
 
 type aggregationErrorCircuit struct {
+	batchRange bool
+
 	// Optional fixed capacities for a specialized Gram circuit. The committed
 	// factors keep the original encoding. All omitted entries must be zero.
 	activeRanks   []int
@@ -94,6 +96,9 @@ func aggregationErrorHashShape(clientCount, outputRank int) []uint64 {
 }
 
 func (c *aggregationErrorCircuit) Define(api frontend.API) error {
+	if c.batchRange && c.budget == nil {
+		return fmt.Errorf("batch check requires packed factors")
+	}
 	if c.budget != nil {
 		if err := c.expandBudget(api); err != nil {
 			return err
@@ -136,11 +141,11 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 		api.ToBinary(weight, aggregationWeightBits)
 		api.AssertIsDifferent(weight, 0)
 		total = api.Add(total, weight)
-		fields = append(fields, c.ClientIDs[i], weight, digest(c.Clients[i].A[:], c.Clients[i].B[:], rank, c.budget != nil && len(c.budget.factors.A) != groupBudget*outputWidth))
+		fields = append(fields, c.ClientIDs[i], weight, digest(c.Clients[i].A[:], c.Clients[i].B[:], rank, c.batchRange || (c.budget != nil && len(c.budget.factors.A) != groupBudget*outputWidth)))
 	}
 	normBits := aggregationErrorNormBits(clientCount, outputRank)
 	api.ToBinary(c.Threshold, normBits)
-	fields = append(fields, digest(c.Candidate.A, c.Candidate.B, outputRank, false), c.Threshold)
+	fields = append(fields, digest(c.Candidate.A, c.Candidate.B, outputRank, c.batchRange), c.Threshold)
 	hasher.Reset()
 	hasher.Write(fields...)
 	api.AssertIsEqual(hasher.Sum(), c.Authorization)

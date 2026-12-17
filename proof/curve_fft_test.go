@@ -15,7 +15,10 @@ import (
 // multiplication moves outside the generic emulated scalar path.
 func fold297(api frontend.API, key key295, values []frontend.Variable) (key295, []frontend.Variable, error) {
 	k := key.G1.K
-	if len(values) < 2 || len(k) != len(values)+1 || len(key.CommitmentKeys) != 0 || len(key.PublicAndCommitmentCommitted) != 0 {
+	// A private-only commitment wire follows the public scalars. Keep it
+	// at the end, and never fold a scalar referenced by its transcript.
+	n := len(key.CommitmentKeys)
+	if len(values) < 2 || len(k) != len(values)+1+n || n > 1 || len(key.PublicAndCommitmentCommitted) != n || (n == 1 && len(key.PublicAndCommitmentCommitted[0]) != 0) {
 		return key, nil, fmt.Errorf("unsupported metadata key")
 	}
 	x, okX := api.Compiler().ConstantValue(k[2].X)

@@ -72,6 +72,10 @@ func TestPair21012(t *testing.T) {
 	if os.Getenv("OPEN21012") != "1" {
 		t.Skip("offline")
 	}
+	baseline, optimized, capacity := "full11", "root11", 11
+	if os.Getenv("RANGE21013") == "1" {
+		baseline, optimized, capacity = "compact", "batch", 16
+	}
 	for _, name := range cases2105 {
 		must295(t, os.Chdir(name))
 		rankPlans2104(t)
@@ -79,8 +83,8 @@ func TestPair21012(t *testing.T) {
 	}
 	must295(t, os.Chdir("2222"))
 	rootShape := &hetero2105{State: stateAssignment210(t, 4)}
-	a := variant21012(t, "2222", "full11", 0)
-	b := variant21012(t, "2222", "root11", 0)
+	a := variant21012(t, "2222", baseline, 0)
+	b := variant21012(t, "2222", optimized, 0)
 	must295(t, os.Chdir(".."))
 	root := setup21012(t, "root", "key5.vk", rootShape)
 	full := setup21012(t, "full", "key1.vk", a)
@@ -101,17 +105,23 @@ func TestPair21012(t *testing.T) {
 				continue
 			}
 			policy := policy2108(name, id)
-			fullW := variant21012(t, policy, "full11", id)
-			leafW := variant21012(t, policy, "root11", id)
+			fullW := variant21012(t, policy, baseline, id)
+			leafW := variant21012(t, policy, optimized, id)
 			if idx%5 == 0 {
 				r := radius2106(t, num)
 				for _, v := range []uint64{r, r - 1} {
 					x := stateAssignment210(t, id)
 					x.Core.Meta = x.Core.Meta.(uint64)&^uint64((1<<28)-1) | v
 					x.Core.Node.Threshold = v * v
-					y, e := pack21011(policy, retag2105(x, -1), 11)
+					y, e := pack21011(policy, retag2105(x, -1), capacity)
 					must295(t, e)
-					full.check(t, &y, v == r)
+					if capacity == 11 {
+						full.check(t, &y, v == r)
+					} else {
+						ref := *fullW.(*leaf21012)
+						ref.Core = y.State.Core
+						full.check(t, &ref, v == r)
+					}
 					short := *leafW.(*leaf21012)
 					short.Core = y.State.Core
 					leaf.check(t, &short, v == r)
@@ -138,10 +148,12 @@ func TestPair21012(t *testing.T) {
 		x := stateAssignment210(t, 5)
 		x.Start = stateAssignment210(t, 0).Start
 		x.Core.Node.RoundState[0] = x.Start
-		y, e := pack21011(policy2108(name, 5), retag2105(x, -1), 11)
+		y, e := pack21011(policy2108(name, 5), retag2105(x, -1), capacity)
 		must295(t, e)
-		full.check(t, &y, false)
-		short := variant21012(t, policy2108(name, 5), "root11", 5).(*leaf21012)
+		if capacity == 11 {
+			full.check(t, &y, false)
+		}
+		short := variant21012(t, policy2108(name, 5), optimized, 5).(*leaf21012)
 		short.Start = x.Start
 		short.Core = y.State.Core
 		leaf.prove(t, short, "node", 999, full.vk)

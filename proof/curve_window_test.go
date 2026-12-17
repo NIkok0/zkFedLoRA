@@ -18,6 +18,7 @@ import (
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/frontend/cs/r1cs"
 	sw "github.com/consensys/gnark/std/algebra/native/sw_bls12377"
+	"github.com/consensys/gnark/std/commitments/pedersen"
 	"github.com/consensys/gnark/std/hash/poseidon2"
 	"github.com/consensys/gnark/std/math/emulated"
 	rec "github.com/consensys/gnark/std/recursion/groth16"
@@ -236,6 +237,16 @@ func TestWindow2101(t *testing.T) {
 		groupPath = "budget.vk"
 	}
 	a := window2101{Key: fixed(groupPath), RootKey: fixed("key5.vk"), Frames: make([]frame2101, n)}
+	if shared && os.Getenv("RANGE21013") == "1" {
+		if len(a.Key.CommitmentKeys) != 1 {
+			t.Fatal("expected one range commitment")
+		}
+		for r := range a.Frames {
+			for j := 0; j < 4; j++ {
+				a.Frames[r].Proofs[j].Commitments = make([]pedersen.Commitment[sw.G1Affine], 1)
+			}
+		}
+	}
 	bucket := os.Getenv("BUCKET21011") == "1"
 	if bucket {
 		if n != 3 || !hetero || os.Getenv("VARIABLE21011") != "1" || shared || os.Getenv("MENU2106") == "1" {
@@ -364,6 +375,12 @@ func TestWindow2101(t *testing.T) {
 				changed.Frames[1].Rows[0] = alt.Tree.Rows[0]
 				changed.Frames[1].Proofs[0] = alt.Tree.Proofs[0]
 				solve(changed, "alternate-start")
+				if os.Getenv("RANGE21013") == "1" {
+					tampered := p
+					tampered.Frames = append([]frame2101(nil), p.Frames...)
+					tampered.Frames[1].Proofs[0].CommitmentPok = p.Frames[1].Proofs[1].CommitmentPok
+					solve(tampered, "wrong-opening")
+				}
 			}
 			bad := p
 			bad.Frames = append([]frame2101(nil), p.Frames...)

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"github.com/consensys/gnark/frontend"
+	"github.com/consensys/gnark/std/rangecheck"
 )
 
 const groupBudget = 19
@@ -57,12 +58,17 @@ func (c *aggregationErrorCircuit) expandBudget(api frontend.API) error {
 		start = api.Add(start, api.Lookup2(lo, hi, 2, 4, 5, 8))
 	}
 	if capacity == groupBudget {
-		api.AssertIsEqual(start, groupBudget)
-		return nil
+		if !c.batchRange {
+			api.AssertIsEqual(start, groupBudget)
+			return nil
+		}
 	}
 	// A one-hot sum simultaneously constrains the allowed interval and
 	// gives a reusable zero mask for every unused A row and B column.
 	lower := 8
+	if capacity == groupBudget {
+		lower = groupBudget
+	}
 	if capacity == 24 {
 		lower = 17
 	}
@@ -81,10 +87,24 @@ func (c *aggregationErrorCircuit) expandBudget(api frontend.API) error {
 	api.AssertIsEqual(inactive, 1)
 	// Range check before expanding. Each committed digit is then either
 	// a checked digit or a literal zero by the unique prefix offsets.
+	if c.batchRange {
+		checkFactors21013(api, f, c.Candidate)
+		return nil
+	}
 	for _, values := range [][]frontend.Variable{f.A, f.B} {
 		for _, v := range values {
 			biasedBits(api, v, valueBits)
 		}
 	}
 	return nil
+}
+
+// Use a single commitment-backed table for signed client and candidate digits.
+func checkFactors21013(api frontend.API, f, candidate aggregationOutputFactors) {
+	rc := rangecheck.New(api, rangecheck.WithBaseLength(8))
+	for _, values := range [][]frontend.Variable{f.A, f.B, candidate.A, candidate.B} {
+		for _, v := range values {
+			rc.Check(api.Add(v, statementValueBias), valueBits)
+		}
+	}
 }

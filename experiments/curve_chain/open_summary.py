@@ -44,15 +44,23 @@ def audit(root):
     counts,shapes=profile(root)
     routes=log(root/'route.log','Route21011')
     require(['route','11','9','247','rejected-tail-A-B-range'] in routes,'mask')
+    return paired(root,CASES,counts,shapes)
+
+
+def paired(root,cases,counts,shapes,batched=False):
     pair=log(root/'pair.log','Pair21012')
     sizes={r[1]:list(map(int,r[2:])) for r in pair if r[0]=='shape'}
-    require(sizes['full']==shapes['2222_full11'] and sizes['leaf']==shapes['2222_root11'],'shape')
+    if batched:
+        for key,label in [('full','bits'),('leaf','batch')]:
+            require(sizes[key][2]==5 and [sizes[key][0],sizes[key][3]]==shapes[16][label],'capacity mismatch')
+    else:
+        require(sizes['full']==shapes['2222_full11'] and sizes['leaf']==shapes['2222_root11'],'shape')
     setup={r[1]:int(r[2])/1e9 for r in pair if r[0]=='setup'}
-    require([r[1] for r in pair if r[0]=='alternate']==list(CASES),'anchor controls')
+    require([r[1] for r in pair if r[0]=='alternate']==list(cases),'anchor controls')
     replay=[r.split() for r in (root/'replay.log').read_text().splitlines() if r.strip()]
     report,starts,draws={},set(),set()
     times=[]
-    for k in CASES:
+    for k in cases:
         def rows(src,tag):
             return [r[2:] for r in src if r[:2]==[tag,k]]
         plans=[k]*3 if len(k)==4 else [k[j:j+4] for j in (0,4,8)]
@@ -80,8 +88,8 @@ def audit(root):
         report[k]=dict(radii=radii,heldout_nll=float(nll),root_s=sum(int(r[1]) for r in roots)/1e9,
                        full_groups_s=sum(a for a,b in calls),shared_groups_s=sum(b for a,b in calls))
     require(len(starts)==len(draws)==1,'common data')
-    schemes=audit_outer(root,CASES,report,{1:setup['full'],5:setup['root']},
-                        ('full','shared'),setup['leaf'],anchor=True)
+    schemes=audit_outer(root,cases,report,{1:setup['full'],5:setup['root']},
+                        ('full','shared'),setup['leaf'],anchor=True,batched=batched)
     for mode,v in schemes.items():
         v['median_serial_s']=median(x[mode]['serial_s'] for x in report.values())
         v['verify_ms']=median(x[mode]['verify_ms'] for x in report.values())
