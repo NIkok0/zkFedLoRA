@@ -34,7 +34,7 @@ def aggregate(xs,r):
     return mid,final,radii,squared(sum(sums)-16*product(final))
 
 
-def replay(root,work,cases=CASES,*,seed=27602,select=None):
+def replay(root,work,cases=CASES,*,seed=27602,select=None,budget=19):
     cache = {r:inputs(root,r) for r in RANKS}
     model,proj,bases,draws,held,_ = cache[4]
     keys = sorted(draws)[4:8]
@@ -63,7 +63,7 @@ def replay(root,work,cases=CASES,*,seed=27602,select=None):
             for ranks in groups:
                 require(len(ranks)==4 and set(ranks)<=set(RANKS),"policy")
                 if select or len(case)==12:
-                    require(sum(ranks)==19,"rank budget")
+                    require(budget is None or sum(ranks)==budget,"rank budget")
             if select or len(case)==12:
                 print("allocation",case,number,*(policies if select else policies[:1]),flush=True)
             before = digest(state)

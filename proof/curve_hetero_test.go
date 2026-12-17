@@ -20,7 +20,9 @@ import (
 var cases2105 = []string{"4444", "8888", "4455", "4488", "2458"}
 
 func init() {
-	if os.Getenv("ABLATION21010") == "1" {
+	if os.Getenv("VARIABLE21011") == "1" {
+		cases2105 = []string{"2222", "2444", "4444", "2458", "4488", "8888", "222224588888"}
+	} else if os.Getenv("ABLATION21010") == "1" {
 		cases2105 = []string{"spectral", "shuffle", "reverse", "balanced_random", "fixed"}
 	} else if os.Getenv("ADAPTIVE2109") == "1" {
 		cases2105 = []string{"fixed", "balanced", "random", "gradient", "spectral"}
@@ -135,7 +137,8 @@ func TestHeteroInner2105(t *testing.T) {
 					continue
 				}
 				a := hetero2105{State: stateAssignment210(t, id)}
-				if id == 0 || id == 4 {
+				// No lower capacity exists for an all-two group.
+				if (id == 0 && policy2108(name, 0) != "2222") || id == 4 {
 					slot := 3
 					if size == 1 {
 						slot = retagSlot2107(name)
@@ -176,7 +179,7 @@ func TestHeteroVerify2105(t *testing.T) {
 	}
 	key := groth16.NewVerifyingKey(outer292)
 	must295(t, load("key3.vk", key))
-	var packets [5][3]packet2101
+	packets := make([][3]packet2101, len(cases2105))
 	for i, name := range cases2105 {
 		for j := 0; j < 3; j++ {
 			p := packetFrom2101(t, fmt.Sprintf("%s_%d", name, j))

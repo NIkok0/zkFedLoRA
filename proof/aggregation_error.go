@@ -114,11 +114,15 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 	if err != nil {
 		return err
 	}
-	digest := func(a, b []frontend.Variable, factorRank int) frontend.Variable {
+	digest := func(a, b []frontend.Variable, factorRank int, checked bool) frontend.Variable {
+		encode := circuitStatementTensor
+		if checked {
+			encode = encodeCheckedTensor
+		}
 		hasher.Reset()
 		hasher.Write(statementAdapterDomain)
-		hasher.Write(circuitStatementTensor(api, tensor{a, factorRank, outputWidth})...)
-		hasher.Write(circuitStatementTensor(api, tensor{b, inputWidth, factorRank})...)
+		hasher.Write(encode(api, tensor{a, factorRank, outputWidth})...)
+		hasher.Write(encode(api, tensor{b, inputWidth, factorRank})...)
 		return hasher.Sum()
 	}
 
@@ -132,11 +136,11 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 		api.ToBinary(weight, aggregationWeightBits)
 		api.AssertIsDifferent(weight, 0)
 		total = api.Add(total, weight)
-		fields = append(fields, c.ClientIDs[i], weight, digest(c.Clients[i].A[:], c.Clients[i].B[:], rank))
+		fields = append(fields, c.ClientIDs[i], weight, digest(c.Clients[i].A[:], c.Clients[i].B[:], rank, c.budget != nil && len(c.budget.factors.A) != groupBudget*outputWidth))
 	}
 	normBits := aggregationErrorNormBits(clientCount, outputRank)
 	api.ToBinary(c.Threshold, normBits)
-	fields = append(fields, digest(c.Candidate.A, c.Candidate.B, outputRank), c.Threshold)
+	fields = append(fields, digest(c.Candidate.A, c.Candidate.B, outputRank, false), c.Threshold)
 	hasher.Reset()
 	hasher.Write(fields...)
 	api.AssertIsEqual(hasher.Sum(), c.Authorization)
@@ -145,7 +149,7 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 	// For Q16 factors the unscaled error is ||R||_F / (sum_i w_i * 2^32).
 	inner := clientCount*rank + outputRank
 	if c.budget != nil {
-		inner = groupBudget + outputRank
+		inner = len(c.budget.factors.A)/outputWidth + outputRank
 	}
 	if len(c.activeRanks) != 0 {
 		if !c.LowRank || len(c.activeRanks) != clientCount {
@@ -164,8 +168,8 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 	offset := 0
 	if c.budget != nil {
 		f := c.budget.factors
-		appendAggregationFactors(api, u, v, 0, groupBudget, 1, f.A, f.B)
-		offset = groupBudget
+		offset = inner - outputRank
+		appendAggregationFactors(api, u, v, 0, offset, 1, f.A, f.B)
 	} else {
 		for i, factors := range c.Clients {
 			r := rank

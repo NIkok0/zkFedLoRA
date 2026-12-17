@@ -394,3 +394,31 @@ Run the P2.10.9 spectral policy first on each initialization. Keep its selected 
 Shuffle, balanced_random and mixed_random apply matching random permutations to sorted ranks. A random assignment may equal the original. The three initialization seeds share data and held-out windows. Average random repetitions within seed first, then compare paired NLL differences across the three seeds. The 45 trajectories are not independent replications. The steps in the summary are descriptive differences between adjacent arms. No attribution of statistical significance is intended.
 
 Only seed 27602 and the first five arms enter the recursive proof experiment. Randomized arms use repetition zero, chosen in advance. The P2.10.9 statement, trust assumptions and timing convention apply. The proof covers v_proj aggregation and capacity bounds. The evaluator checks schedule tags against the host log. Probe collection and selector optimality are unproved. The initial run overlapped training with the padded reference, so reference timings are not benchmarks. Archive only replay.log and mix.log for each seed, inner.log, budget.log, shared/outer.log, shared/verify.log, shared/public and summary.json.
+
+<a id="p21011"></a>
+## P2.10.11 — Variable total rank with a fixed outer verification key
+
+Use the P2.10.4 environment and a new private destination. Independently authenticate both fingerprints over the corresponding outer key and ordered headers.
+
+```bash
+bash experiments/curve_chain/bucket_run.sh "$ROOT" "$PRIVATE/buckets"
+python experiments/curve_chain/bucket_summary.py "$PRIVATE/buckets"
+bash experiments/curve_chain/verify_bucket.sh "$PRIVATE/buckets/padded/public" "$PADDED_PIN"
+bash experiments/curve_chain/verify_bucket.sh "$PRIVATE/buckets/bucket/public" "$BUCKET_PIN"
+```
+
+The TinyStories run uses seed 27602, four groups of four simulated clients, and three rounds after a shared warm start. The six fixed policies are 2222, 2444, 4444, 2458, 4488 and 8888. A seventh trajectory uses 2222, 2458 and 8888 in that order. Each round has a common allocation across groups. The output rank remains eight. The circuit covers v_proj aggregation, the error bounds and state handoffs. Client training and policy selection remain outside the proof.
+
+| Host routing by total rank | Ordered tuples | Group circuit | Gram dimension |
+|---|---:|---|---:|
+| 8–16 | 78 | Compact capacity 16 | 24 |
+| 17–24 | 147 | Compact capacity 24 | 32 |
+| 25–32 | 31 | Existing padded verifier | 40 |
+
+Totals need not be attainable at every integer. The two compact circuits constrain the sum of authenticated slot ranks to their interval. A cumulative equality mask forces all unused rows and columns to zero. Every committed digit is a signed-range-checked packed factor or zero, selected by the unique prefix offsets. The candidate keeps its original checks. The two compact circuits use unit client weights. The third key remains a universal padded fallback valid even at low total ranks. The prover can use this fallback without violating the statement. The cheapest routing is not certified.
+
+The outer circuit embeds three group verification keys, with a separate private choice in each round. Four groups share the selected key and a constrained table of multiples in that round. The root key stays fixed. One outer setup handles all seven trajectories. Changing the menu requires a new outer setup. The control uses the original single padded group key. Their outer public statements must match byte for byte, with separately pinned keys. These are single-party experimental setups.
+
+The route test exhausts 256 tags for each compact capacity and probes nonzero A and B tails and an oversized active digit. For 68 compact group nodes, check identical public inputs, compare the dense integer boundary on the first group of each eligible round, verify both proofs, and reject the compact proof with an incompatible padded key. Prove each pair in alternating order. The extra padded setup is for timing only and replaces the original padded setup time in both estimates. The fallback groups and roots use common measurements. The initial reference build overlapped training and tests, so only the separate paired run measures compact group savings. The outer controls cover wrong indices, out-of-range choices, swapped proofs and mismatched public headers.
+
+Serial estimates sum group times, common roots and the median of three outer draws. They exclude training, compilation, setup, serialization and witness preparation. The two outer modes run sequentially. Each group is timed once per mode and small differences should be treated as descriptive. Keep all plans, factors, inner packets and group keys private. Export only the audit logs, summary and two outer public directories.

@@ -58,7 +58,7 @@ func (c *window2101) Define(api frontend.API) error {
 		return err
 	}
 	groupKey := c.Key
-	if len(c.Menu) > 0 {
+	if len(c.Menu) > 0 && len(c.Choice) != len(c.Frames) {
 		if len(c.Choice) != 1 {
 			return fmt.Errorf("missing policy selector")
 		}
@@ -68,7 +68,7 @@ func (c *window2101) Define(api frontend.API) error {
 		}
 	}
 	var table table2106
-	if c.SharedTable {
+	if c.SharedTable && len(c.Choice) != len(c.Frames) {
 		if len(c.Menu) == 0 || len(groupKey.G1.K) != 6 || len(groupKey.CommitmentKeys) != 0 || len(groupKey.PublicAndCommitmentCommitted) != 0 {
 			return fmt.Errorf("invalid selected key")
 		}
@@ -76,6 +76,18 @@ func (c *window2101) Define(api frontend.API) error {
 	}
 	prev, acc, total := c.Header[1], c.Header[4], frontend.Variable(0)
 	for r, a := range c.Frames {
+		if len(c.Menu) > 0 && len(c.Choice) == len(c.Frames) {
+			groupKey, err = v.SwitchVerificationKey(c.Choice[r], c.Menu)
+			if err != nil {
+				return err
+			}
+			if c.SharedTable {
+				if len(groupKey.G1.K) != 6 || len(groupKey.CommitmentKeys) != 0 || len(groupKey.PublicAndCommitmentCommitted) != 0 {
+					return fmt.Errorf("invalid bucket key")
+				}
+				table = multiples2106(api, groupKey.G1.K[2])
+			}
+		}
 		tree := tree295{Mode: "split", Key: groupKey, RootKey: c.RootKey}
 		copy(tree.Rows[:], a.Rows[:])
 		number := api.Add(c.Header[0], r)
@@ -224,6 +236,15 @@ func TestWindow2101(t *testing.T) {
 		groupPath = "budget.vk"
 	}
 	a := window2101{Key: fixed(groupPath), RootKey: fixed("key5.vk"), Frames: make([]frame2101, n)}
+	bucket := os.Getenv("BUCKET21011") == "1"
+	if bucket {
+		if n != 3 || !hetero || os.Getenv("VARIABLE21011") != "1" || shared || os.Getenv("MENU2106") == "1" {
+			t.Fatal("invalid bucket mode")
+		}
+		a.Menu = []key295{fixed("cap16.vk"), fixed("cap24.vk"), fixed("key1.vk")}
+		a.Choice = make([]frontend.Variable, n)
+		a.SharedTable = true
+	}
 	special := os.Getenv("MENU2106") == "1"
 	if special {
 		if !hetero {
@@ -259,13 +280,28 @@ func TestWindow2101(t *testing.T) {
 			for j := range panel.Frames {
 				panel.Frames[j] = frameFrom2101(t, j)
 			}
-			if special || shared {
+			if special || shared || bucket {
 				prefix := "budget"
+				if bucket {
+					prefix = "bucket"
+					panel.Choice = make([]frontend.Variable, n)
+				}
 				if special {
 					prefix = "native"
 					panel.Choice = []frontend.Variable{len(panels)}
 				}
 				for j := range panel.Frames {
+					if bucket {
+						id := j * 5
+						if id >= 10 {
+							id += 9
+						}
+						cap := bucket21011(policy2108(name, id))
+						panel.Choice[j] = cap/8 - 2
+						if cap == 32 {
+							continue
+						}
+					}
 					for slot := 0; slot < 4; slot++ {
 						id := j*5 + slot
 						if id >= 10 {
@@ -302,6 +338,14 @@ func TestWindow2101(t *testing.T) {
 	if hetero {
 		for i, p := range panels {
 			solve(p, "honest")
+			if bucket {
+				wrong := p
+				wrong.Choice = append([]frontend.Variable(nil), p.Choice...)
+				wrong.Choice[1] = (p.Choice[1].(int) + 1) % 3
+				solve(wrong, "wrong-key")
+				wrong.Choice[1] = 3
+				solve(wrong, "out-of-range")
+			}
 			if special {
 				wrong := p
 				wrong.Choice = []frontend.Variable{(i + 1) % len(panels)}
@@ -311,7 +355,7 @@ func TestWindow2101(t *testing.T) {
 			}
 			bad := p
 			bad.Frames = append([]frame2101(nil), p.Frames...)
-			if os.Getenv("DYNAMIC2108") == "1" {
+			if os.Getenv("DYNAMIC2108") == "1" || os.Getenv("VARIABLE21011") == "1" {
 				// Equal schedule prefixes can have identical handoffs. Substitute
 				// only a proof, keeping the original authenticated row unchanged.
 				bad.Frames[1].Proofs[0] = panels[(i+1)%len(panels)].Frames[1].Proofs[0]

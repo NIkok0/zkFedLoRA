@@ -109,6 +109,11 @@ func circuitStatementTensor(api frontend.API, t tensor) []frontend.Variable {
 	for _, value := range t.values {
 		biasedBits(api, value, valueBits)
 	}
+	return encodeCheckedTensor(api, t)
+}
+
+// Only call after establishing the signed range of every digit.
+func encodeCheckedTensor(api frontend.API, t tensor) []frontend.Variable {
 	fields := []frontend.Variable{t.rows, t.cols}
 	if !packedStatementTensors {
 		return append(fields, t.values...)
