@@ -33,8 +33,19 @@ type frame2101 struct {
 	Starts, Rounds [5]frontend.Variable
 	End            frontend.Variable
 }
+
+// Prefixes are fixed at compile time. The first four balance proving order
+// (even/odd slots) and cover all three rounds, including the restart control.
+func batch21014(count, round, slot int) bool {
+	position := [3][4]int{{0, 3, 6, 9}, {1, 4, 7, 10}, {5, 2, 8, 11}}
+	return position[round][slot] < count
+}
+
 type window2101 struct {
-	SharedTable bool `gnark:"-"`
+	Hybrid      bool   `gnark:"-"`
+	BatchCount  int    `gnark:"-"`
+	BitKey      key295 `gnark:"-"`
+	SharedTable bool   `gnark:"-"`
 	// Only P2.10.6 supplies a fixed menu and a single private selection.
 	Menu         []key295 `gnark:"-"`
 	Choice       []frontend.Variable
@@ -101,6 +112,9 @@ func (c *window2101) Define(api frontend.API) error {
 			sum = api.Add(sum, row[bound295])
 			h.Write(row[auth295])
 			inputs, key := tree.publicInputs(api, i)
+			if c.Hybrid && i < 4 && !batch21014(c.BatchCount, r, i) {
+				key = c.BitKey
+			}
 			if i == 4 {
 				api.AssertIsEqual(row[base295], 0)
 				api.AssertIsEqual(row[weight295], 4)
@@ -237,12 +251,27 @@ func TestWindow2101(t *testing.T) {
 		groupPath = "budget.vk"
 	}
 	a := window2101{Key: fixed(groupPath), RootKey: fixed("key5.vk"), Frames: make([]frame2101, n)}
+	sweepMask := os.Getenv("SWEEP21014") == "1"
+	if raw := os.Getenv("MASK21014"); raw != "" {
+		count, err := strconv.Atoi(raw)
+		if err != nil || count < 0 || count > 12 || !shared || n != 3 || os.Getenv("RANGE21013") != "1" || (!sweepMask && count < 2) {
+			t.Fatal("invalid batch count")
+		}
+		a.Hybrid, a.BatchCount, a.BitKey = true, count, fixed("key1.vk")
+		fmt.Println("batch-count", count)
+	} else if sweepMask {
+		t.Fatal("missing mask")
+	}
 	if shared && os.Getenv("RANGE21013") == "1" {
 		if len(a.Key.CommitmentKeys) != 1 {
 			t.Fatal("expected one range commitment")
 		}
 		for r := range a.Frames {
 			for j := 0; j < 4; j++ {
+				if a.Hybrid && !batch21014(a.BatchCount, r, j) {
+					continue
+				}
+				fmt.Println("batch-slot", r, j)
 				a.Frames[r].Proofs[j].Commitments = make([]pedersen.Commitment[sw.G1Affine], 1)
 			}
 		}
@@ -282,6 +311,9 @@ func TestWindow2101(t *testing.T) {
 		t.Fatal("arity")
 	}
 	fmt.Println("shape", n, cs.GetNbConstraints(), 1<<bits.Len(uint(cs.GetNbConstraints()+6)))
+	if sweepMask {
+		return
+	}
 	var panels []window2101
 	if hetero {
 		for _, name := range cases2105 {
@@ -314,6 +346,9 @@ func TestWindow2101(t *testing.T) {
 						}
 					}
 					for slot := 0; slot < 4; slot++ {
+						if a.Hybrid && !batch21014(a.BatchCount, j, slot) {
+							continue
+						}
 						id := j*5 + slot
 						if id >= 10 {
 							id += 9
@@ -378,7 +413,7 @@ func TestWindow2101(t *testing.T) {
 				if os.Getenv("RANGE21013") == "1" {
 					tampered := p
 					tampered.Frames = append([]frame2101(nil), p.Frames...)
-					tampered.Frames[1].Proofs[0].CommitmentPok = p.Frames[1].Proofs[1].CommitmentPok
+					tampered.Frames[1].Proofs[0].CommitmentPok = p.Frames[0].Proofs[0].CommitmentPok
 					solve(tampered, "wrong-opening")
 				}
 			}

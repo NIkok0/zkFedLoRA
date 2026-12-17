@@ -47,7 +47,7 @@ def audit(root):
     return paired(root,CASES,counts,shapes)
 
 
-def paired(root,cases,counts,shapes,batched=False):
+def paired(root,cases,counts,shapes,batched=False,mixed=None):
     pair=log(root/'pair.log','Pair21012')
     sizes={r[1]:list(map(int,r[2:])) for r in pair if r[0]=='shape'}
     if batched:
@@ -87,9 +87,12 @@ def paired(root,cases,counts,shapes,batched=False):
         times.extend(calls)
         report[k]=dict(radii=radii,heldout_nll=float(nll),root_s=sum(int(r[1]) for r in roots)/1e9,
                        full_groups_s=sum(a for a,b in calls),shared_groups_s=sum(b for a,b in calls))
+        if mixed is not None:
+            report[k]['hybrid_groups_s']=sum(b if i in mixed else a for i,(a,b) in enumerate(calls))
+    modes=('full','shared') if mixed is None else ('full','hybrid','shared')
     require(len(starts)==len(draws)==1,'common data')
     schemes=audit_outer(root,cases,report,{1:setup['full'],5:setup['root']},
-                        ('full','shared'),setup['leaf'],anchor=True,batched=batched)
+                        modes,setup['leaf'],anchor=True,batched=batched)
     for mode,v in schemes.items():
         v['median_serial_s']=median(x[mode]['serial_s'] for x in report.values())
         v['verify_ms']=median(x[mode]['verify_ms'] for x in report.values())

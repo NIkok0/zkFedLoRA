@@ -464,3 +464,23 @@ Each packed factor digit and each candidate digit is shifted by 2^31 and checked
 Signed boundary tests generate and verify proofs at both endpoints separately for client A, client B, candidate A and candidate B. Both adjacent out-of-range values must fail for every slot. The alternate-start control uses a valid leaf proof with a mismatched state. A separate negative control exchanges only the commitment knowledge proof between two leaves. Other controls cover cross-trajectory splices, public header swaps, incompatible keys, public input equality and the dense integer radius boundary. The domain sweep at capacities 11, exact 19 and 24 is compile-only. Its bit reference at exact 19 retains the legacy expanded-digit range checks. Only capacity 16 has paired proving measurements in this experiment.
 
 The group proofs alternate proving order across 48 matched nodes. Serial estimates use twelve group calls, three common roots and the median of three outer draws. The batch outer arm runs before the bit arm. Setup is single-party and experimental. Training, setup, serialization, witness construction and controls are excluded from proving time. Check both levels before selecting a mode. A smaller group FFT domain may coincide with a larger outer domain. Export only logs, summary and outer public directories. Keep private assignments, factors and inner packets local.
+
+<a id="p21014"></a>
+## P2.10.14 — Static mixed range checks under an outer FFT budget
+
+Use the same environment and private output policy as P2.10.13.
+
+```bash
+bash experiments/curve_chain/hybrid_run.sh "$ROOT" "$PRIVATE/hybrid"
+python experiments/curve_chain/hybrid_summary.py "$PRIVATE/hybrid" --select
+python experiments/curve_chain/hybrid_summary.py "$PRIVATE/hybrid"
+bash experiments/curve_chain/verify_range.sh "$PRIVATE/hybrid/hybrid/public" "$TRUSTED_HYBRID_PIN"
+```
+
+Compile 13 layouts using fresh inner verification keys. In each layout, the batch slots form a prefix of the fixed permutation in hybrid_summary.py. The order spans rounds and balances the inner proving order at four slots. The selector reads only the sweep logs and chooses the largest count retaining the all-bit FFT domain. Each count represents one layout. This sweep does not search permutations or optimize measured times. The outer circuit fixes both the key and the commitment arity at each position. The prover cannot change the layout for a trajectory.
+
+Run full (bits), hybrid and shared (batch) in that order. The three arms reuse matched inner calls and common roots. Hybrid setup includes both group keys. Compare each trajectory's group saving against its extra median outer cost. Positive net saving means faster than bits. The median paired saving can differ from the difference of arm medians. Serial times exclude setup, compilation, training and verification. The three outer repetitions measure timing variability on one witness. A single seed and fixed arm order cannot establish a stable speedup.
+
+Extract a public results archive to rerun the summary without training. To verify cryptographically, rerun verify_range.sh for each mode with its own independently trusted pin. The pins generated during the run check consistency only. Do not distribute private working directories or reuse this experimental single-party setup in production.
+
+For timing sensitivity, observed_net_range_s spans all nine combinations of the three observed outer draws in each arm against the bit reference, holding the inner measurements fixed. This is a descriptive range, not a confidence interval.
