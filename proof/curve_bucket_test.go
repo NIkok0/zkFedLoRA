@@ -36,7 +36,11 @@ func pack21011(policy string, a stateNode210, capacity int) (budget2107, error) 
 	if e != nil {
 		return b, e
 	}
-	if bucket21011(policy) != capacity {
+	if capacity == 11 {
+		if len(n.Factors[0].A)+len(n.Factors[1].A)+len(n.Factors[2].A)+len(n.Factors[3].A) > 11*outputWidth {
+			return b, fmt.Errorf("over capacity")
+		}
+	} else if bucket21011(policy) != capacity {
 		return b, fmt.Errorf("wrong capacity")
 	}
 	b.Packed.A = make([]frontend.Variable, capacity*outputWidth)
@@ -237,7 +241,11 @@ func TestRoute21011(t *testing.T) {
 		t.Skip("offline")
 	}
 	field := inner292.ScalarField()
-	for _, cap := range []int{16, 24} {
+	caps := []int{16, 24}
+	if os.Getenv("OPEN21012") == "1" {
+		caps = []int{11}
+	}
+	for _, cap := range caps {
 		shape, _ := fixture21011(0, cap)
 		cs, e := frontend.Compile(field, r1cs.NewBuilder, &shape)
 		must295(t, e)
@@ -251,7 +259,7 @@ func TestRoute21011(t *testing.T) {
 		valid := 0
 		for code := 0; code < 256; code++ {
 			a, total := fixture21011(code, cap)
-			ok := total <= cap && (cap == 16 || total > 16)
+			ok := total <= cap && (cap != 24 || total > 16)
 			check(a, ok)
 			if ok {
 				valid++

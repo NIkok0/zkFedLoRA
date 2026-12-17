@@ -26,6 +26,13 @@ type native2106 struct {
 // commitment encoding so both modes attest to identical public values.
 func (c *native2106) Define(api frontend.API) error {
 	s := c.State
+	if err := c.bind2106(api, &s); err != nil {
+		return err
+	}
+	return s.Define(api)
+}
+
+func (c *native2106) bind2106(api frontend.API, s *stateNode210) error {
 	node := &s.Core.Node
 	if rank != 8 || len(node.Clients) != 0 || len(s.Core.Links) != 1 {
 		return fmt.Errorf("bad group shape")
@@ -53,7 +60,7 @@ func (c *native2106) Define(api frontend.API) error {
 			copy(dst.B[j*rank:j*rank+r], x.B[j*r:(j+1)*r])
 		}
 	}
-	return s.Define(api)
+	return nil
 }
 
 func compact2106(name string, a stateNode210) (native2106, error) {

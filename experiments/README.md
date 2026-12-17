@@ -47,6 +47,7 @@
 | P2.10.9 | 相同 Rank 预算下，训练信号能否改善分配效果并复用证明密钥？ | [实验](curve_chain/README.md#p2109) · [分配策略](curve_chain/adaptive_replay.py) · [核对](curve_chain/adaptive_summary.py) |
 | P2.10.10 | 固定每组 Rank 组合后，客户端分配顺序能否稳定改善 NLL？ | [实验](curve_chain/README.md#p21010) · [调度](curve_chain/ablation_replay.py) · [汇总](curve_chain/ablation_summary.py) |
 | P2.10.11 | 总 Rank 跨轮变化时，分档能否减少证明成本并保持外层验证密钥不变？ | [实验](curve_chain/README.md#p21011) · [电路](../proof/aggregation_budget.go) · [汇总](curve_chain/bucket_summary.py) |
+| P2.10.12 | 每轮由根节点统一打开起始承诺，低 Rank 组证明能否跨越 FFT 域门槛？ | [实验](curve_chain/README.md#p21012) · [配对证明](../proof/curve_pair_test.go) · [约束统计](curve_chain/open_profile.py) |
 
 ## 从零重跑
 

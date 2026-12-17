@@ -422,3 +422,25 @@ The outer circuit embeds three group verification keys, with a separate private 
 The route test exhausts 256 tags for each compact capacity and probes nonzero A and B tails and an oversized active digit. For 68 compact group nodes, check identical public inputs, compare the dense integer boundary on the first group of each eligible round, verify both proofs, and reject the compact proof with an incompatible padded key. Prove each pair in alternating order. The extra padded setup is for timing only and replaces the original padded setup time in both estimates. The fallback groups and roots use common measurements. The initial reference build overlapped training and tests, so only the separate paired run measures compact group savings. The outer controls cover wrong indices, out-of-range choices, swapped proofs and mismatched public headers.
 
 Serial estimates sum group times, common roots and the median of three outer draws. They exclude training, compilation, setup, serialization and witness preparation. The two outer modes run sequentially. Each group is timed once per mode and small differences should be treated as descriptive. Keep all plans, factors, inner packets and group keys private. Export only the audit logs, summary and two outer public directories.
+
+<a id="p21012"></a>
+## P2.10.12 — Open the common starting adapter once per round
+
+Use the P2.10.4 CPU environment and a new private destination. Authenticate each expected outer key and ordered headers independently of the supplied proofs.
+
+```bash
+bash experiments/curve_chain/open_run.sh "$ROOT" "$PRIVATE/open"
+python experiments/curve_chain/open_summary.py "$PRIVATE/open/trial"
+bash experiments/curve_chain/verify_open.sh "$PRIVATE/open/trial/full/public" "$FULL_PIN"
+bash experiments/curve_chain/verify_open.sh "$PRIVATE/open/trial/shared/public" "$SHARED_PIN"
+```
+
+Both arms use the same capacity-11 packed group factors, Q16 commitment encoding, authenticated rank tags, unit weights, rank-eight outputs and symmetric Gram computation. The four weight equalities let the compiler use a constant candidate coefficient of −4. The capacity admits nine ordered tuples, namely 2222 and the permutations of 2224 or 2225. Routing tests exhaust every byte. The seed 27602 TinyStories run uses 2222, 2224, 5222 and a trajectory switching from 2222 to 2422 to 2252 in rounds 2–4. Each has four groups of four clients. Only v_proj aggregation is certified.
+
+The full arm proves knowledge of the opening of Start five times per frame. In the shared arm each leaf still authenticates its Start and round in its node relation, while only the root proves knowledge of the initial factors. The outer circuit checks the same Start for every group and the root, with the preceding output or pinned initial state as the expected value. This gives a common opening at the composed level under the original binding and proof assumptions. **The standalone shared leaf does not establish knowledge of the starting adapter.** Use it only with the checked root and outer circuit. Neither arm proves independent client possession, local training or policy optimality.
+
+Each pair has identical public inputs and alternates proof generation order. Verify both proofs, reject swapped keys and compare the minimum dense integer radius with both solvers at and immediately below the boundary. For each trajectory a genuine additional round-3 leaf proof binds the round-2 start instead. The independent leaf accepts it. The full relation with the original initial factors rejects it. Replace the row, proof and anchor together and recompute the outer transcript. The shared outer solver must reject that splice. Check cross-panel substitutions, header swaps and three randomized proofs per panel. Use a separate single-party experimental setup per arm, sharing one root key.
+
+The diagnostic build in open_profile.py uses a disposable copy of the pinned gnark R1CS builder. It reads counts at intermediate stages while allowing unfinished wires. It never creates keys or proofs. The audit requires identical final shape to the normal build, where all wires are checked. The extra shape sweep compiles templates using a zero-extended 2222 fixture. It provides counts only. Setup and proving use the actual policies. The reported FFT sizes are derived from the constraint and public input counts. The full and shared comparison measures the combined change in constraints, witness size and FFT domain, so it does not isolate the timing effect of the FFT alone.
+
+Serial cost sums twelve leaf calls, three common root calls and the median of three outer proofs per trajectory. Exclude setup, training, witnesses, controls and I/O. The outer modes run sequentially. Timings are descriptive on this host. Public exports contain logs, summary and both outer public directories. Keep private factors, plans and intermediate packets local.

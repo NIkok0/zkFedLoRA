@@ -194,6 +194,10 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 			offset += r
 		}
 	}
+	// expandBudget already constrains each of the four weights to one.
+	if c.budget != nil && inner-outputRank == 11 {
+		total = 4
+	}
 	appendAggregationFactors(api, u, v, offset, outputRank, api.Neg(total), c.Candidate.A, c.Candidate.B)
 	var squared frontend.Variable
 	if c.BlockSize != 0 {

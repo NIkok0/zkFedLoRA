@@ -28,6 +28,10 @@ type stateNode210 struct {
 }
 
 func (c *stateNode210) Define(api frontend.API) error {
+	return c.bind21012(api, true)
+}
+
+func (c *stateNode210) bind21012(api frontend.API, open bool) error {
 	if err := c.Core.Define(api); err != nil {
 		return err
 	}
@@ -35,10 +39,12 @@ func (c *stateNode210) Define(api frontend.API) error {
 	if err != nil {
 		return err
 	}
-	h.Write(statementAdapterDomain)
-	h.Write(circuitStatementTensor(api, tensor{c.Initial.A[:], rank, outputWidth})...)
-	h.Write(circuitStatementTensor(api, tensor{c.Initial.B[:], inputWidth, rank})...)
-	api.AssertIsEqual(h.Sum(), c.Start)
+	if open {
+		h.Write(statementAdapterDomain)
+		h.Write(circuitStatementTensor(api, tensor{c.Initial.A[:], rank, outputWidth})...)
+		h.Write(circuitStatementTensor(api, tensor{c.Initial.B[:], inputWidth, rank})...)
+		api.AssertIsEqual(h.Sum(), c.Start)
+	}
 	api.AssertIsEqual(c.Core.Node.RoundState[0], c.Start)
 	h.Reset()
 	api.ToBinary(c.Round, 32)

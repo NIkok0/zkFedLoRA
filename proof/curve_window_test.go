@@ -353,6 +353,18 @@ func TestWindow2101(t *testing.T) {
 				wrong.Choice = []frontend.Variable{len(panels)}
 				solve(wrong, "out-of-range")
 			}
+			if shared && os.Getenv("OPEN21012") == "1" {
+				must295(t, os.Chdir(cases2105[i]))
+				alt := transition210{Tree: tree295{Mode: "split"}}
+				alt.put(t, 0, 999)
+				must295(t, os.Chdir(".."))
+				changed := p
+				changed.Frames = append([]frame2101(nil), p.Frames...)
+				changed.Frames[1].Starts[0] = alt.Starts[0]
+				changed.Frames[1].Rows[0] = alt.Tree.Rows[0]
+				changed.Frames[1].Proofs[0] = alt.Tree.Proofs[0]
+				solve(changed, "alternate-start")
+			}
 			bad := p
 			bad.Frames = append([]frame2101(nil), p.Frames...)
 			if os.Getenv("DYNAMIC2108") == "1" || os.Getenv("VARIABLE21011") == "1" {

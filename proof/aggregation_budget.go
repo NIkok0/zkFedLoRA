@@ -17,7 +17,7 @@ type aggregationBudget struct {
 func (c *aggregationErrorCircuit) expandBudget(api frontend.API) error {
 	f := c.budget.factors
 	capacity := len(f.A) / outputWidth
-	if rank != 8 || !c.LowRank || c.BlockSize != 0 || len(c.activeRanks) != 0 || len(c.Clients) != 0 || len(c.Weights) != 4 || (capacity != 16 && capacity != 24 && capacity != groupBudget) || len(f.A) != capacity*outputWidth || len(f.B) != capacity*inputWidth {
+	if rank != 8 || !c.LowRank || c.BlockSize != 0 || len(c.activeRanks) != 0 || len(c.Clients) != 0 || len(c.Weights) != 4 || (capacity != 11 && capacity != 16 && capacity != 24 && capacity != groupBudget) || len(f.A) != capacity*outputWidth || len(f.B) != capacity*inputWidth {
 		return fmt.Errorf("invalid budget shape")
 	}
 	bits := api.ToBinary(c.budget.tag, 128)
