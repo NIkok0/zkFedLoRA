@@ -50,6 +50,19 @@ def audit_nodes(root, cases):
     return report, setup, padded, boundary
 
 
+def outer_rows(root,mode):
+    if not (root/'joint.log').exists():
+        return log(root/mode/'outer.log','Window2101')
+    active = None
+    rows = []
+    for r in log(root/'joint.log','Window2101'):
+        if r[0]=='arm':
+            active = r[1]
+        elif active==mode:
+            rows.append(r)
+    return rows
+
+
 def audit_outer(root, cases, report, setup, modes, shared_setup=None, anchor=False, batched=False):
     headers = {}
     schemes = {}
@@ -60,7 +73,7 @@ def audit_outer(root, cases, report, setup, modes, shared_setup=None, anchor=Fal
         pins = ''.join(f'{hashlib.sha256((public/f).read_bytes()).hexdigest()}  {f}\n'
                        for f in names).encode()
         require(pins==(public/'pins').read_bytes(),'pins')
-        outer = log(d/'outer.log','Window2101')
+        outer = outer_rows(root,mode)
         verify = log(d/'verify.log','HeteroVerify2105')
         checks = ['honest','cross-panel'] if mode in ('padded','shared','full','hybrid') else ['honest','wrong-key','out-of-range','cross-panel']
         if anchor and mode in ('shared','hybrid'):

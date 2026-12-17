@@ -484,3 +484,22 @@ Run full (bits), hybrid and shared (batch) in that order. The three arms reuse m
 Extract a public results archive to rerun the summary without training. To verify cryptographically, rerun verify_range.sh for each mode with its own independently trusted pin. The pins generated during the run check consistency only. Do not distribute private working directories or reuse this experimental single-party setup in production.
 
 For timing sensitivity, observed_net_range_s spans all nine combinations of the three observed outer draws in each arm against the bit reference, holding the inner measurements fixed. This is a descriptive range, not a confidence interval.
+
+<a id="p21015"></a>
+## P2.10.15 — Balanced interleaved outer proofs
+
+Use the P2.10.14 CPU environment, seed 27602, four paths and the same fixed four batch slots. Run from the repository root in a fresh private destination.
+
+```bash
+bash experiments/curve_chain/interleave_run.sh "$ROOT" "$PRIVATE/interleave"
+python experiments/curve_chain/interleave_summary.py "$PRIVATE/interleave"
+bash experiments/curve_chain/verify_range.sh "$PRIVATE/interleave/hybrid/public" "$TRUSTED_HYBRID_PIN"
+```
+
+Repeat the last command with each arm's public directory and its independently trusted pin. Only release the logs, schedule, summary and three public subdirectories. The summary accepts an extracted archive. The independent verifier checks the proofs themselves. Setup is experimental and single-party.
+
+Seed 21015 determines twelve shuffled blocks. Each block proves the same trajectory under all three arms. Each trajectory sees each arm once in every position. Each permutation occurs twice overall. All three circuits and proving keys remain resident in one process. Setup runs in fixed order before timing. Memory pressure can differ from P2.10.14. A single call per inner variant per node is reused across outer draws. Serial estimates include group calls, common roots and one outer proof. They exclude training, setup, compilation, serialization and verification.
+
+The primary reduction is one minus the ratio of medians across four paths, each using the median of three outer draws. Positive means faster than bits. The exact empirical path bootstrap enumerates all 256 ordered resamples. A nested percentile bootstrap also resamples matched outer draws within each sampled path (20,000 iterations). Both intervals condition on observed inner times and one training seed. Shared warmup and workload limit independence. The two-sided sign-flip diagnostic enumerates 16 signs on four path mean differences under a symmetry assumption. Its smallest possible p-value is 0.125. Treat all three as descriptive sensitivity checks.
+
+Amortization assumes a uniform workload mix, reuse of all relevant keys and one initial setup per deployment. Hybrid requires both group keys. Divide the measured extra setup by mean paired saving and take the first integer window count with positive cumulative saving. A null count indicates no positive steady-state saving. Setup itself is measured once per key.

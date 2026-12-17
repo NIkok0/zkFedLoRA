@@ -217,6 +217,52 @@ func (a *window2101) bind(seed fr.Element) {
 	a.Header = [6]frontend.Variable{as2101(a.Frames[0].Rounds[0]), as2101(a.Frames[0].Starts[0]), as2101(a.Frames[len(a.Frames)-1].End), fr.NewElement(sum), seed, acc}
 }
 func TestWindow2101(t *testing.T) {
+	if os.Getenv("INTERLEAVE21015") != "1" {
+		runWindow2101(t, "public", nil)
+		return
+	}
+	if os.Getenv("SPAN") != "3" || os.Getenv("OUTER2105") != "1" || os.Getenv("RANGE21013") != "1" || len(cases2105) != 4 {
+		t.Fatal("invalid panel")
+	}
+	arms := map[string]func(int, int){}
+	for _, mode := range []string{"full", "hybrid", "shared"} {
+		fmt.Println("arm", mode)
+		t.Setenv("SHARED2107", "1")
+		t.Setenv("MASK21014", "")
+		if mode == "full" {
+			t.Setenv("SHARED2107", "0")
+		}
+		if mode == "hybrid" {
+			t.Setenv("MASK21014", "4")
+		}
+		runWindow2101(t, mode+"/public", func(f func(int, int)) { arms[mode] = f })
+	}
+	plan, e := os.Open("schedule.txt")
+	must295(t, e)
+	defer plan.Close()
+	for block := 0; block < 12; block++ {
+		var i, rep int
+		var modes [3]string
+		_, e = fmt.Fscan(plan, &i, &rep, &modes[0], &modes[1], &modes[2])
+		must295(t, e)
+		if i < 0 || i >= 4 || rep < 0 || rep >= 3 {
+			t.Fatal("invalid draw")
+		}
+		seen := map[string]bool{}
+		for _, mode := range modes {
+			if seen[mode] || arms[mode] == nil {
+				t.Fatal("invalid arm")
+			}
+			seen[mode] = true
+			fmt.Println("arm", mode)
+			arms[mode](i, rep)
+		}
+	}
+}
+
+// Retain compiled circuits and keys together so no setup or reload falls
+// between timed draws. The ordinary standalone path still proves immediately.
+func runWindow2101(t *testing.T, dir string, register func(func(int, int))) {
 	if os.Getenv("SPAN") == "" {
 		t.Skip("offline")
 	}
@@ -450,7 +496,7 @@ func TestWindow2101(t *testing.T) {
 	pk, vk, e := groth16.Setup(cs)
 	must295(t, e)
 	mark("setup")
-	must295(t, save(fmt.Sprintf("public/key%d.vk", n), vk))
+	must295(t, save(fmt.Sprintf("%s/key%d.vk", dir, n), vk))
 	prove := func(name string) {
 		w, e := frontend.NewWitness(&a, field)
 		must295(t, e)
@@ -461,7 +507,7 @@ func TestWindow2101(t *testing.T) {
 		must295(t, e)
 		mark("prove " + name)
 		must295(t, groth16.Verify(p, vk, pub))
-		must295(t, save("public/"+name+".proof", p))
+		must295(t, save(dir+"/"+name+".proof", p))
 		var raw []byte
 		for i, x := range pub.Vector().(fr.Vector) {
 			if x != a.Header[i].(fr.Element) {
@@ -470,7 +516,14 @@ func TestWindow2101(t *testing.T) {
 			v := x.Bytes()
 			raw = append(raw, v[:]...)
 		}
-		must295(t, os.WriteFile("public/"+name+".bin", raw, 0600))
+		must295(t, os.WriteFile(dir+"/"+name+".bin", raw, 0600))
+	}
+	if register != nil {
+		register(func(i, rep int) {
+			a = panels[i]
+			prove(fmt.Sprintf("%s_%d", cases2105[i], rep))
+		})
+		return
 	}
 	if hetero {
 		for rep := 0; rep < 3; rep++ {
