@@ -503,3 +503,21 @@ Seed 21015 determines twelve shuffled blocks. Each block proves the same traject
 The primary reduction is one minus the ratio of medians across four paths, each using the median of three outer draws. Positive means faster than bits. The exact empirical path bootstrap enumerates all 256 ordered resamples. A nested percentile bootstrap also resamples matched outer draws within each sampled path (20,000 iterations). Both intervals condition on observed inner times and one training seed. Shared warmup and workload limit independence. The two-sided sign-flip diagnostic enumerates 16 signs on four path mean differences under a symmetry assumption. Its smallest possible p-value is 0.125. Treat all three as descriptive sensitivity checks.
 
 Amortization assumes a uniform workload mix, reuse of all relevant keys and one initial setup per deployment. Hybrid requires both group keys. Divide the measured extra setup by mean paired saving and take the first integer window count with positive cumulative saving. A null count indicates no positive steady-state saving. Setup itself is measured once per key.
+
+<a id="p21016"></a>
+## P2.10.16 — Recursive verification cost by operation
+
+Use the CPU environment and private destination conventions from P2.10.15. Run from the repository root.
+
+```bash
+bash experiments/curve_chain/recursion_run.sh "$ROOT" "$PRIVATE/recursion"
+python experiments/curve_chain/recursion_summary.py "$PRIVATE/recursion"
+```
+
+The standard inner prover generates fresh keys and matched proofs for four TinyStories paths. The outer probe compiles the same static prefixes as P2.10.14 for 0, 1, 4, 5 and 12 batch positions. It uses a temporary gnark v0.16.5 copy and Go overlays. No module cache or production verifier changes are needed. Compare the SHA-256 of each serialized constraint system before and after adding read-only counters. Digests depend on the inner keys and are only compared within a run.
+
+Subtract corresponding stages of each of 15 verification calls from the zero-batch reference. Require the same increment at each selected position, no change elsewhere and an invariant residual outside those calls, including deferred constraints. The hash stage includes input absorption, digest computation and truncation. Miller loop counts include line operations. The 524288-point domain allows 524281 constraints after accounting for seven public wires including the constant.
+
+A separate solver-only overlay reuses the same 248 low bits of the canonical hash decomposition in the scalar conversion. It retains the commitment verification and subgroup checks. At 4, 5 and 12 slots test the four real assignments plus alternate-start, wrong-opening and cross-panel controls. The probe exits before outer setup. No outer proof latency or formal security result follows from these checks.
+
+Export only replay.log, pair.log, clean*.log, profile*.log, reuse*.log, detail5.log, control5.log and summary.json. The summary can be recomputed from those files. The logs do not enable independent cryptographic verification. Keep inner proofs and assignments private. Ignore inner timings for profiling runs that overlap compilation.

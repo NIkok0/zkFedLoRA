@@ -51,6 +51,7 @@
 | P2.10.13 | 批量范围检查能否同时降低组证明和三轮递归证明的成本？ | [实验](curve_chain/README.md#p21013) · [边界测试](../proof/curve_range_test.go) · [汇总](curve_chain/range_summary.py) |
 | P2.10.14 | 在三轮窗口中，限制批量检查的组数能否避免外层 FFT 域翻倍并节省总时间？ | [实验](curve_chain/README.md#p21014) · [选择与汇总](curve_chain/hybrid_summary.py) |
 | P2.10.15 | 交错计时后混合方案还能节省多少时间，何时能摊平 Setup？ | [实验](curve_chain/README.md#p21015) · [配对统计](curve_chain/interleave_summary.py) |
+| P2.10.16 | 每个批量槽位新增的约束来自哪里，复用哈希比特能否跨过 FFT 边界？ | [实验](curve_chain/README.md#p21016) · [计数器](curve_chain/recursion_profile.py) · [审计](curve_chain/recursion_summary.py) |
 
 ## 从零重跑
 
