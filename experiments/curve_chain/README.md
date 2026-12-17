@@ -294,3 +294,27 @@ The native run uses five specialized group setups, one per ordered tuple. One fi
 Checks include wrong rank tags, incompatible group verification keys, switched-key mismatches, invalid indices, cross-policy splices and public-header swaps. On the first group in each round and policy an independent dense integer oracle computes the smallest integer radius covering the residual. Both solvers must accept that radius and reject one less with recomputed authorization. Pin trust, local projection and training limitations follow P2.10.5.
 
 Timing uses eight Go workers. Padded groups run before native groups. Each node is proved once per mode and the common root cost is counted once per layout. Serial estimates sum group, root and median-of-three outer times. Compilation, setup, training and I/O are excluded. Each mode runs 30 independent-verifier timing trials per policy in memory. Setup totals include all provisioned keys. During the initial run, the native control setup overlapped compilation and solver checks, so its setup timing may be inflated. Treat time differences as descriptive on this host. Keep private assignments and the inner proofs out of the public results bundle.
+
+<a id="p2107"></a>
+## P2.10.7 — One group key at a fixed total rank
+
+Use the P2.10.4 environment and an empty destination path. Keep the run directory private.
+
+```bash
+bash experiments/curve_chain/budget_run.sh "$ROOT" "$PRIVATE/budget"
+python experiments/curve_chain/budget_summary.py "$PRIVATE/budget"
+bash experiments/curve_chain/verify_budget.sh "$PRIVATE/budget/folded/public" "$FOLDED_PIN"
+bash experiments/curve_chain/verify_budget.sh "$PRIVATE/budget/shared/public" "$SHARED_PIN"
+```
+
+The two verification commands require separately trusted SHA256 fingerprints over the outer key and ordered headers. The local runner computes these fingerprints from its own trusted setup and assignments. A verifier receiving packets from a third party must obtain the expected fingerprints independently.
+
+The experiment reuses P2.10.5 training with seed 27602 and the ordered policies 2458, 4582, 8245, 4555 and 5554. Each policy repeats in four groups of four simulated clients through rounds 2–4. Only v_proj aggregation is certified. Every group has four unit weights, a total input capacity of 19 and output rank eight. The rank byte selects contiguous slices of the compact witness by prefix sum. Each component maps into exactly one active lane, with zeros outside each declared capacity. Adapter commitments use these expanded factors and the existing range checks. The error calculation takes all 19 compact lanes plus eight candidate lanes, giving 378 symmetric Gram pairs. This identity depends on unit weights, which the circuit enforces.
+
+The folded baseline provisions five specialized group keys and selects one in the outer circuit. Shared uses one group key with fixed-base outer verification. The root proofs are reused. The padded group proofs serve as a third inner reference for public input equality. All three paths check the same radius boundary at the first group of every round against a dense integer oracle. The shared path also rotates rank tags and rehashes the authorization without changing the factors. The routing test checks every coordinate for each admissible tag using distinct sentinels. It also checks rejection of all tags exceeding or falling short of the budget. Only five policies undergo actual training and recursive proving.
+
+The shared circuit permits changes of allocation within the budget. The trusted transcript pins the expected assignment at each node. Experiments here keep each allocation fixed. Other budgets require new circuits. Exact matrix rank, local training, client identity and projection remain outside the statement. Setup is single-party and experimental.
+
+Use the P2.10.6 timing convention. Padded, specialized and shared group proofs run in that order, followed by folded and shared outer proofs. Each serial estimate sums twelve group times, three common root times and a median of three outer draws. The setup totals count one root, all group keys for that mode and one outer key. Compare timings descriptively. One sample per inner node and a fixed run order cannot establish a small speed difference. Export only public packets and timing logs, excluding inner proofs, plans and witnesses.
+
+In the initial P2.10.7 run, compilation and default tests overlapped part of the padded reference and root setup. Compare the two primary modes using the same measured root cost.

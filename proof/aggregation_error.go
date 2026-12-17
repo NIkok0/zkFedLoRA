@@ -31,6 +31,7 @@ type aggregationErrorCircuit struct {
 	// Optional fixed capacities for a specialized Gram circuit. The committed
 	// factors keep the original encoding. All omitted entries must be zero.
 	activeRanks   []int
+	budget        *aggregationBudget
 	BlockSize     int               `gnark:"-"`
 	LowRank       bool              `gnark:"-"`
 	Authorization frontend.Variable `gnark:",public"`
@@ -93,6 +94,11 @@ func aggregationErrorHashShape(clientCount, outputRank int) []uint64 {
 }
 
 func (c *aggregationErrorCircuit) Define(api frontend.API) error {
+	if c.budget != nil {
+		if err := c.expandBudget(api); err != nil {
+			return err
+		}
+	}
 	if !packedStatementTensors || inputWidth > 512 || outputWidth > 512 || rank > 16 {
 		return fmt.Errorf("aggregation errors require packed statements, widths at most 512 and rank at most 16")
 	}
@@ -138,6 +144,9 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 	// The factors represent R = sum_i w_i B_i A_i - (sum_i w_i) B_g A_g.
 	// For Q16 factors the unscaled error is ||R||_F / (sum_i w_i * 2^32).
 	inner := clientCount*rank + outputRank
+	if c.budget != nil {
+		inner = groupBudget + outputRank
+	}
 	if len(c.activeRanks) != 0 {
 		if !c.LowRank || len(c.activeRanks) != clientCount {
 			return fmt.Errorf("invalid active ranks")
@@ -153,27 +162,33 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 	u := tensor{make([]frontend.Variable, inputWidth*inner), inputWidth, inner}
 	v := tensor{make([]frontend.Variable, inner*outputWidth), inner, outputWidth}
 	offset := 0
-	for i, factors := range c.Clients {
-		r := rank
-		if len(c.activeRanks) != 0 {
-			r = c.activeRanks[i]
-		}
-		b := factors.B[:]
-		if r < rank {
-			for _, x := range factors.A[r*outputWidth:] {
-				api.AssertIsEqual(x, 0)
+	if c.budget != nil {
+		f := c.budget.factors
+		appendAggregationFactors(api, u, v, 0, groupBudget, 1, f.A, f.B)
+		offset = groupBudget
+	} else {
+		for i, factors := range c.Clients {
+			r := rank
+			if len(c.activeRanks) != 0 {
+				r = c.activeRanks[i]
 			}
-			b = make([]frontend.Variable, 0, r*inputWidth)
-			for j := 0; j < inputWidth; j++ {
-				row := factors.B[j*rank : (j+1)*rank]
-				b = append(b, row[:r]...)
-				for _, x := range row[r:] {
+			b := factors.B[:]
+			if r < rank {
+				for _, x := range factors.A[r*outputWidth:] {
 					api.AssertIsEqual(x, 0)
 				}
+				b = make([]frontend.Variable, 0, r*inputWidth)
+				for j := 0; j < inputWidth; j++ {
+					row := factors.B[j*rank : (j+1)*rank]
+					b = append(b, row[:r]...)
+					for _, x := range row[r:] {
+						api.AssertIsEqual(x, 0)
+					}
+				}
 			}
+			appendAggregationFactors(api, u, v, offset, r, c.Weights[i], factors.A[:r*outputWidth], b)
+			offset += r
 		}
-		appendAggregationFactors(api, u, v, offset, r, c.Weights[i], factors.A[:r*outputWidth], b)
-		offset += r
 	}
 	appendAggregationFactors(api, u, v, offset, outputRank, api.Neg(total), c.Candidate.A, c.Candidate.B)
 	var squared frontend.Variable

@@ -10,17 +10,17 @@ from scale import seconds
 from tree import log, require
 
 
-def audit(root):
+def audit_nodes(root, cases):
     replay = [s.split() for s in (root/'replay.log').read_text().splitlines() if s.strip()]
     rows = [s for s in replay if s[0]=='round']
-    require([(s[1],int(s[2])) for s in rows]==[(k,n) for k in CASES for n in (2,3,4)],'replay')
+    require([(s[1],int(s[2])) for s in rows]==[(k,n) for k in cases for n in (2,3,4)],'replay')
     require(len({s[3] for s in rows})==len({s[4] for s in rows if s[2]=='2'})==1,'draws')
     inner = log(root/'inner.log','HeteroInner2105')
     setup = {int(s[1]):seconds(s[2]) for s in inner if s[0]=='setup'}
     padded, = [int(s[3]) for s in inner if s[:2]==['shape','1']]
     report = {}
     ids = [j for j in [*range(10),*range(19,24)] if j not in (4,9,23)]
-    for k in CASES:
+    for k in cases:
         nodes = sorted((int(s[2]),int(s[3])/1e9,int(s[4])) for s in inner if s[:2]==['verified',k])
         require([i for i,_,_ in nodes]==list(range(10))+list(range(19,24)), 'nodes')
         radii = [sum(r for _,_,r in nodes[i:i+5]) for i in range(0,15,5)]
@@ -46,22 +46,26 @@ def audit(root):
     log(root/'arithmetic.log','MenuArithmetic2106')
     boundary = log(root/'boundary.log','Boundary2106')
     require([(s[1],int(s[2])) for s in boundary if s[0]=='boundary']==
-            [(k,n) for k in CASES for n in (2,3,4)],'boundary tests')
+            [(k,n) for k in cases for n in (2,3,4)],'boundary tests')
+    return report, setup, padded, boundary
+
+
+def audit_outer(root, cases, report, setup, modes, shared_setup=None):
     headers = {}
     schemes = {}
-    for mode in ('padded','native','folded'):
+    for mode in modes:
         d = root/mode
         public = d/'public'
-        names = ['key3.vk']+[f'{k}_0.bin' for k in CASES]
+        names = ['key3.vk']+[f'{k}_0.bin' for k in cases]
         pins = ''.join(f'{hashlib.sha256((public/f).read_bytes()).hexdigest()}  {f}\n'
                        for f in names).encode()
         require(pins==(public/'pins').read_bytes(),'pins')
         outer = log(d/'outer.log','Window2101')
         verify = log(d/'verify.log','HeteroVerify2105')
-        checks = ['honest','cross-panel'] if mode=='padded' else ['honest','wrong-key','out-of-range','cross-panel']
+        checks = ['honest','cross-panel'] if mode in ('padded','shared') else ['honest','wrong-key','out-of-range','cross-panel']
         require([s[1] for s in outer if s[0]=='checked']==checks*5,'controls')
         require(sorted((s[1],s[2]) for s in verify if s[0]=='rejected')==
-                sorted((k,j) for k in CASES for j in CASES if k!=j),'headers')
+                sorted((k,j) for k in cases for j in cases if k!=j),'headers')
         shape, = [list(map(int,s[1:])) for s in outer if s[0]=='shape']
         require(shape[0]==3 and shape[2]==1<<(shape[1]+6).bit_length(),'domain')
         outer_setup, = [int(s[1])/1e9 for s in outer if s[0]=='setup']
@@ -81,12 +85,19 @@ def audit(root):
             trials = [(int(s[2]),int(s[3])) for s in verify if s[:2]==['verify',k]]
             require([i for i,_ in trials]==list(range(30)), 'trials')
             v[mode] = dict(outer_s=times,outer_median_s=median(times),
-                           serial_s=v['padded_groups_s' if mode=='padded' else 'native_groups_s']+v['root_s']+median(times),
+                           serial_s=v[{'padded':'padded_groups_s','shared':'shared_groups_s'}.get(mode,'native_groups_s')]+v['root_s']+median(times),
                            verify_ms=median(t for _,t in trials)/1e6,proof_B=len(packets[0]))
         schemes[mode] = dict(pin=hashlib.sha256(pins).hexdigest(),outer_constraints=shape[1],
                              fft=shape[2],outer_setup_s=outer_setup,outer_median_s=median(all_times),
                              inner_setup_s=setup[5]+(setup[1] if mode=='padded' else
+                             shared_setup if mode=='shared' else
                              sum(v['specialized_setup_s'] for v in report.values())))
+    return schemes
+
+
+def audit(root):
+    report, setup, padded, _ = audit_nodes(root, CASES)
+    schemes = audit_outer(root, CASES, report, setup, ('padded','native','folded'))
     for v in report.values():
         for mode in ('native','folded'):
             v[mode]['serial_drop_pct'] = 100*(1-v[mode]['serial_s']/v['padded']['serial_s'])

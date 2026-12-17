@@ -34,7 +34,7 @@ def aggregate(xs,r):
     return mid,final,radii,squared(sum(sums)-16*product(final))
 
 
-def replay(root,work):
+def replay(root,work,cases=CASES):
     cache = {r:inputs(root,r) for r in RANKS}
     seed = 27602
     model,proj,bases,draws,held,_ = cache[4]
@@ -45,7 +45,7 @@ def replay(root,work):
     warm = [joint_terminals(model,proj,bases,initial,draws[k],1) for k in keys]
     common = {name:aggregate([encoded(a) for t in warm for a in t[name]],
                             8 if name=='v_proj' else 4)[1] for name in LAYERS}
-    for case in CASES:
+    for case in cases:
         ranks = list(map(int,case))
         folder = work/case
         folder.mkdir()

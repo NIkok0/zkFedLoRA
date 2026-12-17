@@ -19,6 +19,18 @@ import (
 
 var cases2105 = []string{"4444", "8888", "4455", "4488", "2458"}
 
+func init() {
+	if os.Getenv("BUDGET2107") == "1" {
+		cases2105 = []string{"2458", "4582", "8245", "4555", "5554"}
+	}
+}
+func retagSlot2107(name string) int {
+	if name[3] == '2' {
+		return 0
+	}
+	return 3
+}
+
 type hetero2105 struct{ State stateNode210 }
 
 func (c *hetero2105) Define(api frontend.API) error {
@@ -119,6 +131,9 @@ func TestHeteroInner2105(t *testing.T) {
 				a := hetero2105{State: stateAssignment210(t, id)}
 				if id == 0 || id == 4 {
 					slot := 3
+					if size == 1 {
+						slot = retagSlot2107(name)
+					}
 					bad := hetero2105{State: retag2105(a.State, slot)}
 					w, e := frontend.NewWitness(&bad.State, field)
 					must295(t, e)

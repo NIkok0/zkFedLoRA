@@ -104,7 +104,7 @@ func TestNative2106(t *testing.T) {
 		k += len(x.A) / outputWidth
 	}
 	fmt.Println("shape", name, k, cs.GetNbConstraints(), cs.GetNbSecretVariables(), cs.GetNbPublicVariables()-1)
-	bad, e := compact2106(name, retag2105(stateAssignment210(t, 0), 3))
+	bad, e := compact2106(name, retag2105(stateAssignment210(t, 0), retagSlot2107(name)))
 	must295(t, e)
 	w, e := frontend.NewWitness(&bad, field)
 	must295(t, e)

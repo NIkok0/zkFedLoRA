@@ -215,7 +215,15 @@ func TestWindow2101(t *testing.T) {
 		must295(t, e)
 		return vk
 	}
-	a := window2101{Key: fixed("key1.vk"), RootKey: fixed("key5.vk"), Frames: make([]frame2101, n)}
+	shared := os.Getenv("SHARED2107") == "1"
+	groupPath := "key1.vk"
+	if shared {
+		if !hetero || os.Getenv("BUDGET2107") != "1" || os.Getenv("MENU2106") == "1" {
+			t.Fatal("invalid shared mode")
+		}
+		groupPath = "budget.vk"
+	}
+	a := window2101{Key: fixed(groupPath), RootKey: fixed("key5.vk"), Frames: make([]frame2101, n)}
 	special := os.Getenv("MENU2106") == "1"
 	if special {
 		if !hetero {
@@ -251,15 +259,19 @@ func TestWindow2101(t *testing.T) {
 			for j := range panel.Frames {
 				panel.Frames[j] = frameFrom2101(t, j)
 			}
-			if special {
-				panel.Choice = []frontend.Variable{len(panels)}
+			if special || shared {
+				prefix := "budget"
+				if special {
+					prefix = "native"
+					panel.Choice = []frontend.Variable{len(panels)}
+				}
 				for j := range panel.Frames {
 					for slot := 0; slot < 4; slot++ {
 						id := j*5 + slot
 						if id >= 10 {
 							id += 9
 						}
-						raw, err := os.ReadFile(fmt.Sprintf("native%d.proof", id))
+						raw, err := os.ReadFile(fmt.Sprintf("%s%d.proof", prefix, id))
 						must295(t, err)
 						proof, err := read292(inner292, raw)
 						must295(t, err)

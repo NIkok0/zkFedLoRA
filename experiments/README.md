@@ -42,6 +42,7 @@
 | P2.10.4 | 真实训练中的 Rank 变化如何影响三轮内层与递归外层证明？ | [跨 Rank 对照](curve_chain/README.md#p2104) · [训练](curve_chain/rank_replay.py) · [独立验证](../proof/curve_rank_run_test.go) |
 | P2.10.5 | 不同客户端 Rank 能否共用聚合证明密钥并约束补零？ | [异构实验](curve_chain/README.md#p2105) · [原生训练](curve_chain/hetero_replay.py) · [补零电路](../proof/curve_hetero_test.go) |
 | P2.10.6 | 原生异构 Gram 能减少多少约束，密钥选择需要多少开销？ | [配对实验](curve_chain/README.md#p2106) · [紧凑因子电路](../proof/curve_native_test.go) · [汇总](curve_chain/native_summary.py) |
+| P2.10.7 | 固定总 Rank 后，能否跨客户端排列与不同 Rank 组合复用同一把组密钥？ | [实验](curve_chain/README.md#p2107) · [路由](../proof/aggregation_budget.go) · [核对](curve_chain/budget_summary.py) |
 
 ## 从零重跑
 
