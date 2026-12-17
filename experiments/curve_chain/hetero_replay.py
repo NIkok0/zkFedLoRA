@@ -34,9 +34,8 @@ def aggregate(xs,r):
     return mid,final,radii,squared(sum(sums)-16*product(final))
 
 
-def replay(root,work,cases=CASES):
+def replay(root,work,cases=CASES,*,seed=27602,select=None):
     cache = {r:inputs(root,r) for r in RANKS}
-    seed = 27602
     model,proj,bases,draws,held,_ = cache[4]
     keys = sorted(draws)[4:8]
     draw_hash = digest([draws[k] for k in keys])
@@ -51,22 +50,32 @@ def replay(root,work,cases=CASES):
         state = common
         total = 0
         for number in range(2,5):
-            policy = case if len(case)==4 else case[4*(number-2):4*(number-1)]
-            ranks = list(map(int,policy))
-            require(len(case) in (4,12) and len(ranks)==4 and set(ranks)<=set(RANKS),"policy")
-            if len(case)==12:
-                require(sum(ranks)==19,"rank budget")
-                print("allocation",case,number,policy,flush=True)
+            if select is None:
+                policy = case if len(case)==4 else case[4*(number-2):4*(number-1)]
+                require(len(case) in (4,12),"policy length")
+                policies = [policy]*4
+            else:
+                policies = select(case,seed,number,state,cache[8],keys)
+                with (folder/'schedule.txt').open('a') as f:
+                    print(*policies,file=f)
+            require(len(policies)==4,"group count")
+            groups = [list(map(int,p)) for p in policies]
+            for ranks in groups:
+                require(len(ranks)==4 and set(ranks)<=set(RANKS),"policy")
+                if select or len(case)==12:
+                    require(sum(ranks)==19,"rank budget")
+            if select or len(case)==12:
+                print("allocation",case,number,*(policies if select else policies[:1]),flush=True)
             before = digest(state)
             local = {r:{'v_proj':adapter_from_json(compress(product(state['v_proj']),1,r)
                       if r!=8 else state['v_proj'],rank=r),
-                      'out_proj':adapter_from_json(state['out_proj'],rank=4)} for r in set(ranks)}
+                      'out_proj':adapter_from_json(state['out_proj'],rank=4)} for r in set().union(*groups)}
             xs = {name:[] for name in LAYERS}
-            for k in keys:
+            for k,ranks in zip(keys,groups,strict=True):
                 # Independent local updates allow selecting the matching client
                 # from each native-rank batch without mixing gradients.
                 batches = {r:joint_terminals(*cache[r][:3],local[r],draws[k],number)
-                           for r in sorted(local)}
+                           for r in sorted(set(ranks))}
                 for name in LAYERS:
                     for j,r in enumerate(ranks):
                         x = encoded(batches[r][name][j])
@@ -77,7 +86,7 @@ def replay(root,work,cases=CASES):
             for i,candidate in enumerate(mid+[final]):
                 node = f'{number}-v_proj-{i}'
                 clients = mid if i==4 else xs['v_proj'][i*4:i*4+4]
-                tag = sum(RANKS.index(r)<<(2*j) for j,r in enumerate(ranks if i!=4 else [8]*4))
+                tag = sum(RANKS.index(r)<<(2*j) for j,r in enumerate(groups[i] if i!=4 else [8]*4))
                 h = digest(['hetero2105',seed,draw_hash,case,node,before,xs,mid,final,radii])
                 write(folder/f'{node}.meta',dict(radius=radii[i],context=h[:30]+f'{tag:02x}'+h[32:]))
                 write(folder/f'{node}.private',dict(clients=clients,candidate=candidate))

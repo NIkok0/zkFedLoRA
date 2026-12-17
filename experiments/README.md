@@ -44,6 +44,7 @@
 | P2.10.6 | 原生异构 Gram 能减少多少约束，密钥选择需要多少开销？ | [配对实验](curve_chain/README.md#p2106) · [紧凑因子电路](../proof/curve_native_test.go) · [汇总](curve_chain/native_summary.py) |
 | P2.10.7 | 固定总 Rank 后，能否跨客户端排列与不同 Rank 组合复用同一把组密钥？ | [实验](curve_chain/README.md#p2107) · [路由](../proof/aggregation_budget.go) · [核对](curve_chain/budget_summary.py) |
 | P2.10.8 | 多轮调整客户端 Rank 后能否继续复用同一套证明密钥？ | [实验](curve_chain/README.md#p2108) · [运行](curve_chain/dynamic_run.sh) · [核对](curve_chain/dynamic_summary.py) |
+| P2.10.9 | 相同 Rank 预算下，训练信号能否改善分配效果并复用证明密钥？ | [实验](curve_chain/README.md#p2109) · [分配策略](curve_chain/adaptive_replay.py) · [核对](curve_chain/adaptive_summary.py) |
 
 ## 从零重跑
 

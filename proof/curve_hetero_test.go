@@ -20,14 +20,16 @@ import (
 var cases2105 = []string{"4444", "8888", "4455", "4488", "2458"}
 
 func init() {
-	if os.Getenv("DYNAMIC2108") == "1" {
+	if os.Getenv("ADAPTIVE2109") == "1" {
+		cases2105 = []string{"fixed", "balanced", "random", "gradient", "spectral"}
+	} else if os.Getenv("DYNAMIC2108") == "1" {
 		cases2105 = []string{"245824582458", "245845828245", "245845822458", "245845555554", "245824584555"}
 	} else if os.Getenv("BUDGET2107") == "1" {
 		cases2105 = []string{"2458", "4582", "8245", "4555", "5554"}
 	}
 }
 func retagSlot2107(name string) int {
-	if name[3] == '2' {
+	if policy2108(name, 0)[3] == '2' {
 		return 0
 	}
 	return 3

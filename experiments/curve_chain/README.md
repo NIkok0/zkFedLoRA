@@ -343,3 +343,28 @@ Each four-digit string gives the rank capacities for the four ordered client slo
 All trajectories share the round-1 warm start, seed 27602, data draws and first allocation. The host projects the current global adapter to the requested dimensions before local training. Each group uses unit weights and total rank 19. The global v_proj output rank stays at eight. The audit checks equal model hashes for common schedule prefixes, all state handoffs, the 60 rank bytes against the requested capacities, the integer residual bounds and the three-round budget. Each shared group proof is checked against the public vector from a separate padded run. The independent dense boundary check covers the first group of each round in each trajectory. Negative controls include rehashed tags on the first group of each trajectory, incompatible keys, replacing a middle-round group proof while retaining its original row and exchanging public headers.
 
 The run generates a fresh P2.10.7 group key pair, a root pair and a three-round outer pair, each once across the five trajectories. The separate padded group key is only a reference and is excluded from reported setup totals. This tests key reuse within the run. Witnesses are replayed after training. The single-party setup, trusted pin, serial timing and statement limits of P2.10.7 apply. The verifier needs an independently trusted fingerprint over the expected headers and outer key. The rank schedule is predetermined and bound through the authenticated transcript. Local SGD, SVD, policy selection, held-out loss and out_proj are outside the proof. The first run overlapped reference setup with training. Public evidence may include only the shared/public directory and audit logs. Keep inner packets, plans and private factors out of the export.
+
+<a id="p2109"></a>
+## P2.10.9 — Signal-based allocation at fixed capacity
+
+Use the P2.10.4 environment. The runner needs a fresh private directory.
+
+```bash
+bash experiments/curve_chain/adaptive_run.sh "$ROOT" "$PRIVATE/adaptive"
+python experiments/curve_chain/adaptive_summary.py "$PRIVATE/adaptive"
+bash experiments/curve_chain/verify_adaptive.sh "$PRIVATE/adaptive/shared/public" "$TRUSTED_PIN"
+```
+
+The experiment uses three adapter initializations (27602, 27603 and 27604), the same training windows and the same 128 held-out windows. Each seed starts from a shared round-1 warmup within that seed. Each of the four groups independently picks a tuple in rounds 2–4. All 28 feasible ordered tuples use ranks from {2,4,5,8} and sum to 19. The group output rank is eight. Quality comparisons use paired final held-out NLL differences with lower values preferred.
+
+| Strategy | Rule |
+|---|---|
+| fixed | Assign 2458 in slot order |
+| balanced | Assign 4555 in slot order |
+| random | Uniform draw over feasible ordered tuples per group, seeded by initialization and round |
+| gradient | Maximize the sum of assigned ranks times client gradient Frobenius norms |
+| spectral | Maximize the sum of squared singular values retained at each assigned rank |
+
+Before local SGD, both signal-based strategies evaluate the current global rank-eight adapter on the first training window of the round for each client. They compute the dense v_proj weight gradient as the transpose of the input activation matrix times the output gradient. Selection enumerates the 28 tuples in lexicographic order with first-maximum tie breaking. The probe makes no parameter update and uses no validation data. Standard two-step training reuses that first window after projecting to the selected rank. This adds a forward and backward pass per client. Selection time includes this probe and excludes training and proving. The initial run overlapped CPU training for the three initializations and part of the padded reference. Do not use those timings as isolated microbenchmarks.
+
+Only the primary seed 27602 has recursive proofs. The two additional seeds serve as training replications. The shared circuit and independent verifier follow P2.10.8. The host compares the committed rank byte against all twelve group allocations per strategy. The verifier needs trusted pins for the expected headers. A changed schedule changes the statement. The circuit certifies the v_proj aggregation error and capacity constraints. It does not validate gradient collection, the selector's optimality, the privacy of allocation metadata, local training or NLL. Timing excludes setup, selection, training and witness preparation. Report only the allocation and timing logs, summary and shared/public packets. Keep probes and private assignments local.

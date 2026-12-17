@@ -8,6 +8,7 @@ import (
 
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,6 +53,22 @@ func pack2107(name string, a stateNode210) (budget2107, error) {
 	return b, nil
 }
 func policy2108(schedule string, id int) string {
+	if os.Getenv("ADAPTIVE2109") == "1" {
+		raw, err := os.ReadFile("schedule.txt")
+		if err != nil {
+			panic(err)
+		}
+		rows := strings.Fields(string(raw))
+		idx, round, _ := stateCase210(id)
+		if len(rows) != 12 || idx%5 == 4 {
+			panic("invalid adaptive schedule")
+		}
+		p := rows[4*(round-2)+idx%5]
+		if len(p) != 4 {
+			panic("invalid rank tuple")
+		}
+		return p
+	}
 	if len(schedule) == 4 {
 		return schedule
 	}
@@ -130,7 +147,7 @@ func TestBudget2107(t *testing.T) {
 		for _, id := range []int{0, 1, 2, 3, 5, 6, 7, 8, 19, 20, 21, 22} {
 			policy := policy2108(name, id)
 			original := stateAssignment210(t, id)
-			if len(name) == 12 {
+			if len(name) == 12 || os.Getenv("ADAPTIVE2109") == "1" {
 				limb := original.Original[0].(bls.Element)
 				code := limb.BigInt(new(big.Int)).Uint64() & 255
 				for j, ch := range policy {

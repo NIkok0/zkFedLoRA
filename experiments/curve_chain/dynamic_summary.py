@@ -11,7 +11,7 @@ from scale import seconds
 from tree import log, require
 
 
-def audit(root):
+def audit(root, cases=CASES, adaptive=False):
     replay = [s.split() for s in (root/'replay.log').read_text().splitlines() if s.strip()]
     inner = log(root/'inner.log', 'HeteroInner2105')
     group = log(root/'budget.log', 'Budget2107')
@@ -20,14 +20,20 @@ def audit(root):
     size, = [list(map(int,s[1:])) for s in group if s[0]=='shape']
     require(size==[458115,4498,5], 'shared shape')
     require([s[1:] for s in group if s[0]=='rejected']==
-            [[k,'wrong-total','same-total'] for k in CASES], 'negative controls')
+            [[k,'wrong-total','same-total'] for k in cases], 'negative controls')
     ids = [0,1,2,3,5,6,7,8,19,20,21,22]
     prefixes, draws, report = {}, set(), {}
-    for k in CASES:
+    for k in cases:
         def entries(rows, name):
             return [s[2:] for s in rows if s[:2]==[name,k]]
-        policies = [k[i:i+4] for i in (0,4,8)]
-        require(entries(replay,'allocation')==[[str(i),p] for i,p in enumerate(policies,2)],'schedule')
+        if adaptive:
+            policies = [p for row in entries(replay,'allocation') for p in row[1:]]
+            require(len(policies)==12,'adaptive schedule')
+        else:
+            policies = [k[i:i+4] for i in (0,4,8)]
+            require(entries(replay,'allocation')==[[str(i),p] for i,p in enumerate(policies,2)],'schedule')
+        path = ''.join(policies)
+        step = 16 if adaptive else 4
         nodes = sorted((int(i),int(t)/1e9,int(r)) for i,t,r in entries(inner,'verified'))
         require([i for i,_,_ in nodes]==list(range(10))+list(range(19,24)), 'reference')
         radii = [sum(r for _,_,r in nodes[i:i+5]) for i in (0,5,10)]
@@ -37,12 +43,12 @@ def audit(root):
         for j,(_,draw,before,after,r,exact) in enumerate(trace):
             draws.add(draw)
             require(int(r)==radii[j] and 0<=int(exact)<=int(r)**2<=CAP**2,'radius')
-            for prefix,state in [(k[:4*j],before),(k[:4*j+4],after)]:
+            for prefix,state in [(path[:step*j],before),(path[:step*(j+1)],after)]:
                 require(prefixes.setdefault(prefix,state)==state, 'shared prefix')
         (total,nll), = entries(replay,'result')
         require(int(total)==sum(radii)<=3*CAP//2, 'window')
         tags = [sum('2458'.index(ch)<<(2*i) for i,ch in enumerate(p)) for p in policies]
-        require(entries(group,'tag')==[[str(i),str(tags[j//4])] for j,i in enumerate(ids)],'tags')
+        require(entries(group,'tag')==[[str(i),str(tags[j if adaptive else j//4])] for j,i in enumerate(ids)],'tags')
         pairs = entries(group,'paired')
         require([int(i) for i,_ in pairs]==ids,'paired public inputs')
         boundary = entries(group,'boundary')
@@ -51,7 +57,7 @@ def audit(root):
                          root_s=sum(t for i,t,_ in nodes if i not in ids),
                          shared_groups_s=sum(int(t) for _,t in pairs)/1e9)
     require(len(draws)==1,'draws')
-    scheme = audit_outer(root,CASES,report,setup,('shared',),cost)['shared']
+    scheme = audit_outer(root,cases,report,setup,('shared',),cost)['shared']
     scheme.update(group_setup_s=cost,root_setup_s=setup[5],group_constraints=size[0],
                   total_setup_s=scheme['inner_setup_s']+scheme['outer_setup_s'],
                   median_serial_s=median(v['shared']['serial_s'] for v in report.values()),
