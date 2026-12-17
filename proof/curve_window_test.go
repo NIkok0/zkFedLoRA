@@ -42,6 +42,7 @@ func batch21014(count, round, slot int) bool {
 }
 
 type window2101 struct {
+	ShareMSM    bool   `gnark:"-"`
 	Hybrid      bool   `gnark:"-"`
 	BatchCount  int    `gnark:"-"`
 	BitKey      key295 `gnark:"-"`
@@ -106,6 +107,19 @@ func (c *window2101) Define(api frontend.API) error {
 		h.Reset()
 		h.Write(domain2101, acc, number)
 		sum := frontend.Variable(0)
+		// A frame shares the start and round, with a distinct fixed base pair
+		// for each leaf key. Root proofs retain their own complete MSM.
+		var common [2]*emulated.Element[sw.ScalarField]
+		var terms [2]*sw.G1Affine
+		if c.ShareMSM {
+			if !c.Hybrid || len(c.Menu) != 0 {
+				return fmt.Errorf("expected static layout")
+			}
+			for j, val := range []frontend.Variable{prev, number} {
+				common[j] = f.FromBits(api.ToBinary(val, inner292.ScalarField().BitLen())...)
+				f.AssertIsInRange(common[j])
+			}
+		}
 		for i, row := range a.Rows {
 			api.AssertIsEqual(a.Starts[i], prev)
 			api.AssertIsEqual(a.Rounds[i], number)
@@ -137,8 +151,35 @@ func (c *window2101) Define(api frontend.API) error {
 				key.G1.K = append([]sw.G1Affine{acc, k[1]}, k[3:]...)
 				inputs = append([]frontend.Variable{inputs[0]}, inputs[2:]...)
 			}
+			if c.ShareMSM && i < 4 {
+				// After metadata folding, the order is ONE, auth, output,
+				// start, round and optionally the private commitment scalar.
+				k := key.G1.K
+				idx := len(key.CommitmentKeys)
+				if len(inputs) != 4 || len(k) != 5+idx || idx > 1 || (idx == 1) != batch21014(c.BatchCount, r, i) {
+					return fmt.Errorf("unexpected frame key")
+				}
+				if terms[idx] == nil {
+					curve, err := sw.NewCurve(api)
+					if err != nil {
+						return err
+					}
+					terms[idx], err = curve.MultiScalarMul([]*sw.G1Affine{&k[3], &k[4]}, common[:])
+					if err != nil {
+						return err
+					}
+				}
+				offset := k[0]
+				offset.AddUnified(api, *terms[idx])
+				key.G1.K = append([]sw.G1Affine{offset, k[1], k[2]}, k[5:]...)
+				inputs = inputs[:2]
+			}
 			w := rec.Witness[sw.ScalarField]{Public: make([]emulated.Element[sw.ScalarField], len(inputs))}
 			for j, val := range inputs {
+				if c.ShareMSM && i == 4 && j >= len(inputs)-2 {
+					w.Public[j] = *common[j-(len(inputs)-2)]
+					continue
+				}
 				x := f.FromBits(api.ToBinary(val, inner292.ScalarField().BitLen())...)
 				f.AssertIsInRange(x)
 				w.Public[j] = *x
@@ -308,6 +349,13 @@ func runWindow2101(t *testing.T, dir string, register func(func(int, int))) {
 	} else if sweepMask {
 		t.Fatal("missing mask")
 	}
+	if os.Getenv("MSM21017") == "1" {
+		if !a.Hybrid {
+			t.Fatal("static mask required")
+		}
+		a.ShareMSM = true
+		fmt.Println("shared-msm", a.BatchCount)
+	}
 	if shared && os.Getenv("RANGE21013") == "1" {
 		if len(a.Key.CommitmentKeys) != 1 {
 			t.Fatal("expected one range commitment")
@@ -461,6 +509,17 @@ func runWindow2101(t *testing.T, dir string, register func(func(int, int))) {
 					tampered.Frames = append([]frame2101(nil), p.Frames...)
 					tampered.Frames[1].Proofs[0].CommitmentPok = p.Frames[0].Proofs[0].CommitmentPok
 					solve(tampered, "wrong-opening")
+					if a.ShareMSM {
+						for _, slot := range []int{0, 3} {
+							changed := p
+							changed.Frames = append([]frame2101(nil), p.Frames...)
+							changed.Frames[1].Rounds[slot] = p.Frames[0].Rounds[slot]
+							solve(changed, fmt.Sprintf("wrong-round-%d", slot))
+							changed.Frames[1] = p.Frames[1]
+							changed.Frames[1].Starts[slot] = p.Frames[0].Starts[slot]
+							solve(changed, fmt.Sprintf("wrong-start-%d", slot))
+						}
+					}
 				}
 			}
 			bad := p

@@ -521,3 +521,20 @@ Subtract corresponding stages of each of 15 verification calls from the zero-bat
 A separate solver-only overlay reuses the same 248 low bits of the canonical hash decomposition in the scalar conversion. It retains the commitment verification and subgroup checks. At 4, 5 and 12 slots test the four real assignments plus alternate-start, wrong-opening and cross-panel controls. The probe exits before outer setup. No outer proof latency or formal security result follows from these checks.
 
 Export only replay.log, pair.log, clean*.log, profile*.log, reuse*.log, detail5.log, control5.log and summary.json. The summary can be recomputed from those files. The logs do not enable independent cryptographic verification. Keep inner proofs and assignments private. Ignore inner timings for profiling runs that overlap compilation.
+
+<a id="p21017"></a>
+## P2.10.17 — Shared frame MSM and short hash bits
+
+Use the P2.10.15 environment and a fresh private directory. The build uses a disposable copy of gnark v0.16.5 and the P2.10.16 digest patch. The independent verifier builds from the unmodified dependency.
+
+```bash
+bash experiments/curve_chain/msm_run.sh "$ROOT" "$PRIVATE/msm"
+python experiments/curve_chain/msm_summary.py "$PRIVATE/msm"
+bash experiments/curve_chain/verify_range.sh "$PRIVATE/msm/combined/public" "$TRUSTED_COMBINED_PIN"
+```
+
+Repeat verification for baseline and eight using their respective independently trusted pins. The six public elements are unchanged. As before, only the linked aggregation statement is proved. The setup is experimental. Export only the replay and pair logs, compile logs, per-arm outer and verify logs, public directories and summary. Keep inner assignments and proofs private.
+
+After metadata folding, the leaf public inputs are authorization, output, start and round. The last two equal the previous endpoint and the window's first round plus the frame index. Their equalities remain enforced at all five nodes. Decompose these two values once per frame and check both against the inner modulus. For each fixed leaf key used in that frame, compute the corresponding two-term MSM once and add the result to each metadata-adjusted constant via complete addition. The root uses the shared scalars with its own bases. The private-only commitment scalar stays last. Static masks permit exactly one key per commitment arity. This cache cannot be used with arbitrary menus. The short hash path consumes the same 248 constrained low bits. Pairing, subgroup and commitment checks remain in the verifier.
+
+Measure four compile variants at five batch positions and sweep the original 13 prefixes with both changes enabled. The summary checks the fitted count across these prefixes, accounting for the extra key in a mixed frame. No arbitrary mask search is implied. Prove in fixed order with both changes at five slots, the reference at five slots, then both changes at eight. Compare the first two arms on identical inner proofs. The eight-slot arm changes which inner proofs are consumed. Each arm uses four paths, three outer draws per path and separate keys. Report the median of 12 outer prover calls per arm. These timings exclude setup, training and inner work. They are sensitive to order and host load. The default runner executes sequentially and inner timings are excluded even if the compile sweep overlaps inner proving.

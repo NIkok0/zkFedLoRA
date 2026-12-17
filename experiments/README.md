@@ -52,6 +52,7 @@
 | P2.10.14 | 在三轮窗口中，限制批量检查的组数能否避免外层 FFT 域翻倍并节省总时间？ | [实验](curve_chain/README.md#p21014) · [选择与汇总](curve_chain/hybrid_summary.py) |
 | P2.10.15 | 交错计时后混合方案还能节省多少时间，何时能摊平 Setup？ | [实验](curve_chain/README.md#p21015) · [配对统计](curve_chain/interleave_summary.py) |
 | P2.10.16 | 每个批量槽位新增的约束来自哪里，复用哈希比特能否跨过 FFT 边界？ | [实验](curve_chain/README.md#p21016) · [计数器](curve_chain/recursion_profile.py) · [审计](curve_chain/recursion_summary.py) |
+| P2.10.17 | 复用哈希比特和同轮 MSM 能否让更多批量槽位留在小 FFT 域？ | [实验](curve_chain/README.md#p21017) · [汇总](curve_chain/msm_summary.py) |
 
 ## 从零重跑
 
