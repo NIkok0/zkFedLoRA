@@ -44,7 +44,7 @@ bash experiments/run.sh run msm "$ROOT" "$PRIVATE/msm"
 |---|---|---|
 | 参考实现 | 如何核对 Q16 前向、梯度和更新？ | [VeriLoRA 基线](../baselines/verilora/README.md) · [Python 参考层](../zkfedlora/layer.py) · [Groth16](../proof/README.md) |
 | Decoder 与 FL | 如何绑定训练、客户端准入和跨轮状态？ | [训练](../proof/DECODER_TRAINING.md) · [联邦轮次](../proof/DECODER_FL_ROUND.md) · [跨轮审计](../proof/DECODER_FL_CHAIN.md) |
-| TinyStories-1M | 如何生成真实 LoRA 更新并检验聚合误差？ | [联邦实验代码](../zkfedlora/tinystories_federated_bench.py) · [聚合闭环](../zkfedlora/tinystories_aggregation_loop.py) · [误差电路](../proof/aggregation_error.go) |
+| TinyStories-1M | 如何生成真实 LoRA 更新并检验聚合误差？ | [联邦实验代码](../zkfedlora/training/tinystories_federated_bench.py) · [聚合闭环](../zkfedlora/aggregation/tinystories_aggregation_loop.py) · [误差电路](../proof/aggregation_error.go) |
 | P2.1–P2.3 | 如何降低矩阵开口和跨层连接成本？ | [折叠开口](tinystories_fold/) · [紧凑连接](tinystories_bridge/) · [常驻证明器](tinystories_resident_compact/) |
 | P2.4–P2.6 | 动态 Rank 与证明规模如何影响成本？ | [动态证明链](tinystories_compact_chain/) · [配对消融](tinystories_ablation/) · [规模测试](proof_scaling/) |
 | P2.7 | Dense 和 Gram 在哪些形状下各有优势？ | [宽度](aggregation_width_panel/) · [交叉点](adaptive_crossover/) · [选择器](backend_selector/) · [分块 Gram](block_gram/) |
@@ -57,7 +57,7 @@ bash experiments/run.sh run msm "$ROOT" "$PRIVATE/msm"
 | P2.9.4 | 如何压缩递归证明的公开输入，同时绑定有序节点？ | [摘要实验](curve_chain/README.md#p294) · [外层电路](../proof/curve_digest_test.go) |
 | P2.9.5 | 如何拒绝单独有效但连接、权重或预算错误的聚合子证明？ | [完整树实验](curve_chain/README.md#p295) · [树约束](../proof/curve_tree_test.go) |
 | P2.9.6 | 打包元数据和按节点角色选择承诺能减少多少递归约束？ | [三组对照](curve_chain/README.md#p296) · [压缩电路](../proof/curve_compact_test.go) |
-| P2.9.7 | 对 48 位元数据使用定基乘法，跨过 FFT 边界能节省多少生成时间？ | [边界实验](curve_chain/README.md#p297) · [定基乘法](../proof/curve_fft_test.go) |
+| P2.9.7 | 对 48 位元数据使用定基乘法，跨过 FFT 边界能节省多少生成时间？ | [边界实验](curve_chain/README.md#p297) · [定基乘法](../proof/internal/recursion/metadata.go) |
 | P2.9.8 | FFT 代价模型能否改进 Dense 与 Gram 的选择？ | [配对实验](fft_selector/) · [选择器](fft_selector/model.py) |
 | P2.10 | 如何在电路中检查相邻轮次的状态交接与误差预算？ | [两轮实验](curve_chain/README.md#p210) · [跨轮电路](../proof/curve_transition_test.go) |
 | P2.10.1 | 单体证明和逐轮证明在内存、验证时间和通信量上如何取舍？ | [同轨迹对照](curve_chain/README.md#p2101) · [窗口电路](../proof/curve_window_test.go) · [独立验证](../proof/curve_window_verify_test.go) |
@@ -71,11 +71,11 @@ bash experiments/run.sh run msm "$ROOT" "$PRIVATE/msm"
 | P2.10.9 | 相同 Rank 预算下，训练信号能否改善分配效果并复用证明密钥？ | [实验](curve_chain/README.md#p2109) · [分配策略](curve_chain/adaptive_replay.py) · [核对](curve_chain/adaptive_summary.py) |
 | P2.10.10 | 固定每组 Rank 组合后，客户端分配顺序能否稳定改善 NLL？ | [实验](curve_chain/README.md#p21010) · [调度](curve_chain/ablation_replay.py) · [汇总](curve_chain/ablation_summary.py) |
 | P2.10.11 | 总 Rank 跨轮变化时，分档能否减少证明成本并保持外层验证密钥不变？ | [实验](curve_chain/README.md#p21011) · [电路](../proof/aggregation_budget.go) · [汇总](curve_chain/bucket_summary.py) |
-| P2.10.12 | 每轮由根节点统一打开起始承诺，低 Rank 组证明能否跨越 FFT 域门槛？ | [实验](curve_chain/README.md#p21012) · [配对证明](../proof/curve_pair_test.go) · [约束统计](curve_chain/open_profile.py) |
+| P2.10.12 | 每轮由根节点统一打开起始承诺，低 Rank 组证明能否跨越 FFT 域门槛？ | [实验](curve_chain/README.md#p21012) · [配对证明](../proof/curve_pair_test.go) · [约束统计](curve_chain/optimization/open_profile.py) |
 | P2.10.13 | 批量范围检查能否同时降低组证明和三轮递归证明的成本？ | [实验](curve_chain/README.md#p21013) · [边界测试](../proof/curve_range_test.go) · [汇总](curve_chain/range_summary.py) |
 | P2.10.14 | 在三轮窗口中，限制批量检查的组数能否避免外层 FFT 域翻倍并节省总时间？ | [实验](curve_chain/README.md#p21014) · [选择与汇总](curve_chain/hybrid_summary.py) |
 | P2.10.15 | 交错计时后混合方案还能节省多少时间，何时能摊平 Setup？ | [实验](curve_chain/README.md#p21015) · [配对统计](curve_chain/interleave_summary.py) |
-| P2.10.16 | 每个批量槽位新增的约束来自哪里，复用哈希比特能否跨过 FFT 边界？ | [实验](curve_chain/README.md#p21016) · [计数器](curve_chain/recursion_profile.py) · [审计](curve_chain/recursion_summary.py) |
+| P2.10.16 | 每个批量槽位新增的约束来自哪里，复用哈希比特能否跨过 FFT 边界？ | [实验](curve_chain/README.md#p21016) · [计数器](curve_chain/optimization/recursion_profile.py) · [审计](curve_chain/recursion_summary.py) |
 | P2.10.17 | 复用哈希比特和同轮 MSM 能否让更多批量槽位留在小 FFT 域？ | [实验](curve_chain/README.md#p21017) · [汇总](curve_chain/msm_summary.py) |
 | P2.10.18 | 固定 8 个批量槽位时，集中与分散分配如何影响约束及三轮证明时间？ | [实验](curve_chain/README.md#p21018) · [审计](curve_chain/route_summary.py) |
 | P2.10.19 | 共享 MSM 如何影响递归验证的边际成本，8/9 槽位临界点能否跨种子复现？ | [实验](curve_chain/README.md#p21019) · [审计](curve_chain/generalize_summary.py) |

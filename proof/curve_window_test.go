@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"testing"
 	"time"
+	"zkfedlora/proof/internal/recursion"
 
 	bls "github.com/consensys/gnark-crypto/ecc/bls12-377/fr"
 	"github.com/consensys/gnark-crypto/ecc/bw6-761/fr"
@@ -34,21 +35,8 @@ type frame2101 struct {
 	End            frontend.Variable
 }
 
-// Prefixes are fixed at compile time. The first four balance proving order
-// (even/odd slots) and cover all three rounds, including the restart control.
-func batch21014(count, round, slot int) bool {
-	position := [3][4]int{{0, 3, 6, 9}, {1, 4, 7, 10}, {5, 2, 8, 11}}
-	return position[round][slot] < count
-}
-
 func (c *window2101) batch(round, slot int) bool {
-	if c.PerFrame != nil {
-		return slot < c.PerFrame[round]
-	}
-	if c.Concentrated {
-		return 4*round+slot < c.BatchCount
-	}
-	return batch21014(c.BatchCount, round, slot)
+	return recursion.BatchSlot(c.PerFrame, c.Concentrated, c.BatchCount, round, slot)
 }
 
 type window2101 struct {
@@ -153,7 +141,7 @@ func (c *window2101) Define(api frontend.API) error {
 			inputs = append(inputs, a.Starts[i], a.Rounds[i])
 			// Fixed bases use the existing fold. A selected base may share a constrained table.
 			if i == 4 || len(c.Menu) == 0 {
-				key, inputs, err = fold297(api, key, inputs)
+				key, inputs, err = recursion.FoldMetadata(api, key, inputs)
 				if err != nil {
 					return err
 				}

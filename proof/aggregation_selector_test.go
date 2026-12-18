@@ -1,6 +1,8 @@
 package main
 
 import (
+	"zkfedlora/proof/internal/aggregation"
+
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,14 +12,14 @@ import (
 
 func TestAggregationSelector(t *testing.T) {
 	for _, tc := range [][5]int{{0, 1, 2, 1, 1}, {1, 513, 2, 1, 1}, {1, 1, 65, 1, 1}, {1, 1, 1, 1, 1}, {1, 1, 2, 17, 1}, {1, 1, 2, 1, 0}} {
-		if _, err := selectAggregation(tc[0], tc[1], tc[2], tc[3], tc[4]); err == nil {
+		if _, err := aggregation.Select(tc[0], tc[1], tc[2], tc[3], tc[4]); err == nil {
 			t.Fatal(tc)
 		}
 	}
 	for _, d := range []int{32, 64, 128, 256, 512} {
 		for _, r := range []int{2, 4, 8, 16} {
 			for n := 2; n <= 64; n++ {
-				a, err := selectAggregation(d, d, n, r, r)
+				a, err := aggregation.Select(d, d, n, r, r)
 				if err != nil || (a.Mode == "low-rank") != ((n+1)*r < d) {
 					t.Fatal(d, r, n, a, err)
 				}
@@ -25,12 +27,12 @@ func TestAggregationSelector(t *testing.T) {
 		}
 	}
 	// 2*3*6/(3+6+1) = 3.6. Changing the output rank crosses the boundary.
-	a, _ := selectAggregation(3, 6, 2, 1, 1)
-	b, _ := selectAggregation(3, 6, 2, 1, 2)
+	a, _ := aggregation.Select(3, 6, 2, 1, 1)
+	b, _ := aggregation.Select(3, 6, 2, 1, 2)
 	if a.Mode != "low-rank" || b.Mode != "dense" {
 		t.Fatal(a, b)
 	}
-	tie, _ := selectAggregation(4, 5, 3, 1, 1)
+	tie, _ := aggregation.Select(4, 5, 3, 1, 1)
 	if tie.Dense != tie.Gram || tie.Mode != "dense" {
 		t.Fatal(tie)
 	}

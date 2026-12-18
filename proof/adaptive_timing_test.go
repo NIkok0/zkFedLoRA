@@ -3,6 +3,8 @@
 package main
 
 import (
+	"zkfedlora/proof/internal/aggregation"
+
 	"bytes"
 	"fmt"
 	"os"
@@ -92,7 +94,7 @@ func measureAggregationPairs(t *testing.T, counts []int, backend bool) {
 			below, err := frontend.NewWitness(&bad, curve.ScalarField())
 			must(err)
 			start := time.Now()
-			choice, err := selectAggregation(inputWidth, outputWidth, n, rank, rank)
+			choice, err := aggregation.Select(inputWidth, outputWidth, n, rank, rank)
 			selectorNS := time.Since(start).Nanoseconds()
 			must(err)
 			for pos := 0; pos < 2; pos++ {

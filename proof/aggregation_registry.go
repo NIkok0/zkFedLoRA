@@ -83,3 +83,11 @@ func verifyAggregationKey(spec string, c *aggregationErrorCircuit, proof []byte)
 	}
 	return verifyGroth16WithKey(vk, c, proof)
 }
+
+func aggregationID(c *aggregationErrorCircuit) string {
+	mode := "dense"
+	if c.LowRank {
+		mode = "low-rank"
+	}
+	return fmt.Sprintf("agg-v1-%dx%d-r%d-o%d-c%d-%s", inputWidth, outputWidth, rank, len(c.Candidate.A)/outputWidth, len(c.Clients), mode)
+}

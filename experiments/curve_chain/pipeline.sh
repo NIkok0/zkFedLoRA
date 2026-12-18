@@ -115,19 +115,19 @@ prove() {
         *) run_test Pair21012 pair.log ;;
     esac
     case $profile in
-        msm|route|generalize) python "$q/msm_build.py" "$d/hash" ;;
+        msm|route|generalize) python "$q/optimization/msm_build.py" "$d/hash" ;;
     esac
     case $profile in
         recursion)
-            python "$q/recursion_profile.py" "$d"
-            bash "$q/recursion_sweep.sh" "$d"
-            bash "$q/recursion_reuse.sh" "$d"
+            python "$q/optimization/recursion_profile.py" "$d"
+            bash "$q/optimization/recursion_sweep.sh" "$d"
+            bash "$q/optimization/recursion_reuse.sh" "$d"
             return ;;
         generalize) boundary; return ;;
         open)
             VARIABLE21011=1 run_test Route21011 route.log
             run_test Shape21012 shape.log
-            python "$q/open_profile.py" "$d/profile"
+            python "$q/optimization/open_profile.py" "$d/profile"
             run_test Shape21012 profile.log "$d/profile" ;;
         range|hybrid|interleave|route)
             run_test Signed21013 signed.log
@@ -147,7 +147,7 @@ prove() {
             SHARED2107=1 MASK21014=$chosen window hybrid
             SHARED2107=1 window shared ;;
         msm)
-            bash "$q/msm_sweep.sh" "$d"
+            bash "$q/optimization/msm_sweep.sh" "$d"
             export SHARED2107=1 SWEEP21014=0
             MASK21014=5 MSM21017=1 window combined ./hash
             MASK21014=5 MSM21017=0 window baseline

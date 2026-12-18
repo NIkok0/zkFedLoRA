@@ -1,6 +1,8 @@
 package main
 
 import (
+	"zkfedlora/proof/internal/aggregation"
+
 	"fmt"
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/frontend/cs/r1cs"
@@ -20,7 +22,7 @@ func TestAdaptiveCrossover(t *testing.T) {
 		last := (2*inputWidth*outputWidth - 1) / (inputWidth + outputWidth + 1)
 		boundary := (last - out) / rank
 		for clients := max(2, boundary-1); clients <= min(maxAggregationClients, boundary+2); clients++ {
-			choice, err := selectAggregation(inputWidth, outputWidth, clients, rank, out)
+			choice, err := aggregation.Select(inputWidth, outputWidth, clients, rank, out)
 			if err != nil {
 				t.Fatal(err)
 			}

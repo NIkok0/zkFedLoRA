@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"testing"
 	"time"
+	"zkfedlora/proof/internal/recursion"
 
 	bls "github.com/consensys/gnark-crypto/ecc/bls12-377/fr"
 	"github.com/consensys/gnark/backend/groth16"
@@ -21,7 +22,7 @@ import (
 	"zkfedlora/proof/internal/processmetrics"
 )
 
-type key295 = rec.VerifyingKey[sw.G1Affine, sw.G2Affine, sw.GT]
+type key295 = recursion.Key
 
 type tree295 struct {
 	Fold    bool              `gnark:"-"`
@@ -63,7 +64,7 @@ func (c *tree295) defineTree(api frontend.API, extra func(int) []frontend.Variab
 			if c.Mode != "split" {
 				return fmt.Errorf("folding requires split nodes")
 			}
-			key, inputs, err = fold297(api, key, inputs)
+			key, inputs, err = recursion.FoldMetadata(api, key, inputs)
 			if err != nil {
 				return err
 			}

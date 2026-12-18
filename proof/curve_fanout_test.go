@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"zkfedlora/proof/internal/recursion"
 
 	"github.com/consensys/gnark/backend/groth16"
 	"github.com/consensys/gnark/frontend"
@@ -59,7 +60,7 @@ func (c *fanout21019) Define(api frontend.API) error {
 		for j := range c.State {
 			api.AssertIsEqual(c.Local[i][j], c.State[j])
 		}
-		key, inputs, e := fold297(api, c.Key, append(row[:], c.Local[i][:]...))
+		key, inputs, e := recursion.FoldMetadata(api, c.Key, append(row[:], c.Local[i][:]...))
 		if e != nil {
 			return e
 		}

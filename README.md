@@ -20,6 +20,18 @@ bash experiments/check.sh proofs
 
 矩阵关系实验比较 dense 与低秩图，并分别运行逐点和同张量多点批量开口。见 [承诺式矩阵图实验](proof/opening/PRIVATE_GRAPH.md) 和 [透明矩阵图基线](proof/opening/README.md)。VeriLoRA 对照的 CPU 脚本和 CUDA 微基准见 [baselines/verilora](baselines/verilora/)。
 
+## 源码导航
+
+| 功能 | 实现 |
+|---|---|
+| TinyStories 训练与联合投影 | [training](zkfedlora/training/) |
+| 聚合、Rank 策略与误差证明 | [Python 实验](zkfedlora/aggregation/) · [Go 选择器与 Gram 内核](proof/internal/aggregation/) |
+| 递归验证 | [元数据折叠与槽位布局](proof/internal/recursion/) · [多轮电路](proof/curve_window_test.go) |
+| 哈希与 MSM | [优化构建和性能分析](experiments/curve_chain/optimization/) |
+| 基准与历史探索 | [benchmarks](zkfedlora/benchmarks/) · [archive](zkfedlora/archive/) · [已存结果](experiments/results/) |
+
+Python 源文件按功能存放，共用 `zkfedlora` 命名空间。导入和命令沿用原模块名，例如 `python -m zkfedlora.aggregation_scale --help`。新增模块的文件名须在各目录中唯一。Go 编译标签仍由 [layout](proof/internal/layout/) 选择宽度、Rank 和序列长度。证明 CLI 和依赖主包私有类型的电路保留在 [proof](proof/)。
+
 ## 实验主线
 
 | 研究问题 | 入口 |

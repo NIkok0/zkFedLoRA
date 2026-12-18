@@ -5,6 +5,7 @@ package main
 import (
 	"math/big"
 	"testing"
+	"zkfedlora/proof/internal/recursion"
 
 	native "github.com/consensys/gnark-crypto/ecc/bls12-377"
 	"github.com/consensys/gnark/frontend"
@@ -19,7 +20,7 @@ type check297 struct {
 }
 
 func (c *check297) Define(api frontend.API) error {
-	key, _, err := fold297(api, c.Key, []frontend.Variable{0, c.Meta})
+	key, _, err := recursion.FoldMetadata(api, c.Key, []frontend.Variable{0, c.Meta})
 	if err != nil {
 		return err
 	}

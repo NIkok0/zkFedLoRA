@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math/bits"
+	"zkfedlora/proof/internal/aggregation"
 
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/std/hash/poseidon2"
@@ -209,9 +210,9 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 		if !c.LowRank || c.BlockSize < 1 || c.BlockSize > inner {
 			return fmt.Errorf("invalid Gram tile")
 		}
-		squared = blockGramAggregationError(api, u, v, c.BlockSize)
+		squared = aggregation.Gram(api, u.values, v.values, inner, c.BlockSize)
 	} else if c.LowRank {
-		squared = blockGramAggregationError(api, u, v, inner)
+		squared = aggregation.Gram(api, u.values, v.values, inner, inner)
 	} else {
 		squared = denseAggregationError(api, u, v)
 	}
@@ -236,19 +237,4 @@ func denseAggregationError(api frontend.API, u, v tensor) frontend.Variable {
 		squared = api.Add(squared, api.Mul(value, value))
 	}
 	return squared
-}
-
-func gramEntry(api frontend.API, u, v tensor, i, j int) frontend.Variable {
-	left, right := frontend.Variable(0), frontend.Variable(0)
-	for row := range u.rows {
-		left = api.Add(left, api.Mul(u.at(row, i), u.at(row, j)))
-	}
-	for col := range v.cols {
-		right = api.Add(right, api.Mul(v.at(i, col), v.at(j, col)))
-	}
-	product := api.Mul(left, right)
-	if i != j {
-		product = api.Mul(2, product)
-	}
-	return product
 }

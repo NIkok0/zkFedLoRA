@@ -1,6 +1,8 @@
 package main
 
 import (
+	"zkfedlora/proof/internal/aggregation"
+
 	"fmt"
 	"math/big"
 	"os"
@@ -161,7 +163,7 @@ func aggregationErrorForMode(mode string, clientCount, outputRank int) (aggregat
 		return c, err
 	}
 	if mode == "adaptive" {
-		choice, err := selectAggregation(inputWidth, outputWidth, clientCount, rank, outputRank)
+		choice, err := aggregation.Select(inputWidth, outputWidth, clientCount, rank, outputRank)
 		if err != nil {
 			return c, err
 		}

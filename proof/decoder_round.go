@@ -1,6 +1,8 @@
 package main
 
 import (
+	"zkfedlora/proof/internal/aggregation"
+
 	"bytes"
 	"encoding/binary"
 	"encoding/hex"
@@ -20,7 +22,7 @@ import (
 
 const (
 	decoderRoundVersion    = "zkfedlora/decoder-round/" + statementVersion
-	maxRoundClients        = 64
+	maxRoundClients        = aggregation.MaxClients
 	maxLocalSteps          = 8
 	localStepContextOffset = 32 + 2*8
 	maxRoundJSON           = 64 * 1024
