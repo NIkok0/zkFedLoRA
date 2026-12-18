@@ -5,9 +5,15 @@ umask 077
 repo=$(realpath "$(dirname "$0")/..")
 q=$repo/experiments/curve_chain
 usage() {
-    echo "Usage: bash experiments/run.sh list [core|diagnostic|history] | metrics PROFILE DIR ... | run PROFILE ROOT NEW_DIR | summary PROFILE DIR | verify PROFILE PUBLIC TRUSTED_PIN" >&2
+    echo "Usage: bash experiments/run.sh paper OUT [--model-root ROOT] [--fresh] | list [core|diagnostic|history] | metrics PROFILE DIR ... | run PROFILE ROOT NEW_DIR | summary PROFILE DIR | verify PROFILE PUBLIC TRUSTED_PIN" >&2
     exit 2
 }
+if [[ ${1:-} == paper ]]; then
+    shift
+    export PYTHONPATH="$repo/experiments/hierarchical:$repo/experiments/hierarchical_loop:$repo/experiments/hierarchical_proofs:$repo"
+    export HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+    exec python "$q/paper.py" "$@"
+fi
 if [[ ${1:-} == list ]]; then
     exec python "$q/profiles.py" "$@"
 fi

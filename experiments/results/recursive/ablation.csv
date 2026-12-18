@@ -1,0 +1,5 @@
+slots,mode,constraints,fft
+5,baseline,529880,1048576
+5,hash,526100,1048576
+5,msm,486338,524288
+5,combined,482558,524288

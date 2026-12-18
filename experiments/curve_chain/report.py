@@ -36,8 +36,8 @@ def arms(profile, result):
         yield from data['schemes'].items()
 
 
-def metrics(reports):
-    writer = csv.writer(sys.stdout, lineterminator='\n')
+def metrics(reports, stream=None):
+    writer = csv.writer(stream or sys.stdout, lineterminator='\n')
     writer.writerow(['profile', 'arm', 'outer_constraints', 'fft', 'outer_setup_s',
                      'median_outer_s', 'median_serial_s', 'median_verify_ms'])
     for profile, data in reports:

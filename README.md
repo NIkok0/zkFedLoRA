@@ -4,6 +4,35 @@ zkFedLoRA 研究联邦 LoRA 微调的零知识验证，涵盖 Q16 训练、Dense
 
 **[实验导航与复现指南](experiments/README.md)** · [分层联邦证明](experiments/hierarchical_proofs/panels/) · [在线调度](experiments/scheduler/ONLINE.md) · [递归验证](experiments/recursive_tree/)
 
+## 复现递归实验
+
+从仓库根目录运行以下命令。默认使用仓库内 7 份公开归档，需要 Linux、Bash、Python 3.12 和 [Go](proof/go.mod)。首次编译需要下载模块。输出目录须在仓库外且尚不存在。
+
+~~~bash
+bash experiments/run.sh paper ../paper-results
+~~~
+
+程序校验归档摘要，重算历史 JSON，复验 17 组共 210 份外层证明。完成标志是输出目录中的 `audit.json`。仓库内的 SHA-256 清单以所检出的提交为信任起点，不能独立证明原始数据来源。默认模式报告历史耗时。
+
+| 结果 | 统计范围 |
+|---|---|
+| [main.csv](experiments/results/recursive/main.csv) | 17 组对照的约束、FFT 域、Setup、证明和验证耗时。未测项留空 |
+| [ablation.csv](experiments/results/recursive/ablation.csv) | 固定五个槽位，比较基线、哈希复用、MSM 复用与联合优化 |
+| [scaling.csv](experiments/results/recursive/scaling.csv) | 16 组客户端数、宽度和 Rank 组合的编译规模 |
+| [windows.csv](experiments/results/recursive/windows.csv) | 24 种窗口配置的编译规模及预测残差。layout 列按文本读取以保留前导零 |
+
+需要重新训练时，将 `ROOT` 指向包含 `tiny-stories-1m/` 的目录。模型和语料版本见[清单](experiments/results/tinystories_alignment_long_horizon/environment.json)。目录应包含模型配置、pytorch_model.bin、tokenizer.json、分词器配置和 TinyStoriesV2-GPT4-valid.txt。回放环境使用 Python 3.12、NumPy 2.3.5、PyTorch 2.10.0 CPU 和 Transformers 4.57.6。
+
+~~~bash
+# 重跑四条路径，并逐字节核对训练日志。证明仍来自归档。
+bash experiments/run.sh paper ../paper-replay --model-root "$ROOT"
+
+# 高开销模式。逐项重训并重新生成密钥和证明。
+bash experiments/run.sh paper ../paper-fresh --model-root "$ROOT" --fresh
+~~~
+
+`--fresh` 的输出含私有见证和密钥，请勿发布整个目录。训练复现要求浮点日志完全一致，平台或依赖不同可能导致失败。单项重跑与独立指纹复验见[实验指南](experiments/README.md)。
+
 ## 运行
 
 Python 3.10+ 可运行参考演示。完整 Python 测试另需 NumPy。公开证明复验需要 Bash 和 [Go 工具链](proof/go.mod)，无需下载训练模型。
