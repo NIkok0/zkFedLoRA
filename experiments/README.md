@@ -7,6 +7,7 @@
 | 目标 | 命令 | 依赖与范围 |
 |---|---|---|
 | 轻量参考层 | `python -m zkfedlora` | Python 3.10+，合成数据 |
+| P3.1 模型效用 | [实验配置与复验命令](utility/README.md) | 复算统计只需 NumPy，重跑需要 TinyStories-1M、PyTorch 和 Transformers |
 | 单元测试与历史表格检查 | `bash experiments/check.sh tests` | Python、NumPy、Bash。按目录隔离同名测试模块 |
 | 复验仓库内的聚合证明 | `bash experiments/check.sh proofs` | Python 标准库、Bash、Go，首次构建需要下载模块。包括 P2.7.6 的单组与六组实验、P2.8.1 配对与同机对照、P2.8.2 并行结果 |
 | 检查调度策略 | `python experiments/scheduler/schedule.py --memory-mib 4096 --rounds 8` | 输出可选方案与代价估计 |
