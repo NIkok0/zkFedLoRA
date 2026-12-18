@@ -211,7 +211,7 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 		}
 		squared = blockGramAggregationError(api, u, v, c.BlockSize)
 	} else if c.LowRank {
-		squared = gramAggregationError(api, u, v)
+		squared = blockGramAggregationError(api, u, v, inner)
 	} else {
 		squared = denseAggregationError(api, u, v)
 	}
@@ -234,16 +234,6 @@ func denseAggregationError(api frontend.API, u, v tensor) frontend.Variable {
 	squared := frontend.Variable(0)
 	for _, value := range mul(api, u, v).values {
 		squared = api.Add(squared, api.Mul(value, value))
-	}
-	return squared
-}
-
-func gramAggregationError(api frontend.API, u, v tensor) frontend.Variable {
-	squared := frontend.Variable(0)
-	for i := range u.cols {
-		for j := i; j < u.cols; j++ {
-			squared = api.Add(squared, gramEntry(api, u, v, i, j))
-		}
 	}
 	return squared
 }

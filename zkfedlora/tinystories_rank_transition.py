@@ -19,13 +19,11 @@ from .decoder_round_smoke import write_json
 from .decoder_smoke import flatten
 from .phase5_bench import append_csv, profiled_child
 from .resident_prover import resident_decoder_prover
-from .statement import StepContext
 from .tinystories_aggregation_loop import THRESHOLD, finalize_round
 from .tinystories_alignment_replication import aggregate
 from .tinystories_federated_bench import adapter_from_json, encoded, read_json
 from .tinystories_joint_projection import LAYERS, joint_inputs, joint_nll, joint_terminals
-from .tinystories_joint_projection_audit import run_proofs
-from .tinystories_projection_bench import projection_witness
+from .tinystories_joint_projection_audit import proof_observer, run_proofs
 from .tinystories_rank_lift import lift_value_target
 
 
@@ -115,28 +113,15 @@ def run(root, work, output, resume=None):
                 raise RuntimeError("wrong checkpoint or run")
             directory(name, number+1).mkdir()
 
+        record = proof_observer(work, directories, plans, bases, shared, number, seed, command, tasks)
+
         def observe(name, client, step, loss, start, x, g, result):
             if name not in active:
                 saved = v / f"submissions/client-{client}/step-{step}/adapter.json"
                 if read_json(saved) != encoded(result.updated):
                     raise RuntimeError("replayed value steps differ")
                 return
-            relative = Path(f"client-{client}") / f"step-{step}"
-            private = work / "private" / name / f"round-{number}" / relative
-            public = directories[name] / "submissions" / relative
-            private.mkdir(parents=True)
-            public.mkdir(parents=True)
-            context, witness = private / "context.bin", private / "witness.json"
-            statement, bundle = public / "statement.bin", public / "decoder.bin"
-            parent = bytes.fromhex(plans[name]["parent_state"])
-            context.write_bytes(StepContext(bytes.fromhex(shared), number, client, step, parent).encode())
-            write_json(witness, projection_witness(bases[name], start, x, g, result))
-            write_json(public / "adapter.json", encoded(result.updated))
-            command(name, "projection-statement", context, witness, statement)
-            tasks.append((statement, witness, bundle, dict(
-                seed=seed, round=number, layer=name, client=client, step=step, shared_backward_loss=loss,
-                dense_reference_equal=1,
-            )))
+            record(name, client, step, loss, start, x, g, result)
 
         terminals = joint_terminals(model, projections, bases, adapters, draws[seed], number, observe=observe)
         results = {n: aggregate("aligned", terminals[n])[:2] for n in LAYERS}

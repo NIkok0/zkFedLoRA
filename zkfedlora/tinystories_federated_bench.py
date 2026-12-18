@@ -18,7 +18,7 @@ from .phase5_bench import append_csv, profiled_child
 from .statement import StepContext
 from .tinystories_projection_bench import (
     DATA_REVISION, LAYER, MODEL_REVISION, POSITIONS, RANK, WIDTH,
-    load_training_projection, projection_witness, quantize, training_trace,
+    load_training_projection, projection_witness, initial_adapter, projection_base, training_trace,
 )
 
 
@@ -84,9 +84,8 @@ def main(args: argparse.Namespace) -> None:
 
     model, tokenizer, projection, versions = load_training_projection(model_path, args.threads)
     ref_model, _, ref_projection, _ = load_training_projection(model_path, args.threads)
-    base = matrix(quantize(projection.layer.weight.T, CONFIG.scale), WIDTH)
-    initial = Adapter(matrix(quantize(projection.a, CONFIG.scale), WIDTH),
-                      matrix(quantize(projection.b, CONFIG.scale), RANK))
+    base = projection_base(projection, CONFIG.scale)
+    initial = initial_adapter(projection, CONFIG.scale)
     shards = data_windows(dataset, tokenizer, output)
     base_path, adapter_path = work / "base.json", work / "initial.json"
     write_json(base_path, flatten(base))

@@ -10,15 +10,13 @@ from .decoder_round_smoke import write_json
 from .decoder_smoke import flatten
 from .phase5_bench import append_csv, profiled_child
 from .resident_prover import resident_decoder_prover
-from .statement import StepContext
 from .tinystories_aggregation_loop import CLIENTS, STEPS, THRESHOLD, finalize_round
 from .tinystories_alignment_replication import aggregate
 from .tinystories_joint_projection import LAYERS, joint_initial, joint_inputs, joint_nll, joint_terminals
-from .tinystories_projection_bench import projection_witness
 from .tinystories_adaptive import ROOT
 from .tinystories_alignment_long_horizon import csv_rows
 from .tinystories_federated_bench import encoded, read_json
-from .tinystories_joint_projection_audit import canonical_hash, genesis_for, run_proofs
+from .tinystories_joint_projection_audit import proof_observer, canonical_hash, genesis_for, run_proofs
 
 SEED = 20261214
 TRACE = ROOT / "results/tinystories_adaptive/adaptive_svd.csv"
@@ -103,23 +101,7 @@ def run(root, work, output, *, minimum=False):
 
             tasks = []
 
-            def observe(name, client, step, loss, start, x, g, result):
-                relative = Path(f"client-{client}") / f"step-{step}"
-                private = work / "private" / name / f"round-{number}" / relative
-                public = directories[name] / "submissions" / relative
-                private.mkdir(parents=True)
-                public.mkdir(parents=True)
-                context, witness = private / "context.bin", private / "witness.json"
-                statement, bundle = public / "statement.bin", public / "decoder.bin"
-                parent = bytes.fromhex(plans[name]["parent_state"])
-                context.write_bytes(StepContext(bytes.fromhex(shared), number, client, step, parent).encode())
-                write_json(witness, projection_witness(bases[name], start, x, g, result))
-                write_json(public / "adapter.json", encoded(result.updated))
-                command(name, "projection-statement", context, witness, statement)
-                tasks.append((statement, witness, bundle, dict(
-                    seed=seed, round=number, layer=name, client=client, step=step, shared_backward_loss=loss,
-                    dense_reference_equal=1,
-                )))
+            observe = proof_observer(work, directories, plans, bases, shared, number, seed, command, tasks)
 
             terminals = joint_terminals(model, projections, bases, adapters, draws[seed], number, observe=observe)
             before = aggregate("balanced", terminals["v_proj"])[1]

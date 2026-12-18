@@ -16,14 +16,14 @@ from .aggregation_error_bench import CONFIG, TOLERANCE_DENOMINATOR, candidate_fo
 from .decoder_rank_bench import verify_failure
 from .decoder_round_parallel_bench import sha256
 from .decoder_round_smoke import write_json
-from .decoder_smoke import flatten, matrix
-from .layer import Adapter, dense_step, low_rank_step
+from .decoder_smoke import flatten
+from .layer import dense_step, low_rank_step
 from .phase5_bench import append_csv, profiled_child
 from .statement import StepContext
 from .tinystories_federated_bench import adapter_from_json, encoded, read_json
 from .tinystories_projection_bench import (
     DATA_REVISION, LAYER, MODEL_REVISION, POSITIONS, RANK, WIDTH,
-    load_training_projection, projection_witness, quantize, set_projection_adapter, training_trace,
+    load_training_projection, projection_witness, initial_adapter, projection_base, set_projection_adapter, training_trace,
 )
 
 
@@ -96,6 +96,21 @@ def error_squared(target, candidate):
     return sum(value**2 for value in flatten(residual))
 
 
+def stage_projection(command, private, submissions, context, base, start, x, g, update):
+    """Keep the opening private and bind the public statement to this exact step."""
+    path = Path(f"client-{context.client_id}") / f"step-{context.step_index}"
+    local, public = private / path, submissions / path
+    local.mkdir(parents=True)
+    public.mkdir(parents=True)
+    ctx, witness = local / "context.bin", local / "witness.json"
+    statement, bundle = public / "statement.bin", public / "decoder.bin"
+    ctx.write_bytes(context.encode())
+    write_json(witness, projection_witness(base, start, x, g, update))
+    write_json(public / "adapter.json", encoded(update.updated))
+    command("projection-statement", ctx, witness, statement)
+    return statement, witness, bundle
+
+
 def train_round(command, prove, workers, model, projection, base, adapter, train, plan, directory, private, output, mode):
     run = bytes.fromhex(plan["run_id"])
     parent = bytes.fromhex(plan["parent_state"])
@@ -112,19 +127,11 @@ def train_round(command, prove, workers, model, projection, base, adapter, train
             training_ms = (perf_counter() - started)*1000
             if update != dense_step(CONFIG, base, start, x, g):
                 raise RuntimeError("Dense and low-rank client arithmetic disagree")
-            path = Path(f"client-{client}") / f"step-{step}"
-            local, public = private / path, submissions / path
-            local.mkdir(parents=True)
-            public.mkdir(parents=True)
-            context, witness = local / "context.bin", local / "witness.json"
-            statement, bundle = public / "statement.bin", public / "decoder.bin"
-            context.write_bytes(StepContext(run, round_number, client, step, parent).encode())
-            write_json(witness, projection_witness(base, start, x, g, update))
-            write_json(public / "adapter.json", encoded(update.updated))
-            command("projection-statement", context, witness, statement)
+            context = StepContext(run, round_number, client, step, parent)
+            files = stage_projection(command, private, submissions, context, base, start, x, g, update)
             row = dict(branch=mode, round=round_number, client=client, step=step, next_token_loss=loss,
                        train_q16_ms=training_ms, dense_reference_equal=1)
-            tasks.append((statement, witness, bundle, row))
+            tasks.append((*files, row))
             start = update.updated
         terminals.append(start)
 
@@ -238,13 +245,17 @@ def negative_checks(args, env, vk, agg_vk, schedule, factor_root, gram_root):
                                            round_two / "result.json"), "local_step_0_unauthorized_statement")
 
 
-def main(args):
+def prepare_run(args):
     if not 1 <= args.proof_workers <= args.threads:
         raise ValueError("expected at least one thread per proof worker")
     args.work.mkdir()
     args.output.mkdir()
     env = {**os.environ, "GOMAXPROCS": str(args.threads), "ZKFED_ROUND_VERIFY_WORKERS": "2",
            "ZKFED_ROUND_REUSE_PARAMETERS": "1"}
+    return env
+
+
+def prover_commands(args, env):
     proof_env = {**env, "GOMAXPROCS": str(args.threads // args.proof_workers)}
     vk, agg_vk = args.local_keys / "vk.bin", args.agg_keys / "vk.bin"
 
@@ -255,10 +266,14 @@ def main(args):
         return profiled_child([str(args.tool), "prove-linked", str(args.local_keys),
                                str(statement), str(witness), str(bundle)], proof_env)
 
+    return command, prove, env, vk, agg_vk
+
+
+def main(args):
+    command, prove, env, vk, agg_vk = prover_commands(args, prepare_run(args))
     model, tokenizer, projection, versions = load_training_projection(args.model, args.threads)
-    base = matrix(quantize(projection.layer.weight.T, CONFIG.scale), WIDTH)
-    initial = Adapter(matrix(quantize(projection.a, CONFIG.scale), WIDTH),
-                      matrix(quantize(projection.b, CONFIG.scale), RANK))
+    base = projection_base(projection, CONFIG.scale)
+    initial = initial_adapter(projection, CONFIG.scale)
     train, heldout = token_windows(args.dataset, tokenizer, args.output)
     losses = {"initial_nll": evaluate(model, projection, initial, heldout)}
     base_path, initial_path = args.work / "base.json", args.work / "initial.json"

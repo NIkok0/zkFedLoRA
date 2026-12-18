@@ -5,7 +5,6 @@ import csv
 import hashlib
 import json
 import math
-import os
 import shutil
 from collections import defaultdict
 from pathlib import Path
@@ -18,15 +17,15 @@ from .decoder_round_parallel_bench import sha256
 from .decoder_round_smoke import write_json
 from .decoder_smoke import flatten, matrix
 from .layer import Adapter, low_rank_step
-from .phase5_bench import append_csv, profiled_child
+from .phase5_bench import append_csv
 from .tinystories_aggregation_loop import (
     CLIENTS, DENOMINATOR, HELDOUT, RANK, STEPS, THRESHOLD, WEIGHTS, WIDTH, error_squared, evaluate,
-    factor_average, finalize_round, train_round, weight_sum,
+    factor_average, finalize_round, prepare_run, prover_commands, train_round, weight_sum,
 )
 from .tinystories_factor_alignment import coordinate_map, float_factors, last_round_terminal_adapters, transform_factors
 from .tinystories_federated_bench import adapter_from_json, encoded, read_json
 from .tinystories_projection_bench import (
-    DATA_REVISION, LAYER, MODEL_REVISION, POSITIONS, load_training_projection, quantize, training_trace,
+    DATA_REVISION, LAYER, MODEL_REVISION, POSITIONS, load_training_projection, projection_base, quantize, training_trace,
 )
 
 
@@ -223,16 +222,7 @@ def audit_aligned(args, model, projection, base, train, heldout, reference, env,
                                                          result="preselected_seed_exceeds_fixed_bound")])
         print("Preselected seed exceeded the fixed aggregation bound", flush=True)
         return
-    proof_env = {**env, "GOMAXPROCS": str(args.threads // args.proof_workers)}
-    vk, agg_vk = args.local_keys / "vk.bin", args.agg_keys / "vk.bin"
-
-    def command(name, *values):
-        return profiled_child([str(args.tool), name, *map(str, values)], env)
-
-    def prove(statement, witness, bundle):
-        return profiled_child([str(args.tool), "prove-linked", str(args.local_keys), str(statement),
-                               str(witness), str(bundle)], proof_env)
-
+    command, prove, env, vk, agg_vk = prover_commands(args, env)
     base_path = args.work / "base.json"
     write_json(base_path, flatten(base))
     start = initial_adapter(seed)
@@ -303,14 +293,9 @@ def audit_aligned(args, model, projection, base, train, heldout, reference, env,
 
 
 def main(args):
-    if not 1 <= args.proof_workers <= args.threads:
-        raise ValueError("expected at least one thread per proof worker")
-    args.work.mkdir()
-    args.output.mkdir()
-    env = {**os.environ, "GOMAXPROCS": str(args.threads), "ZKFED_ROUND_VERIFY_WORKERS": "2",
-           "ZKFED_ROUND_REUSE_PARAMETERS": "1"}
+    env = prepare_run(args)
     model, tokenizer, projection, versions = load_training_projection(args.model, args.threads)
-    base = matrix(quantize(projection.layer.weight.T, CONFIG.scale), WIDTH)
+    base = projection_base(projection, CONFIG.scale)
     draws, heldout = data_partitions(args.dataset, tokenizer, args.output)
     write_json(args.output / "environment.json", dict(
         model="roneneldan/TinyStories-1M", model_revision=MODEL_REVISION, checkpoint_sha256=sha256(args.model / "pytorch_model.bin"),

@@ -15,7 +15,7 @@ from .tinystories_aggregation_loop import CLIENTS, DENOMINATOR, HELDOUT, RANK, S
 from .tinystories_alignment_long_horizon import MODES, ROUNDS, csv_rows, digest_window, late_round_stability
 from .tinystories_alignment_replication import INITIAL_SEEDS, aggregate, initial_adapter, summarize
 from .tinystories_federated_bench import read_json
-from .tinystories_projection_bench import POSITIONS, load_training_projections, quantize, set_projection_adapter
+from .tinystories_projection_bench import POSITIONS, load_training_projections, projection_base, quantize, set_projection_adapter
 
 
 LAYERS = ("out_proj", "v_proj")
@@ -29,7 +29,7 @@ def joint_inputs(model_path, dataset, source, threads, *, ranks=None):
         if previous[key] != sha256(path):
             raise RuntimeError(f"joint experiment input differs from the long-horizon experiment: {key}")
     model, tokenizer, projections, versions = load_training_projections(model_path, threads, LAYERS, ranks=ranks)
-    bases = {name: matrix(quantize(projection.layer.weight.T, CONFIG.scale), WIDTH)
+    bases = {name: projection_base(projection, CONFIG.scale)
              for name, projection in projections.items()}
     manifest = source / "data_windows.csv"
     stories = dataset.read_text(encoding="utf-8").split("<|endoftext|>")

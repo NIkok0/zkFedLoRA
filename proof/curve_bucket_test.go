@@ -5,11 +5,9 @@ package main
 import (
 	"fmt"
 	"os"
-	"slices"
 	"testing"
 	"time"
 
-	bls "github.com/consensys/gnark-crypto/ecc/bls12-377/fr"
 	"github.com/consensys/gnark/backend/groth16"
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/frontend/cs/r1cs"
@@ -43,24 +41,7 @@ func pack21011(policy string, a stateNode210, capacity int) (budget2107, error) 
 	} else if bucket21011(policy) != capacity {
 		return b, fmt.Errorf("wrong capacity")
 	}
-	b.Packed.A = make([]frontend.Variable, capacity*outputWidth)
-	b.Packed.B = make([]frontend.Variable, capacity*inputWidth)
-	for j := range b.Packed.A {
-		b.Packed.A[j] = 0
-	}
-	for j := range b.Packed.B {
-		b.Packed.B[j] = 0
-	}
-	offset := 0
-	for _, f := range n.Factors {
-		r := len(f.B) / inputWidth
-		copy(b.Packed.A[offset*outputWidth:], f.A)
-		for j := 0; j < inputWidth; j++ {
-			copy(b.Packed.B[j*capacity+offset:], f.B[j*r:(j+1)*r])
-		}
-		offset += r
-	}
-	return b, nil
+	return packFactors(n, capacity), nil
 }
 
 func TestBucket21011(t *testing.T) {
@@ -127,15 +108,7 @@ func TestBucket21011(t *testing.T) {
 				}
 				a, e := pack21011(policy, original, cap)
 				must295(t, e)
-				full, e := frontend.NewWitness(&a, field)
-				must295(t, e)
-				pub, e := full.Public()
-				must295(t, e)
-				var ref bls.Vector
-				must295(t, load(fmt.Sprintf("node%d.pub", id), &ref))
-				if !slices.Equal(ref, pub.Vector().(bls.Vector)) {
-					t.Fatal("public mismatch")
-				}
+				full, pub := pairedWitness(t, id, &a)
 				w, e := frontend.NewWitness(&hetero2105{State: original}, field)
 				must295(t, e)
 				reference := func() time.Duration {
@@ -150,17 +123,7 @@ func TestBucket21011(t *testing.T) {
 				if pair%2 == 0 {
 					elapsedBase = reference()
 				}
-				start = time.Now()
-				p, e := groth16.Prove(cs, pk, full, rec.GetNativeProverOptions(outer292.ScalarField(), field))
-				must295(t, e)
-				elapsed := time.Since(start)
-				verify := func(v groth16.VerifyingKey) error {
-					return groth16.Verify(p, v, pub, rec.GetNativeVerifierOptions(outer292.ScalarField(), field))
-				}
-				must295(t, verify(vk))
-				if verify(incompatible) == nil {
-					t.Fatal("incompatible key accepted")
-				}
+				p, elapsed := provePaired(t, cs, pk, vk, incompatible, full, pub)
 				if pair%2 == 1 {
 					elapsedBase = reference()
 				}

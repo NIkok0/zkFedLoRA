@@ -12,6 +12,8 @@ import (
 
 	bls "github.com/consensys/gnark-crypto/ecc/bls12-377/fr"
 	"github.com/consensys/gnark/backend/groth16"
+	"github.com/consensys/gnark/backend/witness"
+	"github.com/consensys/gnark/constraint"
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/frontend/cs/r1cs"
 	rec "github.com/consensys/gnark/std/recursion/groth16"
@@ -95,6 +97,39 @@ func compact2106(name string, a stateNode210) (native2106, error) {
 	return c, nil
 }
 
+// All three layouts must bind the original public vector. Keep witness
+// construction and both verification checks outside the proving timer.
+func pairedWitness(t *testing.T, id int, assignment frontend.Circuit) (witness.Witness, witness.Witness) {
+	t.Helper()
+	full, err := frontend.NewWitness(assignment, inner292.ScalarField())
+	must295(t, err)
+	pub, err := full.Public()
+	must295(t, err)
+	var ref bls.Vector
+	must295(t, load(fmt.Sprintf("node%d.pub", id), &ref))
+	if !slices.Equal(ref, pub.Vector().(bls.Vector)) {
+		t.Fatal("public mismatch", id)
+	}
+	return full, pub
+}
+
+func provePaired(t *testing.T, cs constraint.ConstraintSystem, pk groth16.ProvingKey, vk, incompatible groth16.VerifyingKey, full, pub witness.Witness) (groth16.Proof, time.Duration) {
+	t.Helper()
+	field := inner292.ScalarField()
+	start := time.Now()
+	p, err := groth16.Prove(cs, pk, full, rec.GetNativeProverOptions(outer292.ScalarField(), field))
+	elapsed := time.Since(start)
+	must295(t, err)
+	verify := func(key groth16.VerifyingKey) error {
+		return groth16.Verify(p, key, pub, rec.GetNativeVerifierOptions(outer292.ScalarField(), field))
+	}
+	must295(t, verify(vk))
+	if verify(incompatible) == nil {
+		t.Fatal("incompatible key accepted")
+	}
+	return p, elapsed
+}
+
 func TestNative2106(t *testing.T) {
 	name := os.Getenv("NATIVE2106")
 	if name == "" {
@@ -129,26 +164,8 @@ func TestNative2106(t *testing.T) {
 	for _, id := range []int{0, 1, 2, 3, 5, 6, 7, 8, 19, 20, 21, 22} {
 		a, e := compact2106(name, stateAssignment210(t, id))
 		must295(t, e)
-		full, e := frontend.NewWitness(&a, field)
-		must295(t, e)
-		pub, e := full.Public()
-		must295(t, e)
-		var ref bls.Vector
-		must295(t, load(fmt.Sprintf("node%d.pub", id), &ref))
-		if !slices.Equal(ref, pub.Vector().(bls.Vector)) {
-			t.Fatal("public mismatch")
-		}
-		start = time.Now()
-		p, e := groth16.Prove(cs, pk, full, rec.GetNativeProverOptions(outer292.ScalarField(), field))
-		must295(t, e)
-		elapsed := time.Since(start)
-		verify := func(v groth16.VerifyingKey) error {
-			return groth16.Verify(p, v, pub, rec.GetNativeVerifierOptions(outer292.ScalarField(), field))
-		}
-		must295(t, verify(vk))
-		if verify(padded) == nil {
-			t.Fatal("padded key accepted")
-		}
+		full, pub := pairedWitness(t, id, &a)
+		p, elapsed := provePaired(t, cs, pk, vk, padded, full, pub)
 		fmt.Println("paired", id, elapsed.Nanoseconds())
 		must295(t, save(fmt.Sprintf("native%d.proof", id), p))
 	}

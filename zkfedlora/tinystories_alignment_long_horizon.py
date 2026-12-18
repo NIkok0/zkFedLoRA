@@ -4,7 +4,6 @@ import argparse
 import csv
 import hashlib
 import json
-import os
 from collections import defaultdict
 from pathlib import Path
 
@@ -13,12 +12,11 @@ import numpy as np
 from .aggregation_error_bench import CONFIG
 from .decoder_round_parallel_bench import sha256
 from .decoder_round_smoke import write_json
-from .decoder_smoke import matrix
 from .phase5_bench import append_csv
-from .tinystories_aggregation_loop import CLIENTS, HELDOUT, STEPS, THRESHOLD, WIDTH
+from .tinystories_aggregation_loop import CLIENTS, HELDOUT, STEPS, THRESHOLD, WIDTH, prepare_run
 from .tinystories_alignment_replication import AUDIT_SEED, INITIAL_SEEDS, ROUNDS as PREFIX_ROUNDS, audit_aligned, experiment, summarize
 from .tinystories_federated_bench import read_json
-from .tinystories_projection_bench import POSITIONS, load_training_projection, quantize
+from .tinystories_projection_bench import POSITIONS, load_training_projection, projection_base
 
 
 ROUNDS = 8
@@ -145,10 +143,7 @@ def prove_saved_draw(args, model, projection, base, draws, heldout, env):
 
 
 def main(args):
-    if not 1 <= args.proof_workers <= args.threads:
-        raise ValueError("expected at least one thread per proof worker")
-    args.work.mkdir()
-    args.output.mkdir()
+    env = prepare_run(args)
     previous = read_json(args.previous_results / "environment.json")
     inputs = {"checkpoint_sha256": args.model / "pytorch_model.bin", "dataset_sha256": args.dataset,
               "tokenizer_sha256": args.model / "tokenizer.json", "local_vk_sha256": args.local_keys / "vk.bin",
@@ -156,10 +151,8 @@ def main(args):
     for key, path in inputs.items():
         if sha256(path) != previous[key]:
             raise RuntimeError(f"experiment input differs from the original run: {key}")
-    env = {**os.environ, "GOMAXPROCS": str(args.threads), "ZKFED_ROUND_VERIFY_WORKERS": "2",
-           "ZKFED_ROUND_REUSE_PARAMETERS": "1"}
     model, tokenizer, projection, versions = load_training_projection(args.model, args.threads)
-    base = matrix(quantize(projection.layer.weight.T, CONFIG.scale), WIDTH)
+    base = projection_base(projection, CONFIG.scale)
     draws, heldout = extend_partitions(args.dataset, tokenizer, args.previous_results, args.output)
     if args.numeric_results:
         prove_saved_draw(args, model, projection, base, draws, heldout, env)

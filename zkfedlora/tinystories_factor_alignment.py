@@ -3,7 +3,6 @@
 import argparse
 import csv
 import math
-import os
 import shutil
 from pathlib import Path
 
@@ -15,10 +14,10 @@ from .decoder_round_parallel_bench import sha256
 from .decoder_round_smoke import write_json
 from .decoder_smoke import matrix
 from .layer import low_rank_step
-from .phase5_bench import append_csv, profiled_child
+from .phase5_bench import append_csv
 from .tinystories_aggregation_loop import (
     CLIENTS, DENOMINATOR, HELDOUT, RANK, STEPS, THRESHOLD, WEIGHTS, WIDTH,
-    error_squared, evaluate, finalize_round, token_windows, train_round, weight_sum,
+    error_squared, evaluate, finalize_round, prepare_run, prover_commands, token_windows, train_round, weight_sum,
 )
 from .tinystories_federated_bench import adapter_from_json, encoded, read_json
 from .tinystories_projection_bench import load_training_projection, training_trace
@@ -98,22 +97,7 @@ def replay_round_two(model, projection, base, start, train):
 
 
 def main(args):
-    if not 1 <= args.proof_workers <= args.threads:
-        raise ValueError("expected at least one thread per proof worker")
-    args.work.mkdir()
-    args.output.mkdir()
-    env = {**os.environ, "GOMAXPROCS": str(args.threads), "ZKFED_ROUND_VERIFY_WORKERS": "2",
-           "ZKFED_ROUND_REUSE_PARAMETERS": "1"}
-    proof_env = {**env, "GOMAXPROCS": str(args.threads // args.proof_workers)}
-    vk, agg_vk = args.local_keys / "vk.bin", args.agg_keys / "vk.bin"
-
-    def command(name, *values):
-        return profiled_child([str(args.tool), name, *map(str, values)], env)
-
-    def prove(statement, witness, bundle):
-        return profiled_child([str(args.tool), "prove-linked", str(args.local_keys),
-                               str(statement), str(witness), str(bundle)], proof_env)
-
+    command, prove, env, vk, agg_vk = prover_commands(args, prepare_run(args))
     meta = read_json(args.previous_results / "environment.json")
     for key, path in dict(checkpoint_sha256=args.model / "pytorch_model.bin", tokenizer_sha256=args.model / "tokenizer.json",
                           dataset_sha256=args.dataset, local_vk_sha256=vk, gram_vk_sha256=agg_vk).items():

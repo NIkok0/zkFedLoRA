@@ -28,6 +28,16 @@ def quantize(values, scale: int) -> list[int]:
     return values.detach().mul(scale).add(0.5).floor().long().flatten().tolist()
 
 
+def projection_base(projection, scale):
+    """PyTorch stores the projection weights transposed relative to the circuit."""
+    return matrix(quantize(projection.layer.weight.T, scale), WIDTH)
+
+
+def initial_adapter(projection, scale):
+    return Adapter(matrix(quantize(projection.a, scale), WIDTH),
+                   matrix(quantize(projection.b, scale), RANK))
+
+
 def relative_error(reference, actual) -> float:
     return (reference - actual).norm().div(reference.norm()).item()
 
@@ -120,10 +130,9 @@ def prepare(model_path: Path, dataset: Path, work: Path, tool: Path, env: dict[s
     model, tokenizer, projection, versions = load_training_projection(model_path, int(env["GOMAXPROCS"]))
     config = StepConfig()
     scale = config.scale
-    base_values = quantize(projection.layer.weight.T, scale)
-    base = matrix(base_values, WIDTH)
-    initial = Adapter(matrix(quantize(projection.a, scale), WIDTH), matrix(quantize(projection.b, scale), RANK))
-    (work / "base.json").write_text(json.dumps(base_values), encoding="utf-8")
+    base = projection_base(projection, scale)
+    initial = initial_adapter(projection, scale)
+    (work / "base.json").write_text(json.dumps(flatten(base)), encoding="utf-8")
     rows = []
     for source_row, story in enumerate(dataset.read_text(encoding="utf-8").split("<|endoftext|>")):
         ids = tokenizer.encode(story.strip(), add_special_tokens=False)[:POSITIONS + 1]

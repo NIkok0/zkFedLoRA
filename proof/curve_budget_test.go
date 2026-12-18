@@ -7,7 +7,6 @@ import (
 	"math/big"
 
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +15,6 @@ import (
 	"github.com/consensys/gnark/backend/groth16"
 	"github.com/consensys/gnark/frontend"
 	"github.com/consensys/gnark/frontend/cs/r1cs"
-	rec "github.com/consensys/gnark/std/recursion/groth16"
 )
 
 type budget2107 struct {
@@ -32,26 +30,48 @@ func (c *budget2107) Define(api frontend.API) error {
 	s.Core.Node.budget = &aggregationBudget{c.Packed, s.Original[0]}
 	return s.Define(api)
 }
+
 func pack2107(name string, a stateNode210) (budget2107, error) {
 	n, e := compact2106(name, a)
 	b := budget2107{State: n.State}
 	if e != nil {
 		return b, e
 	}
+	total := 0
 	for _, f := range n.Factors {
-		b.Packed.A = append(b.Packed.A, f.A...)
+		total += len(f.A) / outputWidth
 	}
-	for i := 0; i < inputWidth; i++ {
-		for _, f := range n.Factors {
-			r := len(f.B) / inputWidth
-			b.Packed.B = append(b.Packed.B, f.B[i*r:(i+1)*r]...)
-		}
-	}
-	if len(b.Packed.A) != groupBudget*outputWidth {
+	b = packFactors(n, total)
+	if total != groupBudget {
 		return b, fmt.Errorf("budget mismatch")
 	}
 	return b, nil
 }
+
+// Capacity must cover all four factors. A is rank-major,
+// B is row-major with capacity as the stride. Unused lanes are zero.
+func packFactors(n native2106, capacity int) budget2107 {
+	b := budget2107{State: n.State}
+	b.Packed.A = make([]frontend.Variable, capacity*outputWidth)
+	b.Packed.B = make([]frontend.Variable, capacity*inputWidth)
+	for j := range b.Packed.A {
+		b.Packed.A[j] = 0
+	}
+	for j := range b.Packed.B {
+		b.Packed.B[j] = 0
+	}
+	offset := 0
+	for _, f := range n.Factors {
+		r := len(f.B) / inputWidth
+		copy(b.Packed.A[offset*outputWidth:], f.A)
+		for j := 0; j < inputWidth; j++ {
+			copy(b.Packed.B[j*capacity+offset:], f.B[j*r:(j+1)*r])
+		}
+		offset += r
+	}
+	return b
+}
+
 func policy2108(schedule string, id int) string {
 	if os.Getenv("ADAPTIVE2109") == "1" {
 		raw, err := os.ReadFile("schedule.txt")
@@ -159,26 +179,8 @@ func TestBudget2107(t *testing.T) {
 			}
 			a, e := pack2107(policy, original)
 			must295(t, e)
-			full, e := frontend.NewWitness(&a, field)
-			must295(t, e)
-			pub, e := full.Public()
-			must295(t, e)
-			var ref bls.Vector
-			must295(t, load(fmt.Sprintf("node%d.pub", id), &ref))
-			if !slices.Equal(ref, pub.Vector().(bls.Vector)) {
-				t.Fatal("public mismatch")
-			}
-			start = time.Now()
-			p, e := groth16.Prove(cs, pk, full, rec.GetNativeProverOptions(outer292.ScalarField(), field))
-			must295(t, e)
-			elapsed := time.Since(start)
-			verify := func(v groth16.VerifyingKey) error {
-				return groth16.Verify(p, v, pub, rec.GetNativeVerifierOptions(outer292.ScalarField(), field))
-			}
-			must295(t, verify(vk))
-			if verify(incompatible) == nil {
-				t.Fatal("incompatible key accepted")
-			}
+			full, pub := pairedWitness(t, id, &a)
+			p, elapsed := provePaired(t, cs, pk, vk, incompatible, full, pub)
 			fmt.Println("paired", name, id, elapsed.Nanoseconds())
 			must295(t, save(fmt.Sprintf("budget%d.proof", id), p))
 		}

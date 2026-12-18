@@ -17,13 +17,12 @@ from .decoder_smoke import flatten
 from .phase5_bench import append_csv, profiled_child
 from .resident_prover import resident_decoder_prover
 from .statement import StepContext
-from .tinystories_aggregation_loop import CLIENTS, RANK, STEPS, THRESHOLD, WEIGHTS, finalize_round, weight_sum
+from .tinystories_aggregation_loop import CLIENTS, RANK, STEPS, THRESHOLD, WEIGHTS, finalize_round, stage_projection, weight_sum
 from .tinystories_alignment_long_horizon import csv_rows
 from .tinystories_federated_bench import encoded, read_json
 from .tinystories_joint_projection import (
     AUDIT_ROUNDS, LAYERS, joint_initial, joint_inputs, joint_nll, joint_terminals, simulate,
 )
-from .tinystories_projection_bench import projection_witness
 
 
 def canonical_hash(value):
@@ -44,6 +43,22 @@ def checkpoint(round_number, shared, plans):
     return canonical_hash(["joint-projection-checkpoint/v1", shared, round_number, {
         layer: [plan["parent_state"], plan["initial_adapter"], plan["frozen_base"]] for layer, plan in plans.items()
     }])
+
+
+def proof_observer(work, directories, plans, bases, shared, number, seed, command, tasks):
+    """Bind each local update to its round and keep witnesses outside submissions."""
+    def observe(name, client, step, loss, start, x, g, result):
+        private = work / "private" / name / f"round-{number}"
+        parent = bytes.fromhex(plans[name]["parent_state"])
+        context = StepContext(bytes.fromhex(shared), number, client, step, parent)
+        files = stage_projection(partial(command, name), private, directories[name] / "submissions",
+                                 context, bases[name], start, x, g, result)
+        tasks.append((*files, dict(
+            seed=seed, round=number, layer=name, client=client, step=step, shared_backward_loss=loss,
+            dense_reference_equal=1,
+        )))
+
+    return observe
 
 
 def run_proofs(workers, tasks, output):
@@ -178,23 +193,7 @@ def run(args, *, variant="aligned"):
                 raise RuntimeError("joint training is missing a verified previous checkpoint")
             tasks = []
 
-            def observe(name, client, step, loss, start, x, g, result):
-                relative = Path(f"client-{client}") / f"step-{step}"
-                private = args.work / "private" / name / f"round-{number}" / relative
-                public = directories[name] / "submissions" / relative
-                private.mkdir(parents=True)
-                public.mkdir(parents=True)
-                context, witness = private / "context.bin", private / "witness.json"
-                statement, bundle = public / "statement.bin", public / "decoder.bin"
-                parent = bytes.fromhex(plans[name]["parent_state"])
-                context.write_bytes(StepContext(bytes.fromhex(shared), number, client, step, parent).encode())
-                write_json(witness, projection_witness(bases[name], start, x, g, result))
-                write_json(public / "adapter.json", encoded(result.updated))
-                command(name, "projection-statement", context, witness, statement)
-                tasks.append((statement, witness, bundle, dict(
-                    seed=seed, round=number, layer=name, client=client, step=step, shared_backward_loss=loss,
-                    dense_reference_equal=1,
-                )))
+            observe = proof_observer(args.work, directories, plans, bases, shared, number, seed, command, tasks)
 
             terminals = joint_terminals(model, projections, bases, adapters, draws[seed], number, observe=observe)
             if terminals != expected_terminals:
