@@ -54,6 +54,7 @@
 | P2.10.16 | 每个批量槽位新增的约束来自哪里，复用哈希比特能否跨过 FFT 边界？ | [实验](curve_chain/README.md#p21016) · [计数器](curve_chain/recursion_profile.py) · [审计](curve_chain/recursion_summary.py) |
 | P2.10.17 | 复用哈希比特和同轮 MSM 能否让更多批量槽位留在小 FFT 域？ | [实验](curve_chain/README.md#p21017) · [汇总](curve_chain/msm_summary.py) |
 | P2.10.18 | 固定 8 个批量槽位时，集中与分散分配如何影响约束及三轮证明时间？ | [实验](curve_chain/README.md#p21018) · [审计](curve_chain/route_summary.py) |
+| P2.10.19 | 共享 MSM 如何影响递归验证的边际成本，8/9 槽位临界点能否跨种子复现？ | [实验](curve_chain/README.md#p21019) · [审计](curve_chain/generalize_summary.py) |
 
 ## 从零重跑
 

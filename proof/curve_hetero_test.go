@@ -20,7 +20,12 @@ import (
 var cases2105 = []string{"4444", "8888", "4455", "4488", "2458"}
 
 func init() {
-	if os.Getenv("RANGE21013") == "1" {
+	if os.Getenv("SEEDS21019") == "1" {
+		cases2105 = nil
+		for seed := 27602; seed <= 27606; seed++ {
+			cases2105 = append(cases2105, fmt.Sprintf("222224444444_%d", seed))
+		}
+	} else if os.Getenv("RANGE21013") == "1" {
 		cases2105 = []string{"2222", "2444", "4444", "222224444444"}
 	} else if os.Getenv("OPEN21012") == "1" {
 		cases2105 = []string{"2222", "2224", "5222", "222224222252"}
@@ -196,7 +201,13 @@ func TestHeteroVerify2105(t *testing.T) {
 	}
 	for i, name := range cases2105 {
 		p := packets[i][0]
-		if p.header[1] != packets[0][0].header[1] {
+		if os.Getenv("SEEDS21019") == "1" {
+			for j := 0; j < i; j++ {
+				if p.header[1] == packets[j][0].header[1] {
+					t.Fatal("repeated seed anchor")
+				}
+			}
+		} else if p.header[1] != packets[0][0].header[1] {
 			t.Fatal("warm state")
 		}
 		for j := range cases2105 {

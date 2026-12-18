@@ -42,6 +42,9 @@ func batch21014(count, round, slot int) bool {
 }
 
 func (c *window2101) batch(round, slot int) bool {
+	if c.PerFrame != nil {
+		return slot < c.PerFrame[round]
+	}
 	if c.Concentrated {
 		return 4*round+slot < c.BatchCount
 	}
@@ -49,6 +52,7 @@ func (c *window2101) batch(round, slot int) bool {
 }
 
 type window2101 struct {
+	PerFrame     []int  `gnark:"-"`
 	Concentrated bool   `gnark:"-"`
 	ShareMSM     bool   `gnark:"-"`
 	Hybrid       bool   `gnark:"-"`

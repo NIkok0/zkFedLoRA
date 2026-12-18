@@ -81,7 +81,7 @@ func TestPair21012(t *testing.T) {
 		rankPlans2104(t)
 		must295(t, os.Chdir(".."))
 	}
-	must295(t, os.Chdir("2222"))
+	must295(t, os.Chdir(cases2105[0]))
 	rootShape := &hetero2105{State: stateAssignment210(t, 4)}
 	a := variant21012(t, "2222", baseline, 0)
 	b := variant21012(t, "2222", optimized, 0)

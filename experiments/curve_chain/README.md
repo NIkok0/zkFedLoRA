@@ -557,3 +557,24 @@ Before timing, predict 417423 + 11740 B + 2145 M constraints with B batch slots 
 Use seed 21018 to randomize treatment labels and block order for a four-arm Williams design. Each position and each ordered adjacent treatment pair occurs three times across 12 blocks. All four outer provers remain resident. The runner measures each leaf variant once per node in alternating order and each common root once. Serial proof estimates sum selected inner times, root times and the trajectory median of three outer calls. They exclude training, witness generation, key setup, serialization and verification. Different layouts select different subsets of measured leaf calls. Setup accounting includes each key used by that arm once. Setup itself runs in fixed order.
 
 See P2.10.15 for the paired bootstrap and sign-flip diagnostics. All measurements share one training seed, four related trajectories and the same inner calls. These are conditional sensitivity checks. Export only replay.log, pair.log, signed.log, shapes.log, schedule.txt, joint.log, summary.json, the four verify.log files and outer public directories.
+
+<a id="p21019"></a>
+## P2.10.19 — Scaling and adjacent FFT domains
+
+Use the P2.10.17 CPU environment and new private storage. The complete runner executes sequentially. The compile-only stages may overlap the setup of the calibration keys after those verification keys have been written. Run the five-seed timed panel in isolation.
+
+```bash
+bash experiments/curve_chain/generalize_run.sh "$ROOT" "$PRIVATE/scale19"
+python experiments/curve_chain/generalize_summary.py "$PRIVATE/scale19"
+bash experiments/curve_chain/generalize_verify.sh "$PRIVATE/scale19/seeds/8/public" "$TRUSTED_PIN_8"
+bash experiments/curve_chain/generalize_verify.sh "$PRIVATE/scale19/seeds/9/public" "$TRUSTED_PIN_9"
+```
+
+Keep the axes separate.
+
+* The core grid compiles a direct homogeneous Gram aggregation relation over BLS12-377, with equal input and output rank. Sweep 4 clients at widths 64/128/256 and ranks 2/4/8/16. Separately vary clients up to 64 at width 64 and rank 2. This excludes tree linking, routing and recursive verification.
+* The fanout microbenchmark verifies 2/4/8/16 bit-key group proofs in one frame with public authorization, metadata and output per group. It omits group routing, the root and window checks. Fit slopes from 2 and 4 and validate on 8 and 16. These are compiled subcircuits, without simulated additional clients.
+* The full window retains the original four groups and root. Each digit of a layout counts batch slots in that frame. Fit the all-bit per-frame cost from spans 2 and 3 separately with and without shared MSM. Include three final equalities and 33 more constraints for a multi-frame budget. Reuse P2.10.17 batch and mixed-frame increments. The mixed-frame surcharge only applies with MSM sharing. Inspect all residuals. Windows beyond three frames are compile-only.
+* The timed experiment runs 16 simulated clients at width 64, seed 27602 through 27606, shared data draws, one warmup and three linked rounds with 2222, 2444 and 4444. Vary initialization only. Two resident outer provers alternate first position across 15 paired draws. The two layouts use the original prefix order, with 8 or 9 batch slots. Setup runs once per arm. Serial estimates sum selected inner times (one measurement per variant per leaf), three common roots and each seed's median outer call. Report the median across seeds. Exclude setup, training, witness preparation, serialization and verification. The statement covers the linked v_proj aggregation relation. Verify public keys and headers against independently trusted pins. Use experimental single-party setups only for measurement.
+
+Export only the logs named in generalize_summary.py, summary.json and the two outer public directories. All private witnesses and inner packets stay local.
