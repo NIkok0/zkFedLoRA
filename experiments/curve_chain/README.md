@@ -538,3 +538,22 @@ Repeat verification for baseline and eight using their respective independently 
 After metadata folding, the leaf public inputs are authorization, output, start and round. The last two equal the previous endpoint and the window's first round plus the frame index. Their equalities remain enforced at all five nodes. Decompose these two values once per frame and check both against the inner modulus. For each fixed leaf key used in that frame, compute the corresponding two-term MSM once and add the result to each metadata-adjusted constant via complete addition. The root uses the shared scalars with its own bases. The private-only commitment scalar stays last. Static masks permit exactly one key per commitment arity. This cache cannot be used with arbitrary menus. The short hash path consumes the same 248 constrained low bits. Pairing, subgroup and commitment checks remain in the verifier.
 
 Measure four compile variants at five batch positions and sweep the original 13 prefixes with both changes enabled. The summary checks the fitted count across these prefixes, accounting for the extra key in a mixed frame. No arbitrary mask search is implied. Prove in fixed order with both changes at five slots, the reference at five slots, then both changes at eight. Compare the first two arms on identical inner proofs. The eight-slot arm changes which inner proofs are consumed. Each arm uses four paths, three outer draws per path and separate keys. Report the median of 12 outer prover calls per arm. These timings exclude setup, training and inner work. They are sensitive to order and host load. The default runner executes sequentially and inner timings are excluded even if the compile sweep overlaps inner proving.
+
+<a id="p21018"></a>
+## P2.10.18 — Three-round placement under a fixed constraint model
+
+Use the P2.10.17 environment and fresh private storage. Run from the root.
+
+```bash
+bash experiments/curve_chain/route_run.sh "$ROOT" "$PRIVATE/routes"
+python experiments/curve_chain/route_summary.py "$PRIVATE/routes"
+bash experiments/curve_chain/verify_range.sh "$PRIVATE/routes/hybrid/public" "$TRUSTED_HYBRID_PIN"
+```
+
+Repeat verification with the trusted pin and directory for each arm. The full arm uses bits only, hybrid uses 4/4/0 batch slots, spread uses 3/3/2 and shared uses 4/4/4. The masks are static. All arms reuse start and round MSM terms per frame and key. All use the same build with short hash bits. At zero batch slots there is no commitment opening control. The alternate start uses a valid bit proof there. The remaining arms use a genuine batch proof for the same negative control.
+
+Before timing, predict 417423 + 11740 B + 2145 M constraints with B batch slots and M frames using both keys. The two eight-slot arms differ by three mixed frames. Only these layouts and this specific configuration are tested. The verifier must authenticate the outer key and ordered public statements. Setup is single-party and experimental.
+
+Use seed 21018 to randomize treatment labels and block order for a four-arm Williams design. Each position and each ordered adjacent treatment pair occurs three times across 12 blocks. All four outer provers remain resident. The runner measures each leaf variant once per node in alternating order and each common root once. Serial proof estimates sum selected inner times, root times and the trajectory median of three outer calls. They exclude training, witness generation, key setup, serialization and verification. Different layouts select different subsets of measured leaf calls. Setup accounting includes each key used by that arm once. Setup itself runs in fixed order.
+
+See P2.10.15 for the paired bootstrap and sign-flip diagnostics. All measurements share one training seed, four related trajectories and the same inner calls. These are conditional sensitivity checks. Export only replay.log, pair.log, signed.log, shapes.log, schedule.txt, joint.log, summary.json, the four verify.log files and outer public directories.

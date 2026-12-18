@@ -47,7 +47,7 @@ def audit(root):
     return paired(root,CASES,counts,shapes)
 
 
-def paired(root,cases,counts,shapes,batched=False,mixed=None):
+def paired(root,cases,counts,shapes,batched=False,mixed=None,spread=None):
     pair=log(root/'pair.log','Pair21012')
     sizes={r[1]:list(map(int,r[2:])) for r in pair if r[0]=='shape'}
     if batched:
@@ -89,7 +89,11 @@ def paired(root,cases,counts,shapes,batched=False,mixed=None):
                        full_groups_s=sum(a for a,b in calls),shared_groups_s=sum(b for a,b in calls))
         if mixed is not None:
             report[k]['hybrid_groups_s']=sum(b if i in mixed else a for i,(a,b) in enumerate(calls))
+        if spread is not None:
+            report[k]['spread_groups_s']=sum(b if i in spread else a for i,(a,b) in enumerate(calls))
     modes=('full','shared') if mixed is None else ('full','hybrid','shared')
+    if spread is not None:
+        modes=('full','hybrid','spread','shared')
     require(len(starts)==len(draws)==1,'common data')
     schemes=audit_outer(root,cases,report,{1:setup['full'],5:setup['root']},
                         modes,setup['leaf'],anchor=True,batched=batched)

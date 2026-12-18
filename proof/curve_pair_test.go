@@ -157,6 +157,13 @@ func TestPair21012(t *testing.T) {
 		short.Start = x.Start
 		short.Core = y.State.Core
 		leaf.prove(t, short, "node", 999, full.vk)
+		if os.Getenv("ROUTE21018") == "1" {
+			ref := variant21012(t, policy2108(name, 5), baseline, 5).(*leaf21012)
+			ref.Start = x.Start
+			ref.Core = y.State.Core
+			full.prove(t, ref, "node", 998, leaf.vk)
+			fmt.Println("alternate-bit", name)
+		}
 		fmt.Println("alternate", name)
 		must295(t, os.Chdir(".."))
 	}

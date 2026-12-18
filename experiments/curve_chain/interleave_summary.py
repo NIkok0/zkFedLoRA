@@ -15,7 +15,7 @@ from range_summary import audit
 from tree import log, require
 
 
-def check_order(root):
+def check_order(root,schedule=schedule):
     plan = (root/'schedule.txt').read_text()
     require(plan==schedule(),'schedule mismatch')
     expected = []
@@ -67,7 +67,7 @@ def compare(cases,mode,extra):
                 win_draws=sum(a>b for path in pairs for a,b in path),
                 win_paths_by_median=sum(x['full']['serial_s']>x[mode]['serial_s'] for x in cases.values()),
                 path_sign_flip_two_sided_p=p,extra_setup_s=extra,
-                first_strict_gain_windows=max(1,math.floor(extra/avg)+1) if avg>0 else None,
+                first_strict_gain_windows=1 if avg>extra else (math.floor(extra/avg)+1 if avg>0 else None),
                 amortized_mean_saving_s={k:avg-extra/k for k in (1,10,25,50,100)})
 
 

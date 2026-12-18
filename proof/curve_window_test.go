@@ -41,12 +41,20 @@ func batch21014(count, round, slot int) bool {
 	return position[round][slot] < count
 }
 
+func (c *window2101) batch(round, slot int) bool {
+	if c.Concentrated {
+		return 4*round+slot < c.BatchCount
+	}
+	return batch21014(c.BatchCount, round, slot)
+}
+
 type window2101 struct {
-	ShareMSM    bool   `gnark:"-"`
-	Hybrid      bool   `gnark:"-"`
-	BatchCount  int    `gnark:"-"`
-	BitKey      key295 `gnark:"-"`
-	SharedTable bool   `gnark:"-"`
+	Concentrated bool   `gnark:"-"`
+	ShareMSM     bool   `gnark:"-"`
+	Hybrid       bool   `gnark:"-"`
+	BatchCount   int    `gnark:"-"`
+	BitKey       key295 `gnark:"-"`
+	SharedTable  bool   `gnark:"-"`
 	// Only P2.10.6 supplies a fixed menu and a single private selection.
 	Menu         []key295 `gnark:"-"`
 	Choice       []frontend.Variable
@@ -126,7 +134,7 @@ func (c *window2101) Define(api frontend.API) error {
 			sum = api.Add(sum, row[bound295])
 			h.Write(row[auth295])
 			inputs, key := tree.publicInputs(api, i)
-			if c.Hybrid && i < 4 && !batch21014(c.BatchCount, r, i) {
+			if c.Hybrid && i < 4 && !c.batch(r, i) {
 				key = c.BitKey
 			}
 			if i == 4 {
@@ -156,7 +164,7 @@ func (c *window2101) Define(api frontend.API) error {
 				// start, round and optionally the private commitment scalar.
 				k := key.G1.K
 				idx := len(key.CommitmentKeys)
-				if len(inputs) != 4 || len(k) != 5+idx || idx > 1 || (idx == 1) != batch21014(c.BatchCount, r, i) {
+				if len(inputs) != 4 || len(k) != 5+idx || idx > 1 || (idx == 1) != c.batch(r, i) {
 					return fmt.Errorf("unexpected frame key")
 				}
 				if terms[idx] == nil {
@@ -266,7 +274,12 @@ func TestWindow2101(t *testing.T) {
 		t.Fatal("invalid panel")
 	}
 	arms := map[string]func(int, int){}
-	for _, mode := range []string{"full", "hybrid", "shared"} {
+	route := os.Getenv("ROUTE21018") == "1"
+	names := []string{"full", "hybrid", "shared"}
+	if route {
+		names = []string{"full", "hybrid", "spread", "shared"}
+	}
+	for _, mode := range names {
 		fmt.Println("arm", mode)
 		t.Setenv("SHARED2107", "1")
 		t.Setenv("MASK21014", "")
@@ -276,6 +289,12 @@ func TestWindow2101(t *testing.T) {
 		if mode == "hybrid" {
 			t.Setenv("MASK21014", "4")
 		}
+		if route {
+			t.Setenv("SHARED2107", "1")
+			t.Setenv("MSM21017", "1")
+			t.Setenv("MASK21014", map[string]string{"full": "0", "hybrid": "8", "spread": "8", "shared": "12"}[mode])
+			t.Setenv("PACK21018", strconv.FormatBool(mode == "hybrid"))
+		}
 		runWindow2101(t, mode+"/public", func(f func(int, int)) { arms[mode] = f })
 	}
 	plan, e := os.Open("schedule.txt")
@@ -283,8 +302,13 @@ func TestWindow2101(t *testing.T) {
 	defer plan.Close()
 	for block := 0; block < 12; block++ {
 		var i, rep int
-		var modes [3]string
-		_, e = fmt.Fscan(plan, &i, &rep, &modes[0], &modes[1], &modes[2])
+		modes := make([]string, len(names))
+		_, e = fmt.Fscan(plan, &i, &rep)
+		must295(t, e)
+		for j := range modes {
+			_, e = fmt.Fscan(plan, &modes[j])
+			must295(t, e)
+		}
 		must295(t, e)
 		if i < 0 || i >= 4 || rep < 0 || rep >= 3 {
 			t.Fatal("invalid draw")
@@ -341,10 +365,14 @@ func runWindow2101(t *testing.T, dir string, register func(func(int, int))) {
 	sweepMask := os.Getenv("SWEEP21014") == "1"
 	if raw := os.Getenv("MASK21014"); raw != "" {
 		count, err := strconv.Atoi(raw)
-		if err != nil || count < 0 || count > 12 || !shared || n != 3 || os.Getenv("RANGE21013") != "1" || (!sweepMask && count < 2) {
+		if err != nil || count < 0 || count > 12 || !shared || n != 3 || os.Getenv("RANGE21013") != "1" || (!sweepMask && count < 2 && !(count == 0 && os.Getenv("ROUTE21018") == "1")) {
 			t.Fatal("invalid batch count")
 		}
 		a.Hybrid, a.BatchCount, a.BitKey = true, count, fixed("key1.vk")
+		a.Concentrated = os.Getenv("PACK21018") == "true"
+		if a.Concentrated && count != 8 {
+			t.Fatal("expected eight packed slots")
+		}
 		fmt.Println("batch-count", count)
 	} else if sweepMask {
 		t.Fatal("missing mask")
@@ -362,7 +390,7 @@ func runWindow2101(t *testing.T, dir string, register func(func(int, int))) {
 		}
 		for r := range a.Frames {
 			for j := 0; j < 4; j++ {
-				if a.Hybrid && !batch21014(a.BatchCount, r, j) {
+				if a.Hybrid && !a.batch(r, j) {
 					continue
 				}
 				fmt.Println("batch-slot", r, j)
@@ -440,7 +468,7 @@ func runWindow2101(t *testing.T, dir string, register func(func(int, int))) {
 						}
 					}
 					for slot := 0; slot < 4; slot++ {
-						if a.Hybrid && !batch21014(a.BatchCount, j, slot) {
+						if a.Hybrid && !a.batch(j, slot) {
 							continue
 						}
 						id := j*5 + slot
@@ -496,7 +524,12 @@ func runWindow2101(t *testing.T, dir string, register func(func(int, int))) {
 			if shared && os.Getenv("OPEN21012") == "1" {
 				must295(t, os.Chdir(cases2105[i]))
 				alt := transition210{Tree: tree295{Mode: "split"}}
-				alt.put(t, 0, 999)
+				bitOnly := a.Hybrid && a.BatchCount == 0
+				if bitOnly {
+					alt.put(t, 0, 998)
+				} else {
+					alt.put(t, 0, 999)
+				}
 				must295(t, os.Chdir(".."))
 				changed := p
 				changed.Frames = append([]frame2101(nil), p.Frames...)
@@ -505,10 +538,12 @@ func runWindow2101(t *testing.T, dir string, register func(func(int, int))) {
 				changed.Frames[1].Proofs[0] = alt.Tree.Proofs[0]
 				solve(changed, "alternate-start")
 				if os.Getenv("RANGE21013") == "1" {
-					tampered := p
-					tampered.Frames = append([]frame2101(nil), p.Frames...)
-					tampered.Frames[1].Proofs[0].CommitmentPok = p.Frames[0].Proofs[0].CommitmentPok
-					solve(tampered, "wrong-opening")
+					if !bitOnly {
+						tampered := p
+						tampered.Frames = append([]frame2101(nil), p.Frames...)
+						tampered.Frames[1].Proofs[0].CommitmentPok = p.Frames[0].Proofs[0].CommitmentPok
+						solve(tampered, "wrong-opening")
+					}
 					if a.ShareMSM {
 						for _, slot := range []int{0, 3} {
 							changed := p

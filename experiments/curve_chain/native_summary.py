@@ -80,6 +80,11 @@ def audit_outer(root, cases, report, setup, modes, shared_setup=None, anchor=Fal
             checks.insert(1,'alternate-start')
             if batched:
                 checks.insert(2,'wrong-opening')
+        if 'spread' in modes:
+            checks=['honest','alternate-start']
+            if mode!='full':
+                checks.append('wrong-opening')
+            checks+=['wrong-round-0','wrong-start-0','wrong-round-3','wrong-start-3','cross-panel']
         require([s[1] for s in outer if s[0]=='checked']==checks*len(cases),'controls')
         require(sorted((s[1],s[2]) for s in verify if s[0]=='rejected')==
                 sorted((k,j) for k in cases for j in cases if k!=j),'headers')
@@ -102,12 +107,12 @@ def audit_outer(root, cases, report, setup, modes, shared_setup=None, anchor=Fal
             trials = [(int(s[2]),int(s[3])) for s in verify if s[:2]==['verify',k]]
             require([i for i,_ in trials]==list(range(30)), 'trials')
             v[mode] = dict(outer_s=times,outer_median_s=median(times),
-                           serial_s=v[{'padded':'padded_groups_s','full':'full_groups_s','shared':'shared_groups_s','bucket':'bucket_groups_s','hybrid':'hybrid_groups_s'}.get(mode,'native_groups_s')]+v['root_s']+median(times),
+                           serial_s=v[{'padded':'padded_groups_s','full':'full_groups_s','shared':'shared_groups_s','bucket':'bucket_groups_s','hybrid':'hybrid_groups_s','spread':'spread_groups_s'}.get(mode,'native_groups_s')]+v['root_s']+median(times),
                            verify_ms=median(t for _,t in trials)/1e6,proof_B=len(packets[0]))
         schemes[mode] = dict(pin=hashlib.sha256(pins).hexdigest(),outer_constraints=shape[1],
                              fft=shape[2],outer_setup_s=outer_setup,outer_median_s=median(all_times),
                              inner_setup_s=setup[5]+(setup[1] if mode in ('padded','full') else
-                             setup[1]+shared_setup if mode=='hybrid' else
+                             setup[1]+shared_setup if mode in ('hybrid','spread') else
                              shared_setup if mode in ('shared','bucket') else
                              sum(v['specialized_setup_s'] for v in report.values())))
     return schemes
