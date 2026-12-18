@@ -36,7 +36,7 @@ def run(root, work, output, resume=None):
     prefix = root / "joint-projection-paired-proof"
     lift = root / "rank-lift-audit-4"
     model_dir = root / "tiny-stories-1m"
-    source = Path(__file__).resolve().parents[1] / "experiments/tinystories_alignment_long_horizon"
+    source = Path(__file__).resolve().parents[1] / "experiments/results/tinystories_alignment_long_horizon"
     env = dict(os.environ, GOMAXPROCS="8", ZKFED_ROUND_VERIFY_WORKERS="2", ZKFED_ROUND_REUSE_PARAMETERS="1")
     keys = dict(out_proj=root / "closing-real-keys/linked", v_proj=root / "joint-value-keys")
     gram = root / "aggregation-closed-loop/gram-keys"

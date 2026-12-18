@@ -15,9 +15,9 @@ from .tinystories_value_rank import RANKS
 
 def run(model_dir, output):
     model, projections, bases, draws, _, _ = joint_inputs(
-        model_dir, model_dir/"TinyStoriesV2-GPT4-valid.txt", ROOT/"tinystories_alignment_long_horizon", 2, ranks=RANKS)
+        model_dir, model_dir/"TinyStoriesV2-GPT4-valid.txt", ROOT/"results/tinystories_alignment_long_horizon", 2, ranks=RANKS)
     cases = {(int(r["seed"]), int(r["round"])): r for r in
-             csv_rows(ROOT/"tinystories_rank_lift/fixed_targets.csv")
+             csv_rows(ROOT/"results/tinystories_rank_lift/fixed_targets.csv")
              if r["client_rank"] == "8" and int(r["original_value_squared"]) > THRESHOLD}
     rows = []
     for seed in sorted({k[0] for k in cases}):

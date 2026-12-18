@@ -18,7 +18,7 @@ from .tinystories_svd_chain import policy, require_minimum_domain
 
 
 def branch(root, folder):
-    domain = read_json(ROOT/"tinystories_mandatory/domain.json")
+    domain = read_json(ROOT/"results/tinystories_mandatory/domain.json")
     require_minimum_domain(domain)
     keys = policy(root, True)
     if any(sha256(keys[k]/"vk.bin") != domain["keys"][k] for k in ("4-5", "v4", "v5")):

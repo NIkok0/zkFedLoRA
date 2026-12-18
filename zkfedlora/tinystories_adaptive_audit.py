@@ -18,10 +18,10 @@ from .tinystories_joint_projection_audit import genesis_for
 
 def run(root, middle, tail, output):
     prefix = root / "joint-projection-paired-proof"
-    authority = read_json(ROOT / "tinystories_joint_projection/proof_domain.json")
+    authority = read_json(ROOT / "results/tinystories_joint_projection/proof_domain.json")
     options = {k: authority[k] for k in ("min_accepted", "local_steps", "clients")}
     schedule = dict(version="zkfedlora/decoder-schedule/v3", **options)
-    pins = csv_rows(ROOT / "tinystories_rank_transition/transitions.csv")
+    pins = csv_rows(ROOT / "results/tinystories_rank_transition/transitions.csv")
     rows = [r for r in csv_rows(output / "adaptive.csv") if r["seed"] == "20261211"]
     if len(rows) != 8:
         raise ValueError("missing adaptive trace")

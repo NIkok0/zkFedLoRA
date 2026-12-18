@@ -43,7 +43,7 @@ def resize(projection, rank):
 def panel(root, folder, offset, workers):
     path = root/"tiny-stories-1m"
     model, projections, bases, draws, heldout, _ = joint_inputs(
-        path, path/"TinyStoriesV2-GPT4-valid.txt", ROOT/"tinystories_alignment_long_horizon", 1)
+        path, path/"TinyStoriesV2-GPT4-valid.txt", ROOT/"results/tinystories_alignment_long_horizon", 1)
     for seed in INITIAL_SEEDS[offset::workers]:
         cache, losses = {}, {}
         with (folder/f"{seed}.csv").open("x") as f:

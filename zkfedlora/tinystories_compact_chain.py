@@ -31,7 +31,7 @@ def fresh(path, value):
 
 
 def configure(root, work):
-    domain = read_json(ROOT/"tinystories_mandatory/domain.json")
+    domain = read_json(ROOT/"results/tinystories_mandatory/domain.json")
     require_minimum_domain(domain)
     tools = {4: work/"compact4", 5: root/"p23/current/compact5"}
     keys = {4: work/"keys4", 5: root/"p23/current/keys5",

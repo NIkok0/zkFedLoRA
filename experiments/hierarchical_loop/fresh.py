@@ -12,7 +12,7 @@ HERE=Path(__file__).resolve().parent
 
 
 def prepare(root,target):
-    source=HERE.parent/'tinystories_alignment_long_horizon'
+    source=HERE.parent/'results/tinystories_alignment_long_horizon'
     target.mkdir()
     shutil.copyfile(source/'environment.json',target/'environment.json')
     with (source/'data_windows.csv').open() as f:

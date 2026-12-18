@@ -43,7 +43,7 @@ class PanelTests(unittest.TestCase):
 
     def test_previous_64(self):
         counts, _ = constraints(read(BASE/"grid.csv"))
-        old = read(BASE.parent/"tinystories_aggregation_scaling/constraints.csv")
+        old = read(BASE.parent/"results/tinystories_aggregation_scaling/constraints.csv")
         for r in old:
             s = (64, int(r["rank"]), int(r["clients"]))
             if (s, "dense") in counts:

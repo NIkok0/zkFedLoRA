@@ -9,7 +9,7 @@ export PYTHONPATH="$PWD/experiments/hierarchical:$PWD/experiments/hierarchical_l
 export GOMAXPROCS=8
 mkdir -p "$d"
 mkdir "$d/manifest"
-cp experiments/tinystories_alignment_long_horizon/environment.json experiments/hierarchical_loop/confirmation/data_windows.csv "$d/manifest/"
+cp experiments/results/tinystories_alignment_long_horizon/environment.json experiments/hierarchical_loop/confirmation/data_windows.csv "$d/manifest/"
 for panel in original confirmation; do
     jobs=()
     for index in 0 1 2; do

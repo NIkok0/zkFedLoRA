@@ -23,7 +23,7 @@ def run(root, output, audit=None):
     seed = 20261212
     source = root/"rank-lift-audit-8"
     vk = root/"min8keys/vk.bin"
-    pins = {row["vk_sha256"] for row in csv_rows(ROOT/"tinystories_mandatory/rank8.csv") if row["joint"]=="1"}
+    pins = {row["vk_sha256"] for row in csv_rows(ROOT/"results/tinystories_mandatory/rank8.csv") if row["joint"]=="1"}
     if pins != {sha256(vk)}:
         raise RuntimeError("wrong minimum-rank verification key")
     with TemporaryDirectory() as tmp:
@@ -48,7 +48,7 @@ def run(root, output, audit=None):
 
     def load(rank):
         return joint_inputs(model_dir, model_dir/"TinyStoriesV2-GPT4-valid.txt",
-                            ROOT/"tinystories_alignment_long_horizon", 2, ranks=dict(out_proj=4,v_proj=rank))
+                            ROOT/"results/tinystories_alignment_long_horizon", 2, ranks=dict(out_proj=4,v_proj=rank))
 
     model, proj, bases, draws, heldout, _ = load(8)
     adapters = joint_initial(seed, proj)

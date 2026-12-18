@@ -36,7 +36,7 @@ def train(root, work, modes, gate=None, observer=None):
     def load(r):
         if r not in cache:
             cache[r] = joint_inputs(folder, folder/"TinyStoriesV2-GPT4-valid.txt",
-                                    ROOT/"tinystories_alignment_long_horizon", 2,
+                                    ROOT/"results/tinystories_alignment_long_horizon", 2,
                                     ranks=dict(v_proj=r, out_proj=4))
         return cache[r]
 

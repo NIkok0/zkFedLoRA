@@ -14,7 +14,7 @@ from .tinystories_svd_chain import policy, require_minimum_domain
 
 
 def experiment(root, work):
-    domain = read_json(ROOT/"tinystories_mandatory/domain.json")
+    domain = read_json(ROOT/"results/tinystories_mandatory/domain.json")
     require_minimum_domain(domain)
     keys = policy(root, True)
     keys["5-5"] = work/"5-5/keys"

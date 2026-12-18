@@ -23,7 +23,7 @@ def audit(root, work):
         within_original_bound=r["both_pass"], heldout_nll=r["heldout_nll"],
         v_proj_squared_residual=r["v_sse"], out_proj_squared_residual=r["out_sse"]) for r in rows])
     run(Namespace(model=model, dataset=model/"TinyStoriesV2-GPT4-valid.txt",
-        source=ROOT/"tinystories_alignment_long_horizon", numeric=numeric,
+        source=ROOT/"results/tinystories_alignment_long_horizon", numeric=numeric,
         work=work/"fixed8", output=work/"audit", threads=8, proof_workers=1,
         tool=root/"switch4", value_tool=root/"joint-projection-prover-rank8",
         local_keys=root/"closing-real-keys/linked", value_keys=root/"joint-value-rank8-keys",

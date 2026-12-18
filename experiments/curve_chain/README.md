@@ -1,4 +1,8 @@
-# P2.9.2 — BLS12-377 → BW6-761 recursive aggregation
+# Recursive aggregation experiments
+
+For P2.10.5–19 use the [shared runner](../run.sh) from the repository root. See the [command guide](../README.md) for inputs and trusted pins. Earlier protocols have separate builders.
+
+## P2.9.2 — BLS12-377 → BW6-761 recursive aggregation
 
 Replays the original TinyStories panel (seed 27601, mid5) and selects round two, v_proj, width 64, rank 5. Four groups of four simulated clients feed one root. The five proofs share an inner verification key. Run from the repository root with the [CPU training dependencies](../hierarchical_loop/), the local model/data cache and the Go toolchain specified by proof/go.mod. Use a fresh directory outside Git.
 
@@ -259,9 +263,9 @@ The serial cost estimate adds 15 honest inner proving calls and the median of th
 Use the P2.10.4 CPU environment and a fresh private directory.
 
 ```bash
-bash experiments/curve_chain/hetero_run.sh "$ROOT" "$PRIVATE/hetero"
-python experiments/curve_chain/hetero_summary.py "$PRIVATE/hetero"
-bash experiments/curve_chain/verify_hetero.sh "$PRIVATE/hetero/public" "$TRUSTED_SHA256"
+bash experiments/run.sh run hetero "$ROOT" "$PRIVATE/hetero"
+bash experiments/run.sh summary hetero "$PRIVATE/hetero"
+bash experiments/run.sh verify hetero "$PRIVATE/hetero/public" "$TRUSTED_SHA256"
 ```
 
 Five policies assign ranks 4444, 8888, 4455, 4488 or 2458 to the ordered clients in each of four groups. All runs start from one shared round-1 candidate on the same TinyStories seed 27602. The host holds v_proj group and global outputs at rank 8 and out_proj at 4. In rounds 2–4 it projects the current global v_proj to the requested smaller rank by truncated SVD and Q16 rounding. Rank 8 receives the global factors directly. For each distinct rank the existing trainer computes a batch of independent client updates. The host takes each client's result only from its assigned rank. Extra batch work is excluded from proving metrics. The host verifies exact equality of each native and zero-extended product and checks integer residuals against the per-round and three-round limits.
@@ -280,11 +284,11 @@ The control suite compares the original and extended relations after recomputing
 Run from the repository root with the same P2.10.5 dependencies and a fresh private path.
 
 ```bash
-bash experiments/curve_chain/native_run.sh "$ROOT" "$PRIVATE/native"
-python experiments/curve_chain/native_summary.py "$PRIVATE/native"
-bash experiments/curve_chain/verify_hetero.sh "$PRIVATE/native/padded/public" "$PADDED_PIN"
-bash experiments/curve_chain/verify_hetero.sh "$PRIVATE/native/native/public" "$NATIVE_PIN"
-bash experiments/curve_chain/verify_hetero.sh "$PRIVATE/native/folded/public" "$FOLDED_PIN"
+bash experiments/run.sh run native "$ROOT" "$PRIVATE/native"
+bash experiments/run.sh summary native "$PRIVATE/native"
+bash experiments/run.sh verify hetero "$PRIVATE/native/padded/public" "$PADDED_PIN"
+bash experiments/run.sh verify hetero "$PRIVATE/native/native/public" "$NATIVE_PIN"
+bash experiments/run.sh verify hetero "$PRIVATE/native/folded/public" "$FOLDED_PIN"
 ```
 
 The comparison replays the five P2.10.5 client policies under seed 27602. For each of the 60 group nodes the host removes only zero tails and checks the public vector for exact equality against the shared padding circuit. The specialized witness has four differently sized factor pairs. Constants restore the capacity-eight commitment encoding. The hash of the declared rank byte is unchanged. With capacities fixed at compilation, the Gram calculation concatenates only active columns and rows. Its inner dimension K is eight plus the sum of the four ranks. Symmetry leaves K(K+1)/2 dot-product pairs. The 15 root proofs and three-round state commitments are shared.
@@ -301,10 +305,10 @@ Timing uses eight Go workers. Padded groups run before native groups. Each node 
 Use the P2.10.4 environment and an empty destination path. Keep the run directory private.
 
 ```bash
-bash experiments/curve_chain/budget_run.sh "$ROOT" "$PRIVATE/budget"
-python experiments/curve_chain/budget_summary.py "$PRIVATE/budget"
-bash experiments/curve_chain/verify_budget.sh "$PRIVATE/budget/folded/public" "$FOLDED_PIN"
-bash experiments/curve_chain/verify_budget.sh "$PRIVATE/budget/shared/public" "$SHARED_PIN"
+bash experiments/run.sh run budget "$ROOT" "$PRIVATE/budget"
+bash experiments/run.sh summary budget "$PRIVATE/budget"
+bash experiments/run.sh verify budget "$PRIVATE/budget/folded/public" "$FOLDED_PIN"
+bash experiments/run.sh verify budget "$PRIVATE/budget/shared/public" "$SHARED_PIN"
 ```
 
 The two verification commands require separately trusted SHA256 fingerprints over the outer key and ordered headers. The local runner computes these fingerprints from its own trusted setup and assignments. A verifier receiving packets from a third party must obtain the expected fingerprints independently.
@@ -325,9 +329,9 @@ In the initial P2.10.7 run, compilation and default tests overlapped part of the
 Use the P2.10.4 CPU environment and a new private output directory.
 
 ```bash
-bash experiments/curve_chain/dynamic_run.sh "$ROOT" "$PRIVATE/dynamic"
-python experiments/curve_chain/dynamic_summary.py "$PRIVATE/dynamic"
-bash experiments/curve_chain/verify_dynamic.sh "$PRIVATE/dynamic/shared/public" "$TRUSTED_PIN"
+bash experiments/run.sh run dynamic "$ROOT" "$PRIVATE/dynamic"
+bash experiments/run.sh summary dynamic "$PRIVATE/dynamic"
+bash experiments/run.sh verify dynamic "$PRIVATE/dynamic/shared/public" "$TRUSTED_PIN"
 ```
 
 Each four-digit string gives the rank capacities for the four ordered client slots in every group. Read a directory name as three consecutive allocations.
@@ -350,9 +354,9 @@ The run generates a fresh P2.10.7 group key pair, a root pair and a three-round 
 Use the P2.10.4 environment. The runner needs a fresh private directory.
 
 ```bash
-bash experiments/curve_chain/adaptive_run.sh "$ROOT" "$PRIVATE/adaptive"
-python experiments/curve_chain/adaptive_summary.py "$PRIVATE/adaptive"
-bash experiments/curve_chain/verify_adaptive.sh "$PRIVATE/adaptive/shared/public" "$TRUSTED_PIN"
+bash experiments/run.sh run adaptive "$ROOT" "$PRIVATE/adaptive"
+bash experiments/run.sh summary adaptive "$PRIVATE/adaptive"
+bash experiments/run.sh verify adaptive "$PRIVATE/adaptive/shared/public" "$TRUSTED_PIN"
 ```
 
 The experiment uses three adapter initializations (27602, 27603 and 27604), the same training windows and the same 128 held-out windows. Each seed starts from a shared round-1 warmup within that seed. Each of the four groups independently picks a tuple in rounds 2–4. All 28 feasible ordered tuples use ranks from {2,4,5,8} and sum to 19. The group output rank is eight. Quality comparisons use paired final held-out NLL differences with lower values preferred.
@@ -375,9 +379,9 @@ Only the primary seed 27602 has recursive proofs. The two additional seeds serve
 Use the P2.10.4 CPU environment, a fresh private directory and an independently trusted pin for the expected outer key and headers.
 
 ```bash
-bash experiments/curve_chain/ablation_run.sh "$ROOT" "$PRIVATE/ablation"
-python experiments/curve_chain/ablation_summary.py "$PRIVATE/ablation"
-bash experiments/curve_chain/verify_ablation.sh "$PRIVATE/ablation/shared/public" "$TRUSTED_PIN"
+bash experiments/run.sh run ablation "$ROOT" "$PRIVATE/ablation"
+bash experiments/run.sh summary ablation "$PRIVATE/ablation"
+bash experiments/run.sh verify ablation "$PRIVATE/ablation/shared/public" "$TRUSTED_PIN"
 ```
 
 Run the P2.10.9 spectral policy first on each initialization. Keep its selected multiset at each of the 12 group decisions. The shuffle and reverse trajectories each train from their own preceding states while replaying that reference composition. The reverse control minimizes retained energy on the spectral reference probes over permutations of the same multiset. It does not recompute priorities on its own trajectory. No validation loss enters selection.
@@ -401,10 +405,10 @@ Only seed 27602 and the first five arms enter the recursive proof experiment. Ra
 Use the P2.10.4 environment and a new private destination. Independently authenticate both fingerprints over the corresponding outer key and ordered headers.
 
 ```bash
-bash experiments/curve_chain/bucket_run.sh "$ROOT" "$PRIVATE/buckets"
-python experiments/curve_chain/bucket_summary.py "$PRIVATE/buckets"
-bash experiments/curve_chain/verify_bucket.sh "$PRIVATE/buckets/padded/public" "$PADDED_PIN"
-bash experiments/curve_chain/verify_bucket.sh "$PRIVATE/buckets/bucket/public" "$BUCKET_PIN"
+bash experiments/run.sh run bucket "$ROOT" "$PRIVATE/buckets"
+bash experiments/run.sh summary bucket "$PRIVATE/buckets"
+bash experiments/run.sh verify bucket "$PRIVATE/buckets/padded/public" "$PADDED_PIN"
+bash experiments/run.sh verify bucket "$PRIVATE/buckets/bucket/public" "$BUCKET_PIN"
 ```
 
 The TinyStories run uses seed 27602, four groups of four simulated clients, and three rounds after a shared warm start. The six fixed policies are 2222, 2444, 4444, 2458, 4488 and 8888. A seventh trajectory uses 2222, 2458 and 8888 in that order. Each round has a common allocation across groups. The output rank remains eight. The circuit covers v_proj aggregation, the error bounds and state handoffs. Client training and policy selection remain outside the proof.
@@ -429,10 +433,10 @@ Serial estimates sum group times, common roots and the median of three outer dra
 Use the P2.10.4 CPU environment and a new private destination. Authenticate each expected outer key and ordered headers independently of the supplied proofs.
 
 ```bash
-bash experiments/curve_chain/open_run.sh "$ROOT" "$PRIVATE/open"
-python experiments/curve_chain/open_summary.py "$PRIVATE/open/trial"
-bash experiments/curve_chain/verify_open.sh "$PRIVATE/open/trial/full/public" "$FULL_PIN"
-bash experiments/curve_chain/verify_open.sh "$PRIVATE/open/trial/shared/public" "$SHARED_PIN"
+bash experiments/run.sh run open "$ROOT" "$PRIVATE/open"
+bash experiments/run.sh summary open "$PRIVATE/open/trial"
+bash experiments/run.sh verify open "$PRIVATE/open/trial/full/public" "$FULL_PIN"
+bash experiments/run.sh verify open "$PRIVATE/open/trial/shared/public" "$SHARED_PIN"
 ```
 
 Both arms use the same capacity-11 packed group factors, Q16 commitment encoding, authenticated rank tags, unit weights, rank-eight outputs and symmetric Gram computation. The four weight equalities let the compiler use a constant candidate coefficient of −4. The capacity admits nine ordered tuples, namely 2222 and the permutations of 2224 or 2225. Routing tests exhaust every byte. The seed 27602 TinyStories run uses 2222, 2224, 5222 and a trajectory switching from 2222 to 2422 to 2252 in rounds 2–4. Each has four groups of four clients. Only v_proj aggregation is certified.
@@ -451,10 +455,10 @@ Serial cost sums twelve leaf calls, three common root calls and the median of th
 Use the P2.10.4 CPU environment and a new private destination. Authenticate both outer keys and the expected ordered headers independently of the proof sender.
 
 ```bash
-bash experiments/curve_chain/range_run.sh "$ROOT" "$PRIVATE/range"
-python experiments/curve_chain/range_summary.py "$PRIVATE/range"
-bash experiments/curve_chain/verify_range.sh "$PRIVATE/range/full/public" "$BITS_PIN"
-bash experiments/curve_chain/verify_range.sh "$PRIVATE/range/shared/public" "$BATCH_PIN"
+bash experiments/run.sh run range "$ROOT" "$PRIVATE/range"
+bash experiments/run.sh summary range "$PRIVATE/range"
+bash experiments/run.sh verify range "$PRIVATE/range/full/public" "$BITS_PIN"
+bash experiments/run.sh verify range "$PRIVATE/range/shared/public" "$BATCH_PIN"
 ```
 
 Both groups use the P2.10.12 common opening at the root. For compatibility with the paired harness, full denotes explicit bit decomposition and shared denotes the batched check. The capacity is 16, the output rank is eight and the group contains four unit-weight clients. The paired run covers 2222, 2444, 4444 and the schedule 2222 → 2444 → 4444 after a shared warmup. The seed is 27602. Both circuits commit to the same padded Q16 tensors and prove the same v_proj error bound. Local training and rank selection are outside the statement. The shared opening requires verification of the root and the complete linked outer statement.
@@ -471,17 +475,17 @@ The group proofs alternate proving order across 48 matched nodes. Serial estimat
 Use the same environment and private output policy as P2.10.13.
 
 ```bash
-bash experiments/curve_chain/hybrid_run.sh "$ROOT" "$PRIVATE/hybrid"
+bash experiments/run.sh run hybrid "$ROOT" "$PRIVATE/hybrid"
 python experiments/curve_chain/hybrid_summary.py "$PRIVATE/hybrid" --select
 python experiments/curve_chain/hybrid_summary.py "$PRIVATE/hybrid"
-bash experiments/curve_chain/verify_range.sh "$PRIVATE/hybrid/hybrid/public" "$TRUSTED_HYBRID_PIN"
+bash experiments/run.sh verify range "$PRIVATE/hybrid/hybrid/public" "$TRUSTED_HYBRID_PIN"
 ```
 
 Compile 13 layouts using fresh inner verification keys. In each layout, the batch slots form a prefix of the fixed permutation in hybrid_summary.py. The order spans rounds and balances the inner proving order at four slots. The selector reads only the sweep logs and chooses the largest count retaining the all-bit FFT domain. Each count represents one layout. This sweep does not search permutations or optimize measured times. The outer circuit fixes both the key and the commitment arity at each position. The prover cannot change the layout for a trajectory.
 
 Run full (bits), hybrid and shared (batch) in that order. The three arms reuse matched inner calls and common roots. Hybrid setup includes both group keys. Compare each trajectory's group saving against its extra median outer cost. Positive net saving means faster than bits. The median paired saving can differ from the difference of arm medians. Serial times exclude setup, compilation, training and verification. The three outer repetitions measure timing variability on one witness. A single seed and fixed arm order cannot establish a stable speedup.
 
-Extract a public results archive to rerun the summary without training. To verify cryptographically, rerun verify_range.sh for each mode with its own independently trusted pin. The pins generated during the run check consistency only. Do not distribute private working directories or reuse this experimental single-party setup in production.
+Extract a public results archive to rerun the summary without training. To verify cryptographically, rerun experiments/run.sh verify range for each mode with its own independently trusted pin. The pins generated during the run check consistency only. Do not distribute private working directories or reuse this experimental single-party setup in production.
 
 For timing sensitivity, observed_net_range_s spans all nine combinations of the three observed outer draws in each arm against the bit reference, holding the inner measurements fixed. This is a descriptive range, not a confidence interval.
 
@@ -491,9 +495,9 @@ For timing sensitivity, observed_net_range_s spans all nine combinations of the 
 Use the P2.10.14 CPU environment, seed 27602, four paths and the same fixed four batch slots. Run from the repository root in a fresh private destination.
 
 ```bash
-bash experiments/curve_chain/interleave_run.sh "$ROOT" "$PRIVATE/interleave"
-python experiments/curve_chain/interleave_summary.py "$PRIVATE/interleave"
-bash experiments/curve_chain/verify_range.sh "$PRIVATE/interleave/hybrid/public" "$TRUSTED_HYBRID_PIN"
+bash experiments/run.sh run interleave "$ROOT" "$PRIVATE/interleave"
+bash experiments/run.sh summary interleave "$PRIVATE/interleave"
+bash experiments/run.sh verify range "$PRIVATE/interleave/hybrid/public" "$TRUSTED_HYBRID_PIN"
 ```
 
 Repeat the last command with each arm's public directory and its independently trusted pin. Only release the logs, schedule, summary and three public subdirectories. The summary accepts an extracted archive. The independent verifier checks the proofs themselves. Setup is experimental and single-party.
@@ -510,8 +514,8 @@ Amortization assumes a uniform workload mix, reuse of all relevant keys and one 
 Use the CPU environment and private destination conventions from P2.10.15. Run from the repository root.
 
 ```bash
-bash experiments/curve_chain/recursion_run.sh "$ROOT" "$PRIVATE/recursion"
-python experiments/curve_chain/recursion_summary.py "$PRIVATE/recursion"
+bash experiments/run.sh run recursion "$ROOT" "$PRIVATE/recursion"
+bash experiments/run.sh summary recursion "$PRIVATE/recursion"
 ```
 
 The standard inner prover generates fresh keys and matched proofs for four TinyStories paths. The outer probe compiles the same static prefixes as P2.10.14 for 0, 1, 4, 5 and 12 batch positions. It uses a temporary gnark v0.16.5 copy and Go overlays. No module cache or production verifier changes are needed. Compare the SHA-256 of each serialized constraint system before and after adding read-only counters. Digests depend on the inner keys and are only compared within a run.
@@ -528,9 +532,9 @@ Export only replay.log, pair.log, clean*.log, profile*.log, reuse*.log, detail5.
 Use the P2.10.15 environment and a fresh private directory. The build uses a disposable copy of gnark v0.16.5 and the P2.10.16 digest patch. The independent verifier builds from the unmodified dependency.
 
 ```bash
-bash experiments/curve_chain/msm_run.sh "$ROOT" "$PRIVATE/msm"
-python experiments/curve_chain/msm_summary.py "$PRIVATE/msm"
-bash experiments/curve_chain/verify_range.sh "$PRIVATE/msm/combined/public" "$TRUSTED_COMBINED_PIN"
+bash experiments/run.sh run msm "$ROOT" "$PRIVATE/msm"
+bash experiments/run.sh summary msm "$PRIVATE/msm"
+bash experiments/run.sh verify range "$PRIVATE/msm/combined/public" "$TRUSTED_COMBINED_PIN"
 ```
 
 Repeat verification for baseline and eight using their respective independently trusted pins. The six public elements are unchanged. As before, only the linked aggregation statement is proved. The setup is experimental. Export only the replay and pair logs, compile logs, per-arm outer and verify logs, public directories and summary. Keep inner assignments and proofs private.
@@ -545,9 +549,9 @@ Measure four compile variants at five batch positions and sweep the original 13 
 Use the P2.10.17 environment and fresh private storage. Run from the root.
 
 ```bash
-bash experiments/curve_chain/route_run.sh "$ROOT" "$PRIVATE/routes"
-python experiments/curve_chain/route_summary.py "$PRIVATE/routes"
-bash experiments/curve_chain/verify_range.sh "$PRIVATE/routes/hybrid/public" "$TRUSTED_HYBRID_PIN"
+bash experiments/run.sh run route "$ROOT" "$PRIVATE/routes"
+bash experiments/run.sh summary route "$PRIVATE/routes"
+bash experiments/run.sh verify range "$PRIVATE/routes/hybrid/public" "$TRUSTED_HYBRID_PIN"
 ```
 
 Repeat verification with the trusted pin and directory for each arm. The full arm uses bits only, hybrid uses 4/4/0 batch slots, spread uses 3/3/2 and shared uses 4/4/4. The masks are static. All arms reuse start and round MSM terms per frame and key. All use the same build with short hash bits. At zero batch slots there is no commitment opening control. The alternate start uses a valid bit proof there. The remaining arms use a genuine batch proof for the same negative control.
@@ -564,10 +568,10 @@ See P2.10.15 for the paired bootstrap and sign-flip diagnostics. All measurement
 Use the P2.10.17 CPU environment and new private storage. The complete runner executes sequentially. The compile-only stages may overlap the setup of the calibration keys after those verification keys have been written. Run the five-seed timed panel in isolation.
 
 ```bash
-bash experiments/curve_chain/generalize_run.sh "$ROOT" "$PRIVATE/scale19"
-python experiments/curve_chain/generalize_summary.py "$PRIVATE/scale19"
-bash experiments/curve_chain/generalize_verify.sh "$PRIVATE/scale19/seeds/8/public" "$TRUSTED_PIN_8"
-bash experiments/curve_chain/generalize_verify.sh "$PRIVATE/scale19/seeds/9/public" "$TRUSTED_PIN_9"
+bash experiments/run.sh run generalize "$ROOT" "$PRIVATE/scale19"
+bash experiments/run.sh summary generalize "$PRIVATE/scale19"
+bash experiments/run.sh verify generalize "$PRIVATE/scale19/seeds/8/public" "$TRUSTED_PIN_8"
+bash experiments/run.sh verify generalize "$PRIVATE/scale19/seeds/9/public" "$TRUSTED_PIN_9"
 ```
 
 Keep the axes separate.

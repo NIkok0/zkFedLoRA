@@ -35,11 +35,11 @@ python3 -m zkfedlora.decoder_smoke "$demo/zkfed-proof" "$demo/keys"
 
 验收脚本使用与证明端分开的目录。除合法 proof 外，测试还替换公开根、slot、轮次和私有 Merkle 路径，并用另一个 $G$ 重新生成合法与旧单层投影相符的梯度、adapter 与摘要，检查 decoder 仍然拒绝该训练轨迹。
 
-同一客户端连续生成多步或多轮证明时，可以运行 `serve-decoder-prover KEYS`。进程在启动时加载约束系统和 proving key，并通过本地管道接收请求。生成的联合证明可直接交给上面的验证命令。 [请求格式和运行示例](../experiments/resident_prover/README.md)
+同一客户端连续生成多步或多轮证明时，可以运行 `serve-decoder-prover KEYS`。进程在启动时加载约束系统和 proving key，并通过本地管道接收请求。生成的联合证明可直接交给上面的验证命令。 [请求格式和运行示例](../experiments/results/resident_prover/README.md)
 
-使用 `go build -tags zkfed_rank2` 构建 rank 2 decoder。为这个构建单独运行 `setup-decoder`，并用对应构建和参数执行证明、验证与审计。公开语句和授权计划会绑定 rank 2 配置。受控实验可在 prover 和 verifier 上将 `ZKFED_DECODER_MATRIX` 设为 `dense-per-point`、`low-rank-per-point` 或 `low-rank-batched`，默认采用低秩批量开口。 [实验与复现命令](../experiments/decoder_rank/README.md)
+使用 `go build -tags zkfed_rank2` 构建 rank 2 decoder。为这个构建单独运行 `setup-decoder`，并用对应构建和参数执行证明、验证与审计。公开语句和授权计划会绑定 rank 2 配置。受控实验可在 prover 和 verifier 上将 `ZKFED_DECODER_MATRIX` 设为 `dense-per-point`、`low-rank-per-point` 或 `low-rank-batched`，默认采用低秩批量开口。 [实验与复现命令](../experiments/results/decoder_rank/README.md)
 
-用 `go build -tags zkfed_rank2,zkfed_width8` 构建宽度 8 的 rank 2 decoder。V 投影宽度也为 8，注意力仍使用前两个坐标，FFN 隐层宽度仍为 2。这个构建需自己的 decoder 参数，语句和授权计划同时绑定模型维度与 rank。 [宽度消融与运行方式](../experiments/decoder_width/README.md)
+用 `go build -tags zkfed_rank2,zkfed_width8` 构建宽度 8 的 rank 2 decoder。V 投影宽度也为 8，注意力仍使用前两个坐标，FFN 隐层宽度仍为 2。这个构建需自己的 decoder 参数，语句和授权计划同时绑定模型维度与 rank。 [宽度消融与运行方式](../experiments/results/decoder_width/README.md)
 
 固定样例的 decoder 电路有 **802,774 条约束**。矩阵 proof 为 **7,404 B**，Groth16 proof 为 **196 B**，联合 bundle 为 **8,316 B**。公开语句、授权计划与验证密钥另计。
 

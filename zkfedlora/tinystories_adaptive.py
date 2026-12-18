@@ -11,7 +11,7 @@ from .tinystories_joint_projection import LAYERS, joint_inputs, joint_initial, j
 from .tinystories_rank_lift import lift_value_target
 
 ROOT = Path(__file__).resolve().parents[1] / "experiments"
-BASE = ROOT / "tinystories_joint_projection"
+BASE = ROOT / "results/tinystories_joint_projection"
 
 
 def run(model_dir, output, mode="aligned"):
@@ -21,7 +21,7 @@ def run(model_dir, output, mode="aligned"):
     def load(rank):
         if rank not in cache:
             cache[rank] = joint_inputs(model_dir, model_dir / "TinyStoriesV2-GPT4-valid.txt",
-                                       ROOT / "tinystories_alignment_long_horizon", 2,
+                                       ROOT / "results/tinystories_alignment_long_horizon", 2,
                                        ranks=dict(out_proj=4, v_proj=rank))
         return cache[rank]
 

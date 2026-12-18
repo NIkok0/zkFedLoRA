@@ -26,7 +26,7 @@ def consume(root, folder):
     write_json(d/"plan.json", plan)
     model_dir = root/"tiny-stories-1m"
     model, projections, bases, draws, heldout, _ = joint_inputs(
-        model_dir, model_dir/"TinyStoriesV2-GPT4-valid.txt", ROOT/"tinystories_alignment_long_horizon", 2)
+        model_dir, model_dir/"TinyStoriesV2-GPT4-valid.txt", ROOT/"results/tinystories_alignment_long_horizon", 2)
     adapters = {n: adapter_from_json(read_json(p)) for n, p in
                 [("v_proj", prefix/"candidate.json"), ("out_proj", root/"mandatory/out_proj/round-2/candidate.json")]}
     tool = root/"switch4"

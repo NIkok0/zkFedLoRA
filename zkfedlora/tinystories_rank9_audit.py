@@ -31,7 +31,7 @@ class Audit:
         return profiled_child([str(self.tool), *map(str,args)], self.env)
 
     def start(self, plan):
-        if plan != read_json(ROOT/"aggregation_scale/rank9_authorization.json"):
+        if plan != read_json(ROOT/"results/aggregation_scale/rank9_authorization.json"):
             raise RuntimeError("rank-nine authorization differs from the archived checkpoint")
         self.plan = plan
         for i in range(6,10):
@@ -81,7 +81,7 @@ class Audit:
 
     def replay(self):
         schedule = self.work/"chain.json"
-        anchor = ROOT/"aggregation_scale/rank9_authorization.json"
+        anchor = ROOT/"results/aggregation_scale/rank9_authorization.json"
         plan = read_json(anchor)
         keys = {"local": sha256(self.local/"vk.bin"), "gram": sha256(self.agg/"vk.bin")}
         if keys != read_json(self.output/"keys.json"):
@@ -94,7 +94,7 @@ class Audit:
         head = read_json(self.work/"round-9/plan.json")["parent_state"]
         if f"ACCEPT CHAIN 3 rounds, head round 8 state {head}" not in report:
             raise RuntimeError(report)
-        if csv_rows(self.output/"rank9_tail.csv") != csv_rows(ROOT/"aggregation_scale/rank9_tail.csv"):
+        if csv_rows(self.output/"rank9_tail.csv") != csv_rows(ROOT/"results/aggregation_scale/rank9_tail.csv"):
             raise RuntimeError("numerical reference mismatch")
         write_json(self.output/"replay.json", dict(layer="v_proj", rounds=[6,7,8], verified=True,
                    parent="standalone round 5", head=head, replay_ms=elapsed))

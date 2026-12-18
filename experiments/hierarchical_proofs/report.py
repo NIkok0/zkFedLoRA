@@ -21,7 +21,7 @@ def read(path):
 
 def summarize(root, tools):
     windows = [{r['window_sha256'] for r in read(path/'data_windows.csv')}
-               for path in (HERE.parent/'tinystories_alignment_long_horizon', LOOP/'confirmation')]
+               for path in (HERE.parent/'results/tinystories_alignment_long_horizon', LOOP/'confirmation')]
     require(len(windows[0] | windows[1]) == 1792, 'window overlap')
     runs, summary = {}, []
     for panel, archive in [('original', LOOP), ('confirmation', LOOP/'confirmation')]:

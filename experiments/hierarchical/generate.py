@@ -12,7 +12,7 @@ from zkfedlora.tinystories_aggregation_loop import CLIENTS, STEPS
 def inputs(root, rank=4):
     folder = root/'tiny-stories-1m'
     return joint_inputs(folder,folder/'TinyStoriesV2-GPT4-valid.txt',
-                        ROOT/'tinystories_alignment_long_horizon',2,
+                        ROOT/'results/tinystories_alignment_long_horizon',2,
                         ranks=dict(v_proj=rank,out_proj=4))
 
 

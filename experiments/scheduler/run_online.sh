@@ -8,7 +8,7 @@ d=$(realpath -m "$2")
 mkdir "$d"
 mkdir "$d/confirmation-27602" "$d/manifest" "$d/control"
 ln -s "$d/confirmation-27602/raw" "$d/control/raw"
-cp experiments/tinystories_alignment_long_horizon/environment.json experiments/hierarchical_loop/confirmation/data_windows.csv "$d/manifest/"
+cp experiments/results/tinystories_alignment_long_horizon/environment.json experiments/hierarchical_loop/confirmation/data_windows.csv "$d/manifest/"
 source experiments/hierarchical/env.sh
 p=experiments/hierarchical_proofs
 s=experiments/scheduler

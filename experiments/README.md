@@ -1,6 +1,6 @@
 # zkFedLoRA 实验导航
 
-从仓库根目录运行命令。已有目录名和相对路径保持不变，便于复用原始脚本、模型清单和证明绑定信息。
+从仓库根目录运行命令。历史表格和清单集中在 [results](results/)，目录名沿用原实验名。
 
 ## 先选验证范围
 
@@ -13,6 +13,21 @@
 | 复验递归证明 | [P2.9.1 独立验证说明](recursive_tree/README.md) | 另需外层证明、验证密钥和从可信渠道取得的密钥指纹 |
 
 公开复验使用可信版本中的锚点和验证密钥摘要，不读取本地训练因子。配对实验重复检查同一批分层证明，不能把每次调用的证明数简单相加。历史计时、NLL 和内存统计不属于密码学证明的结论。
+
+## 递归实验统一入口
+
+P2.10.5 至 P2.10.19 按阶段顺序对应 `list` 的 15 个配置。旧的 `PROFILE_run.sh` 和 `verify_PROFILE.sh` 已合并。不同配置的输入、对照组和证明范围见[逐项说明](curve_chain/README.md)。
+
+```bash
+bash experiments/run.sh list
+bash experiments/run.sh summary range "$ARCHIVE"
+bash experiments/run.sh verify range "$ARCHIVE/full/public" "$TRUSTED_PIN"
+bash experiments/run.sh run msm "$ROOT" "$PRIVATE/msm"
+```
+
+- `summary` 读取解压后的实验目录，只检查记录和统计。独立复验证明使用 `verify`，每组的 SHA-256 指纹应来自独立可信渠道。禁止直接信任待验包中的 pins。求解器分析 `recursion` 无外层证明。
+- `run` 需要下方的模型、语料和工具链。输出目录必须是新目录，包含私有输入和密钥。保留 `public/` 的相对路径以复用已有审计程序。
+- 研究哈希与 MSM 时，从 `msm` 对照开始，再看 `route` 的槽位分配和 `generalize` 的多种子验证。
 
 ## 研究主线
 
@@ -43,7 +58,7 @@
 | P2.10.5 | 不同客户端 Rank 能否共用聚合证明密钥并约束补零？ | [异构实验](curve_chain/README.md#p2105) · [原生训练](curve_chain/hetero_replay.py) · [补零电路](../proof/curve_hetero_test.go) |
 | P2.10.6 | 原生异构 Gram 能减少多少约束，密钥选择需要多少开销？ | [配对实验](curve_chain/README.md#p2106) · [紧凑因子电路](../proof/curve_native_test.go) · [汇总](curve_chain/native_summary.py) |
 | P2.10.7 | 固定总 Rank 后，能否跨客户端排列与不同 Rank 组合复用同一把组密钥？ | [实验](curve_chain/README.md#p2107) · [路由](../proof/aggregation_budget.go) · [核对](curve_chain/budget_summary.py) |
-| P2.10.8 | 多轮调整客户端 Rank 后能否继续复用同一套证明密钥？ | [实验](curve_chain/README.md#p2108) · [运行](curve_chain/dynamic_run.sh) · [核对](curve_chain/dynamic_summary.py) |
+| P2.10.8 | 多轮调整客户端 Rank 后能否继续复用同一套证明密钥？ | [实验](curve_chain/README.md#p2108) · [运行](run.sh) · [核对](curve_chain/dynamic_summary.py) |
 | P2.10.9 | 相同 Rank 预算下，训练信号能否改善分配效果并复用证明密钥？ | [实验](curve_chain/README.md#p2109) · [分配策略](curve_chain/adaptive_replay.py) · [核对](curve_chain/adaptive_summary.py) |
 | P2.10.10 | 固定每组 Rank 组合后，客户端分配顺序能否稳定改善 NLL？ | [实验](curve_chain/README.md#p21010) · [调度](curve_chain/ablation_replay.py) · [汇总](curve_chain/ablation_summary.py) |
 | P2.10.11 | 总 Rank 跨轮变化时，分档能否减少证明成本并保持外层验证密钥不变？ | [实验](curve_chain/README.md#p21011) · [电路](../proof/aggregation_budget.go) · [汇总](curve_chain/bucket_summary.py) |
@@ -59,7 +74,7 @@
 ## 从零重跑
 
 - Go 工具链版本和 gnark 依赖以 [go.mod](../proof/go.mod) 为准。CPU 训练可参考本次环境的 Python 3.12、NumPy 2.3.5、PyTorch 2.10.0+cpu、Transformers 4.57.6。并行实验使用 Linux、taskset、procfs 和至少 8 个可用逻辑 CPU。
-- 用[模型与语料清单](tinystories_alignment_long_horizon/environment.json)核对版本和哈希。训练脚本中的 ROOT 指向包含 tiny-stories-1m 的父目录。每次运行使用仓库外全新工作目录，保留生成的私有输入与密钥在本地。
+- 用[模型与语料清单](results/tinystories_alignment_long_horizon/environment.json)核对版本和哈希。训练脚本中的 ROOT 指向包含 tiny-stories-1m 的父目录。每次运行使用仓库外全新工作目录，保留生成的私有输入与密钥在本地。
 - 先读阶段说明。部分训练与统计脚本会覆盖目录中的结果表。只想验证现有数据时使用上面的 check.sh。调度实跑和递归证明包按各阶段说明单独生成。
 - P2.7.6 以后的聚合实验验证给定客户端承诺和候选输出间的误差界。该结论依赖可信锚点，不能单独证明本地 SGD、数据来源或 SVD 最优性。
 
@@ -67,13 +82,13 @@
 
 早期目录有些只保存结果，生成器集中在 [zkfedlora](../zkfedlora/) 和 [proof](../proof/) 下。下表按用途收录当前实验目录，点击目录名查看原始文件。
 
-- **CPU 与常驻证明器** [phase5_cpu](phase5_cpu/) · [phase5_profile](phase5_profile/) · [resident_prover](resident_prover/) · [resident_longrun](resident_longrun/)
-- **Decoder 结构** [baselines](decoder_baselines/) · [constraints](decoder_constraints/) · [scaling](decoder_scaling/) · [rank](decoder_rank/) · [width](decoder_width/) · [sequence](decoder_sequence/) · [extended_sequence](decoder_extended_sequence/) · [local_steps](decoder_local_steps/)
-- **Decoder 语句与连接** [statement](decoder_statement/) · [bridge](decoder_bridge/) · [bridge_sponge](decoder_bridge_sponge/) · [fixed_base](decoder_fixed_base/) · [fixed_rank](decoder_fixed_rank/) · [fixed_width](decoder_fixed_width/) · [packing](decoder_packing/) · [packed_trace](decoder_packed_trace/) · [round_parallel](decoder_round_parallel/) · [round_parameter_reuse](decoder_round_parameter_reuse/)
-- **TinyStories 训练和聚合** [federated](tinystories_federated/) · [projection](tinystories_projection/) · [joint_projection](tinystories_joint_projection/) · [sequence](tinystories_sequence/) · [layout](tinystories_layout/) · [aggregation_loop](tinystories_aggregation_loop/) · [aggregation_error](tinystories_aggregation_error/) · [aggregation_scaling](tinystories_aggregation_scaling/)
-- **因子对齐与 SVD** [factor_alignment](tinystories_factor_alignment/) · [alignment_long_horizon](tinystories_alignment_long_horizon/) · [alignment_replication](tinystories_alignment_replication/) · [svd_chain](tinystories_svd_chain/)
-- **Rank 选择与转换** [value_rank](tinystories_value_rank/) · [minimum_rank](tinystories_minimum_rank/) · [minimum_policy](tinystories_minimum_policy/) · [rank_adaptive](tinystories_rank_adaptive/) · [rank_frontier](tinystories_rank_frontier/) · [rank_lift](tinystories_rank_lift/) · [rank_transition](tinystories_rank_transition/) · [rank9_chain](tinystories_rank9_chain/) · [joint9](tinystories_joint9/) · [split9](tinystories_split9/)
-- **动态策略与协议成本** [adaptive](tinystories_adaptive/) · [mandatory](tinystories_mandatory/) · [dynamic_loop](tinystories_dynamic_loop/) · [dynamic_panel](tinystories_dynamic_panel/) · [protocol_cost](tinystories_protocol_cost/) · [bundle](tinystories_bundle/)
+- **CPU 与常驻证明器** [phase5_cpu](results/phase5_cpu/) · [phase5_profile](results/phase5_profile/) · [resident_prover](results/resident_prover/) · [resident_longrun](results/resident_longrun/)
+- **Decoder 结构** [baselines](results/decoder_baselines/) · [constraints](results/decoder_constraints/) · [scaling](results/decoder_scaling/) · [rank](results/decoder_rank/) · [width](results/decoder_width/) · [sequence](results/decoder_sequence/) · [extended_sequence](results/decoder_extended_sequence/) · [local_steps](results/decoder_local_steps/)
+- **Decoder 语句与连接** [statement](results/decoder_statement/) · [bridge](results/decoder_bridge/) · [bridge_sponge](results/decoder_bridge_sponge/) · [fixed_base](results/decoder_fixed_base/) · [fixed_rank](results/decoder_fixed_rank/) · [fixed_width](results/decoder_fixed_width/) · [packing](results/decoder_packing/) · [packed_trace](results/decoder_packed_trace/) · [round_parallel](results/decoder_round_parallel/) · [round_parameter_reuse](results/decoder_round_parameter_reuse/)
+- **TinyStories 训练和聚合** [federated](results/tinystories_federated/) · [projection](results/tinystories_projection/) · [joint_projection](results/tinystories_joint_projection/) · [sequence](tinystories_sequence/) · [layout](tinystories_layout/) · [aggregation_loop](results/tinystories_aggregation_loop/) · [aggregation_error](results/tinystories_aggregation_error/) · [aggregation_scaling](results/tinystories_aggregation_scaling/)
+- **因子对齐与 SVD** [factor_alignment](results/tinystories_factor_alignment/) · [alignment_long_horizon](results/tinystories_alignment_long_horizon/) · [alignment_replication](results/tinystories_alignment_replication/) · [svd_chain](results/tinystories_svd_chain/)
+- **Rank 选择与转换** [value_rank](results/tinystories_value_rank/) · [minimum_rank](results/tinystories_minimum_rank/) · [minimum_policy](tinystories_minimum_policy/) · [rank_adaptive](tinystories_rank_adaptive/) · [rank_frontier](tinystories_rank_frontier/) · [rank_lift](results/tinystories_rank_lift/) · [rank_transition](results/tinystories_rank_transition/) · [rank9_chain](results/tinystories_rank9_chain/) · [joint9](tinystories_joint9/) · [split9](tinystories_split9/)
+- **动态策略与协议成本** [adaptive](results/tinystories_adaptive/) · [mandatory](results/tinystories_mandatory/) · [dynamic_loop](tinystories_dynamic_loop/) · [dynamic_panel](tinystories_dynamic_panel/) · [protocol_cost](tinystories_protocol_cost/) · [bundle](tinystories_bundle/)
 - **紧凑证明与消融** [fold](tinystories_fold/) · [bridge](tinystories_bridge/) · [resident_compact](tinystories_resident_compact/) · [compact_chain](tinystories_compact_chain/) · [ablation](tinystories_ablation/) · [proof_scaling](proof_scaling/)
-- **聚合电路** [aggregation_scale](aggregation_scale/) · [aggregation_width_panel](aggregation_width_panel/) · [adaptive_crossover](adaptive_crossover/) · [backend_selector](backend_selector/) · [block_gram](block_gram/) · [fft_selector](fft_selector/)
+- **聚合电路** [aggregation_scale](results/aggregation_scale/) · [aggregation_width_panel](aggregation_width_panel/) · [adaptive_crossover](adaptive_crossover/) · [backend_selector](backend_selector/) · [block_gram](block_gram/) · [fft_selector](fft_selector/)
 - **分层、调度与递归** [hierarchical](hierarchical/) · [hierarchical_loop](hierarchical_loop/) · [hierarchical_proofs](hierarchical_proofs/) · [flat_vs_tree](flat_vs_tree/) · [parallel_tree](parallel_tree/) · [scheduler](scheduler/) · [recursive_tree](recursive_tree/) · [curve_chain](curve_chain/)

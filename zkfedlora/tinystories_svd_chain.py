@@ -21,7 +21,7 @@ from .tinystories_federated_bench import encoded, read_json
 from .tinystories_joint_projection_audit import canonical_hash, genesis_for, run_proofs
 
 SEED = 20261214
-TRACE = ROOT / "tinystories_adaptive/adaptive_svd.csv"
+TRACE = ROOT / "results/tinystories_adaptive/adaptive_svd.csv"
 MINIMUM_VERSION = "adaptive-svd/mandatory-minimum/v2"
 
 
@@ -35,8 +35,8 @@ def policy(root, minimum=False):
 
 def require_minimum_domain(domain):
     # Anchor this experiment independently of all files in the supplied run.
-    reference = read_json(ROOT/"tinystories_svd_chain/domain.json")
-    pinned, = {r["vk_sha256"] for r in csv_rows(ROOT/"tinystories_minimum_rank/timings.csv")
+    reference = read_json(ROOT/"results/tinystories_svd_chain/domain.json")
+    pinned, = {r["vk_sha256"] for r in csv_rows(ROOT/"results/tinystories_minimum_rank/timings.csv")
                if r["joint"] == "1"}
     reference["version"] = MINIMUM_VERSION
     reference["keys"]["4-5"] = pinned
@@ -57,7 +57,7 @@ def run(root, work, output, *, minimum=False):
 
     def load(rank):
         return joint_inputs(model_dir, model_dir/"TinyStoriesV2-GPT4-valid.txt",
-                            ROOT/"tinystories_alignment_long_horizon", 2, ranks=dict(out_proj=4, v_proj=rank))
+                            ROOT/"results/tinystories_alignment_long_horizon", 2, ranks=dict(out_proj=4, v_proj=rank))
 
     model, projections, bases, draws, heldout, metadata = load(4)
     adapters = joint_initial(seed)

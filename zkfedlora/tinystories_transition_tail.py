@@ -12,7 +12,7 @@ from .tinystories_joint_projection import LAYERS, joint_inputs, joint_nll, joint
 
 def run(model_dir, work, output):
     seed = 20261211
-    source = Path(__file__).resolve().parents[1] / "experiments/tinystories_alignment_long_horizon"
+    source = Path(__file__).resolve().parents[1] / "experiments/results/tinystories_alignment_long_horizon"
     ranks = dict(out_proj=4, v_proj=5)
     model, projections, bases, draws, heldout, _ = joint_inputs(
         model_dir, model_dir / "TinyStoriesV2-GPT4-valid.txt", source, 2, ranks=ranks)

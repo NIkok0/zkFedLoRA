@@ -15,10 +15,10 @@ from .tinystories_rank_lift import lift_value_target
 
 def run(model_dir, output):
     model, projections, bases, draws, _, _ = joint_inputs(
-        model_dir, model_dir/"TinyStoriesV2-GPT4-valid.txt", ROOT/"tinystories_alignment_long_horizon", 2)
+        model_dir, model_dir/"TinyStoriesV2-GPT4-valid.txt", ROOT/"results/tinystories_alignment_long_horizon", 2)
     for variant, mode in (("adaptive_svd", "balanced"), ("adaptive", "aligned")):
         seen = set()
-        for row in csv_rows(ROOT/"tinystories_adaptive"/f"{variant}.csv"):
+        for row in csv_rows(ROOT/"results/tinystories_adaptive"/f"{variant}.csv"):
             if row["v_input"] == row["v_output"]:
                 continue
             seed, number = int(row["seed"]), int(row["round"])

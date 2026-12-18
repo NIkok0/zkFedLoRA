@@ -28,7 +28,7 @@ def run(output):
     groups = {}
     for label, mode, rank in (("factor4", "factor", 4), ("svd4", "balanced", 4),
                               ("aligned4", "aligned", 4), ("aligned8", "aligned", 8), ("svd8", "balanced", 8)):
-        folder = BASE if rank == 4 else ROOT / "tinystories_value_rank"
+        folder = BASE if rank == 4 else ROOT / "results/tinystories_value_rank"
         groups[label] = [dict(seed=r["seed"], round=r["round"], heldout_nll=r["heldout_nll"],
                               v_input=rank, v_output=rank, within=r["within_original_bound"])
                          for r in csv_rows(folder / "per_split.csv") if r["variant"] == mode]

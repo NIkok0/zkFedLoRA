@@ -45,7 +45,7 @@ class ExperimentChecks(unittest.TestCase):
         self.assertLess(policy['active_trials'],48)
 
     def test_disjoint(self):
-        with (a.HERE.parent/'tinystories_alignment_long_horizon/data_windows.csv').open() as f:
+        with (a.HERE.parent/'results/tinystories_alignment_long_horizon/data_windows.csv').open() as f:
             src=list(csv.DictReader(f))
         dst=a.read('confirmation/data_windows.csv')
         self.assertEqual(len(dst),896)

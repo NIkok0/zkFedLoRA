@@ -19,7 +19,7 @@ def run(root, output):
     rows = []
     for rank in (4, 8):
         tool = root/f"full{rank}"
-        cases = (csv_rows(ROOT/"tinystories_svd_chain/lift_bounds.csv") if rank == 4
+        cases = (csv_rows(ROOT/"results/tinystories_svd_chain/lift_bounds.csv") if rank == 4
                  else csv_rows(output/"rank8_coverage.csv"))
         for mode in ("dense", "low-rank"):
             n = count(tool, "profile-aggregation-constraints", mode, "4", str(rank+1))

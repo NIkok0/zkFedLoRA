@@ -14,7 +14,7 @@ from .tinystories_svd_chain import ROOT, policy, require_minimum_domain
 
 
 def verify_dynamic(root, loop, tmp):
-    domain = read_json(ROOT/"tinystories_mandatory/domain.json")
+    domain = read_json(ROOT/"results/tinystories_mandatory/domain.json")
     require_minimum_domain(domain)
     pins = read_json(loop/"pins.json")
     keys = policy(root, True)
@@ -69,7 +69,7 @@ def compare(root, loop, work):
     with TemporaryDirectory() as tmp:
         verify_dynamic(root, loop, Path(tmp))
     fixed = read_json(work/"audit/proof_domain.json")
-    source = read_json(ROOT/"tinystories_mandatory/domain.json")
+    source = read_json(ROOT/"results/tinystories_mandatory/domain.json")
     if (any(source[k] != fixed[k] for k in ("seed", "rounds", "checkpoint_sha256", "dataset_sha256",
                                             "source_windows_sha256")) or fixed["variant"] != "balanced"):
         raise ValueError("unmatched controls")
