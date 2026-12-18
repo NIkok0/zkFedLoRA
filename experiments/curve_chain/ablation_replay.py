@@ -1,12 +1,10 @@
 """P2.10.10 matched counterfactual schedules on the spectral reference path."""
 import random
-import sys
 import time
-from pathlib import Path
 
 from adaptive_replay import OPTIONS, select
 
-CASES = ('spectral','shuffle','reverse','balanced_random','fixed')
+from profiles import ABLATION as CASES
 REPS = 4
 ALL = CASES + tuple(f'{name}{rep}' for rep in range(1,REPS)
                     for name in ('shuffle','balanced_random'))
@@ -49,8 +47,3 @@ def selector():
         print('selection_s',mode,number,time.perf_counter()-start,flush=True)
         return result
     return allocate
-
-
-if __name__=='__main__':
-    from hetero_replay import replay
-    replay(Path(sys.argv[1]),Path(sys.argv[2]),ALL,seed=int(sys.argv[3]),select=selector())

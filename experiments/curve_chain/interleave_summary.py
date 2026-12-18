@@ -1,17 +1,14 @@
 """Check the actual draw order and quantify uncertainty conditional on this panel."""
-import json
 import math
-import sys
 from itertools import product
-from pathlib import Path
 from random import Random
 from statistics import mean, median
 
 from hybrid_summary import ORDER, layout
 from interleave_schedule import ARMS, schedule
 from native_summary import outer_rows
-from range_replay import CASES
-from range_summary import audit
+from profiles import RANGE as CASES
+from range_summary import summary as audit
 from tree import log, require
 
 
@@ -87,5 +84,6 @@ def summary(root):
     return result
 
 
-if __name__=='__main__':
-    print(json.dumps(summary(Path(sys.argv[1])),indent=2,allow_nan=False))
+if __name__ == '__main__':
+    from report import print_summary
+    print_summary(summary)

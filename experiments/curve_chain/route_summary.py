@@ -1,15 +1,12 @@
 """Validate the fixed cost model and matched four-arm schedule."""
-import json
-import sys
 from collections import Counter
-from pathlib import Path
 from statistics import mean
 
 from hybrid_summary import ORDER
 from interleave_summary import check_order,compare
 from native_summary import outer_rows
-from range_replay import CASES
-from range_summary import audit
+from profiles import RANGE as CASES
+from range_summary import summary as audit
 from route_schedule import ARMS,schedule
 from tree import log,require
 
@@ -50,5 +47,6 @@ def summary(root):
     return res
 
 
-if __name__=='__main__':
-    print(json.dumps(summary(Path(sys.argv[1])),indent=2,allow_nan=False))
+if __name__ == '__main__':
+    from report import print_summary
+    print_summary(summary)

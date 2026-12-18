@@ -1,17 +1,14 @@
 """Audit the dynamic schedules from public evidence and run logs."""
-import json
-import sys
-from pathlib import Path
 from statistics import median
 
-from dynamic_replay import CASES
+from profiles import DYNAMIC as CASES
 from hetero_summary import CAP
 from native_summary import audit_outer
 from scale import seconds
 from tree import log, require
 
 
-def audit(root, cases=CASES, adaptive=False):
+def summary(root, cases=CASES, adaptive=False):
     replay = [s.split() for s in (root/'replay.log').read_text().splitlines() if s.strip()]
     inner = log(root/'inner.log', 'HeteroInner2105')
     group = log(root/'budget.log', 'Budget2107')
@@ -65,5 +62,6 @@ def audit(root, cases=CASES, adaptive=False):
     return dict(seed=27602,scheme=scheme,cases=report)
 
 
-if __name__=='__main__':
-    print(json.dumps(audit(Path(sys.argv[1])),indent=2,allow_nan=False))
+if __name__ == '__main__':
+    from report import print_summary
+    print_summary(summary)

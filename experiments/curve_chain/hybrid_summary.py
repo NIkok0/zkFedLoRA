@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from statistics import median
 
-from range_summary import audit
+from range_summary import summary as audit
 from tree import log, require
 
 # Flattened round-major leaf indices, in the order of inclusion.

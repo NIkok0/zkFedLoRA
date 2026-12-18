@@ -1,12 +1,9 @@
 """Audit a three-key per-round menu and a padded recursive control."""
-import json
-import sys
 from collections import Counter
 from itertools import product
-from pathlib import Path
 from statistics import median
 
-from bucket_replay import CASES
+from profiles import BUCKET as CASES
 from hetero_summary import CAP
 from native_summary import audit_outer
 from scale import seconds
@@ -17,7 +14,7 @@ def capacity(total):
     return 16 if total<=16 else 24 if total<=24 else 32
 
 
-def audit(root):
+def summary(root):
     replay=[s.split() for s in (root/'replay.log').read_text().splitlines() if s.strip()]
     base=log(root/'inner.log','HeteroInner2105')
     compact=log(root/'bucket.log','Bucket21011')
@@ -82,5 +79,6 @@ def audit(root):
                 paired=len(pairs),boundaries=len(edges),schemes=schemes,cases=report)
 
 
-if __name__=='__main__':
-    print(json.dumps(audit(Path(sys.argv[1])),indent=2,allow_nan=False))
+if __name__ == '__main__':
+    from report import print_summary
+    print_summary(summary)

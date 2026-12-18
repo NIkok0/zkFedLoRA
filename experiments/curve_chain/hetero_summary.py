@@ -1,18 +1,15 @@
 """Audit the matched heterogeneous-rank experiment from logs and public packets."""
 import hashlib
-import json
-import sys
-from pathlib import Path
 from statistics import median
 
 from scale import seconds
 from tree import log, require
 
-CASES = ('4444','8888','4455','4488','2458')
+from profiles import HETERO as CASES
 CAP = (16 << 32)//500
 
 
-def audit(root):
+def summary(root):
     public = root/'public'
     names = ['key3.vk'] + [f'{k}_0.bin' for k in CASES]
     pins = ''.join(f'{hashlib.sha256((public/f).read_bytes()).hexdigest()}  {f}\n'
@@ -79,5 +76,6 @@ def audit(root):
                 outer_setup_s=setup,pin_sha256=hashlib.sha256(pins).hexdigest(),cases=report)
 
 
-if __name__=='__main__':
-    print(json.dumps(audit(Path(sys.argv[1])),indent=2))
+if __name__ == '__main__':
+    from report import print_summary
+    print_summary(summary)

@@ -1,11 +1,9 @@
 """Causal group allocation using the first local training window before SGD."""
 import itertools
 import random
-import sys
 import time
-from pathlib import Path
 
-CASES = ('fixed','balanced','random','gradient','spectral')
+from profiles import ADAPTIVE as CASES
 OPTIONS = [p for p in itertools.product((2,4,5,8),repeat=4) if sum(p)==19]
 
 
@@ -66,8 +64,3 @@ def select(mode,seed,number,state,batch,keys,*,observe=None):
         policies.append(''.join(map(str,ranks)))
     print('selection_s',mode,number,time.perf_counter()-start,flush=True)
     return policies
-
-
-if __name__=='__main__':
-    from hetero_replay import replay
-    replay(Path(sys.argv[1]),Path(sys.argv[2]),CASES,seed=int(sys.argv[3]),select=select)

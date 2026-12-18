@@ -1,13 +1,10 @@
 """Reconcile three initialization seeds and the primary recursive proof run."""
-import json
 import math
 import random
-import sys
-from pathlib import Path
 from statistics import mean
 
 from adaptive_replay import CASES, OPTIONS
-from dynamic_summary import audit as audit_chain
+from dynamic_summary import summary as audit_chain
 from hetero_summary import CAP
 from tree import require
 
@@ -41,7 +38,7 @@ def training(path,seed,cases=CASES):
     return result,starts.pop(),draws.pop()
 
 
-def audit(root):
+def summary(root):
     results,starts,draws={},{},set()
     for seed in (27602,27603,27604):
         folder = root if seed==27602 else root/str(seed)
@@ -62,5 +59,6 @@ def audit(root):
     return dict(training=results,comparison=stats,proof=chain)
 
 
-if __name__=='__main__':
-    print(json.dumps(audit(Path(sys.argv[1])),indent=2,allow_nan=False))
+if __name__ == '__main__':
+    from report import print_summary
+    print_summary(summary)

@@ -1,16 +1,13 @@
 """Check P2.10.7 exported evidence, including identical six-field headers."""
-import json
-import sys
-from pathlib import Path
 from statistics import median
 
 from native_summary import audit_nodes, audit_outer
 from tree import log, require
 
-CASES = ('2458', '4582', '8245', '4555', '5554')
+from profiles import BUDGET as CASES
 
 
-def audit(root):
+def summary(root):
     report, setup, padded, boundary = audit_nodes(root, CASES)
     routing = log(root/'routing.log', 'Routing2107')
     require(routing.count(['routing', '28', '228']) == 1, 'routing')
@@ -45,4 +42,5 @@ def audit(root):
 
 
 if __name__ == '__main__':
-    print(json.dumps(audit(Path(sys.argv[1])), indent=2, allow_nan=False))
+    from report import print_summary
+    print_summary(summary)

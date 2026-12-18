@@ -1,8 +1,5 @@
 """Reconcile public headers, per-node comparisons and specialized setup costs."""
 import hashlib
-import json
-import sys
-from pathlib import Path
 from statistics import median
 
 from hetero_summary import CASES, CAP
@@ -118,7 +115,7 @@ def audit_outer(root, cases, report, setup, modes, shared_setup=None, anchor=Fal
     return schemes
 
 
-def audit(root):
+def summary(root):
     report, setup, padded, _ = audit_nodes(root, CASES)
     schemes = audit_outer(root, CASES, report, setup, ('padded','native','folded'))
     for v in report.values():
@@ -127,5 +124,6 @@ def audit(root):
     return dict(seed=27602,padded_constraints=padded,padded_gram_pairs=820,schemes=schemes,cases=report)
 
 
-if __name__=='__main__':
-    print(json.dumps(audit(Path(sys.argv[1])),indent=2))
+if __name__ == '__main__':
+    from report import print_summary
+    print_summary(summary)

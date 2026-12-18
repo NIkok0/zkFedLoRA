@@ -1,12 +1,9 @@
 """Reconcile R1CS snapshots, matched inner calls and independently verified windows."""
-import json
-import sys
-from pathlib import Path
 from statistics import median
 
 from hetero_summary import CAP
 from native_summary import audit_outer
-from open_replay import CASES
+from profiles import OPEN as CASES
 from tree import log, require
 
 
@@ -40,7 +37,7 @@ def profile(root):
     return result,shapes
 
 
-def audit(root):
+def summary(root):
     counts,shapes=profile(root)
     routes=log(root/'route.log','Route21011')
     require(['route','11','9','247','rejected-tail-A-B-range'] in routes,'mask')
@@ -108,5 +105,6 @@ def paired(root,cases,counts,shapes,batched=False,mixed=None,spread=None):
                 shared_s=sum(b for a,b in times),median_paired_drop_pct=median(100*(1-b/a) for a,b in times))
 
 
-if __name__=='__main__':
-    print(json.dumps(audit(Path(sys.argv[1])),indent=2,allow_nan=False))
+if __name__ == '__main__':
+    from report import print_summary
+    print_summary(summary)

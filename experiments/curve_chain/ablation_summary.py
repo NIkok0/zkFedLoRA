@@ -1,12 +1,9 @@
 """Paired effects of client assignment conditional on the same capacity mix."""
-import json
-import sys
-from pathlib import Path
 from statistics import mean
 
 from ablation_replay import ALL, CASES, REPS, permute
 from adaptive_summary import training
-from dynamic_summary import audit as audit_chain
+from dynamic_summary import summary as audit_chain
 from tree import require
 from mix_control import CONTROLS
 
@@ -58,8 +55,12 @@ def compare(root):
                 balanced_count=sum(sorted(p)==list('4555') for p in mix),groups=len(mix))
 
 
-if __name__=='__main__':
-    root=Path(sys.argv[1])
-    report=compare(root)
-    report['proof']=audit_chain(root,CASES,adaptive=True)
-    print(json.dumps(report,indent=2,allow_nan=False))
+def summary(root):
+    report = compare(root)
+    report["proof"] = audit_chain(root, CASES, adaptive=True)
+    return report
+
+
+if __name__ == '__main__':
+    from report import print_summary
+    print_summary(summary)

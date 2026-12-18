@@ -1,10 +1,7 @@
 """Reconcile every verification call and the entire compiled outer window."""
-import json
-from pathlib import Path
-import sys
 
 from hybrid_summary import ORDER, layout
-from range_replay import CASES
+from profiles import RANGE as CASES
 from tree import log, require
 
 COUNTS=(0,1,4,5,12)
@@ -101,5 +98,6 @@ def summary(root):
                 total=sum(costs.values()),budget=budget,reuse=probes)
 
 
-if __name__=='__main__':
-    print(json.dumps(summary(Path(sys.argv[1])),indent=2))
+if __name__ == '__main__':
+    from report import print_summary
+    print_summary(summary)

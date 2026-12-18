@@ -1,12 +1,9 @@
 """Audit compilation axes separately from measured five-seed proof timings."""
-import hashlib
-import json
-from pathlib import Path
+from packets import check_manifest, draw_metrics
 from statistics import median
 from itertools import product
-import sys
 
-from generalize_replay import CASES,SEEDS
+from profiles import GENERALIZE as CASES, SEEDS
 from hetero_summary import CAP
 from hybrid_summary import ORDER,layout
 from tree import log,require
@@ -120,29 +117,13 @@ def summary(root):
         require(span==3 and size==417423+11740*n+2145*3 and fft==1<<(size+6).bit_length(),'shape')
         setup,=[int(s[1])/1e9 for s in lines if s[0]=='setup']
         verify=log(d/mode/'verify.log','HeteroVerify2105')
-        require(sorted(tuple(r[1:]) for r in verify if r[0]=='rejected')==
-                sorted((a,b) for a in CASES for b in CASES if a!=b),'header swaps')
         public=d/mode/'public'
-        files=['key3.vk']+[k+'_0.bin' for k in CASES]
-        pins=''.join(hashlib.sha256((public/f).read_bytes()).hexdigest()+'  '+f+'\n' for f in files).encode()
-        require(pins==(public/'pins').read_bytes(),'pins')
+        pin = check_manifest(public, CASES, verify)
         for k,x in cases.items():
-            times=[]
-            proofs=set()
-            for j in range(3):
-                name=f'{k}_{j}'
-                t,=[int(r[2])/1e9 for r in lines if r[:2]==['prove',name]]
-                times.append(t)
-                b=(public/(name+'.bin')).read_bytes()
-                require(len(b)==288 and headers.setdefault(k,b)==b and
-                        int.from_bytes(b[144:192],'big')==x['radius'],'statement')
-                proofs.add((public/(name+'.proof')).read_bytes())
-            require(len(proofs)==3 and {len(p) for p in proofs}=={388},'proofs')
-            trials=[(int(r[2]),int(r[3])) for r in verify if r[:2]==['verify',k]]
-            require([i for i,t in trials]==list(range(30)),'verify samples')
+            times, verify_ms = draw_metrics(public, lines, verify, headers, k, x['radius'])
             x[mode]=dict(outer_s=times,serial_s=x['inner_s'][mode]+median(times),
-                         verify_ms=median(t for i,t in trials)/1e6)
-        result[mode]=dict(constraints=size,fft=fft,outer_setup_s=setup,pin=hashlib.sha256(pins).hexdigest(),
+                         verify_ms=verify_ms)
+        result[mode]=dict(constraints=size,fft=fft,outer_setup_s=setup,pin=pin,
                           median_outer_s=median(t for x in cases.values() for t in x[mode]['outer_s']),
                           median_serial_s=median(x[mode]['serial_s'] for x in cases.values()),
                           verify_ms=median(x[mode]['verify_ms'] for x in cases.values()))
@@ -158,5 +139,6 @@ def summary(root):
     return report
 
 
-if __name__=='__main__':
-    print(json.dumps(summary(Path(sys.argv[1])),indent=2,allow_nan=False))
+if __name__ == '__main__':
+    from report import print_summary
+    print_summary(summary)

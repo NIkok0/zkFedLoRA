@@ -1,12 +1,9 @@
 """Audit matched five-slot outer proofs. No inference from inner timings."""
-import hashlib
-import json
-import sys
-from pathlib import Path
+from packets import check_manifest, draw_metrics
 from statistics import median
 
 from hybrid_summary import ORDER,layout
-from range_replay import CASES
+from profiles import RANGE as CASES
 from tree import log,require
 
 
@@ -54,11 +51,7 @@ def summary(root):
         if mode!='baseline':
             checks+=['wrong-round-0','wrong-start-0','wrong-round-3','wrong-start-3']
         require([r[1] for r in rows if r[0]=='checked']==(checks+['cross-panel'])*4,'solver checks')
-        require(sorted(tuple(r[1:]) for r in verify if r[0]=='rejected')==
-                sorted((a,b) for a in CASES for b in CASES if a!=b),'header checks')
-        names=['key3.vk']+[k+'_0.bin' for k in CASES]
-        pins=''.join(hashlib.sha256((public/f).read_bytes()).hexdigest()+'  '+f+'\n' for f in names).encode()
-        require((public/'pins').read_bytes()==pins,'manifest')
+        pin = check_manifest(public, CASES, verify)
         setup,=[int(r[1])/1e9 for r in rows if r[0]=='setup']
         paths={}
         for k in CASES:
@@ -69,26 +62,15 @@ def summary(root):
             radius=sum(int(r[5]) for r in leaves)+sum(int(r[4]) for r in roots)
             reported,=[int(r[2]) for r in replay if r[:2]==['result',k]]
             require(radius==reported,'replay radius')
-            times=[]
-            proofs=set()
-            for j in range(3):
-                name=f'{k}_{j}'
-                t,=[int(r[2])/1e9 for r in rows if r[:2]==['prove',name]]
-                times.append(t)
-                raw=(public/(name+'.bin')).read_bytes()
-                require(len(raw)==288 and headers.setdefault(k,raw)==raw and
-                        int.from_bytes(raw[144:192],'big')==radius,'statement')
-                proofs.add((public/(name+'.proof')).read_bytes())
-            require(len(proofs)==3 and {len(p) for p in proofs}=={388},'proof encoding')
-            trials=[(int(r[2]),int(r[3])) for r in verify if r[:2]==['verify',k]]
-            require([i for i,t in trials]==list(range(30)),'verify repetitions')
-            paths[k]=dict(outer_s=times,median_s=median(times),verify_ms=median(t for i,t in trials)/1e6)
-        result[mode]=dict(pin=hashlib.sha256(pins).hexdigest(),paths=paths,outer_setup_s=setup,
+            times, verify_ms = draw_metrics(public, rows, verify, headers, k, radius)
+            paths[k]=dict(outer_s=times,median_s=median(times),verify_ms=verify_ms)
+        result[mode]=dict(pin=pin,paths=paths,outer_setup_s=setup,
                           median_outer_s=median(t for p in paths.values() for t in p['outer_s']),
                           median_verify_ms=median(p['verify_ms'] for p in paths.values()))
     result['outer_reduction_pct']=100*(1-result['combined']['median_outer_s']/result['baseline']['median_outer_s'])
     return result
 
 
-if __name__=='__main__':
-    print(json.dumps(summary(Path(sys.argv[1])),indent=2,allow_nan=False))
+if __name__ == '__main__':
+    from report import print_summary
+    print_summary(summary)

@@ -1,7 +1,7 @@
 # Sourced by experiments/run.sh. Keep replay inputs and output layout compatible
 # with the archived profiles. Only selected arms generate distributable proofs.
 replay() {
-    python "$q/${1}_replay.py" "$root" "$2" "${@:3}" | tee "$2/replay.log"
+    python "$q/hetero_replay.py" "$1" "$root" "$2" "${@:3}" | tee "$2/replay.log"
 }
 
 prepare() {
@@ -9,7 +9,6 @@ prepare() {
     bin=$d/run
     trial=$d
     case $profile in
-        native) replay hetero "$d" ;;
         adaptive|ablation)
             for seed in 27602 27603 27604; do
                 folder=$d
@@ -28,7 +27,7 @@ prepare() {
         msm|route|range|hybrid|interleave|recursion)
             if [[ $profile == route ]]; then export GOMEMLIMIT=6800MiB; fi
             if [[ $profile == msm || $profile == route ]]; then bin=$d/plain; fi
-            replay range "$d" ;;
+            replay "$profile" "$d" ;;
         *) replay "$profile" "$d" ;;
     esac
     bash "$q/hetero_build.sh" "$bin"

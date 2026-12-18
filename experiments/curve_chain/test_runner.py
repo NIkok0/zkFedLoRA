@@ -41,3 +41,27 @@ class RunnerTests(unittest.TestCase):
 
     def test_solver_has_no_outer_proof(self):
         self.assertEqual(self.cli("verify", "recursion", ".", "0" * 64).returncode, 2)
+
+    def test_groups_partition_profiles(self):
+        groups = [self.cli("list", group).stdout.splitlines()
+                  for group in ("core", "history", "diagnostic")]
+        self.assertCountEqual(sum(groups, []), self.cli("list").stdout.splitlines())
+        self.assertIn("msm", groups[0])
+        self.assertEqual(groups[2], ["recursion"])
+        self.assertEqual(self.cli("list", "unknown").returncode, 2)
+
+    def test_metrics_reject_ambiguous_inputs(self):
+        for args in [("range", ".", "range", "."), ("msm", ".", "route"), ("../range", ".")]:
+            result = self.cli("metrics", *args)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, "")
+
+    def test_diagnostics_do_not_claim_timings(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from report import metrics
+
+        stream = StringIO()
+        with redirect_stdout(stream):
+            metrics([("recursion", {"shapes": {0: {"constraints": 40, "fft": 64}}, "reuse": {}})])
+        self.assertEqual(stream.getvalue().splitlines()[1], "recursion,shapes-0,40,64,,,,")

@@ -10,8 +10,9 @@ from generate import inputs, joint_initial, joint_terminals, encoded, LAYERS
 from numeric import product, squared, compress
 from zkfedlora.tinystories_dynamic_loop import adapter_from_json, joint_nll
 
+from profiles import HETERO as CASES, PROFILES, SEEDS
+
 RANKS = (2,4,5,8)
-CASES = ('4444','8888','4455','4488','2458')
 
 
 def pad(x,r):
@@ -99,5 +100,31 @@ def replay(root,work,cases=CASES,*,seed=27602,select=None,budget=19):
         print('result',case,total,loss,flush=True)
 
 
-if __name__=='__main__':
-    replay(Path(sys.argv[1]),Path(sys.argv[2]))
+def schedule(case, seed, number, state, batch, keys):
+    offset = 4 * (number - 2)
+    return [case if len(case) == 4 else case[offset:offset+4]] * len(keys)
+
+
+def run(profile, root, work, seed=27602):
+    cases = PROFILES[profile].cases
+    if profile == 'generalize':
+        for seed, case in zip(SEEDS, cases, strict=True):
+            print('seed', seed, case, flush=True)
+            replay(root, work, (case,), seed=seed, select=schedule, budget=None)
+    elif profile == 'ablation':
+        from ablation_replay import ALL, selector
+        replay(root, work, ALL, seed=seed, select=selector())
+    elif profile == 'adaptive':
+        from adaptive_replay import select
+        replay(root, work, cases, seed=seed, select=select)
+    elif profile in ('bucket', 'open') or cases == PROFILES['range'].cases:
+        replay(root, work, cases, select=schedule, budget=None)
+    else:
+        replay(root, work, cases)
+
+
+if __name__ == '__main__':
+    if len(sys.argv) == 3:
+        replay(Path(sys.argv[1]), Path(sys.argv[2]))
+    else:
+        run(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), *map(int, sys.argv[4:]))

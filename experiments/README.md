@@ -16,18 +16,27 @@
 
 ## 递归实验统一入口
 
-P2.10.5 至 P2.10.19 按阶段顺序对应 `list` 的 15 个配置。旧的 `PROFILE_run.sh` 和 `verify_PROFILE.sh` 已合并。不同配置的输入、对照组和证明范围见[逐项说明](curve_chain/README.md)。
+[配置表](curve_chain/profiles.py) 按原 P2.10.5 至 P2.10.19 的顺序登记公开样例和电路开关。[各实验说明](curve_chain/README.md) 保留阶段编号。完整列表使用 `bash experiments/run.sh list`。
+
+| 分组 | 实验 | 用途 |
+|---|---|---|
+| `core` | range、hybrid、interleave | 范围检查、混合布局与交错计时 |
+| `core` | msm、route、generalize | 哈希与 MSM 消融、槽位布局、多种子验证 |
+| `diagnostic` | recursion | 分解约束开销，仅运行求解器 |
+| `history` | hetero 至 open | 异构 Rank、预算分配和开口策略的早期探索 |
 
 ```bash
-bash experiments/run.sh list
+bash experiments/run.sh list core
 bash experiments/run.sh summary range "$ARCHIVE"
+bash experiments/run.sh metrics msm "$MSM_DIR" route "$ROUTE_DIR" generalize "$SEED_DIR" > comparison.csv
 bash experiments/run.sh verify range "$ARCHIVE/full/public" "$TRUSTED_PIN"
 bash experiments/run.sh run msm "$ROOT" "$PRIVATE/msm"
 ```
 
-- `summary` 读取解压后的实验目录，只检查记录和统计。独立复验证明使用 `verify`，每组的 SHA-256 指纹应来自独立可信渠道。禁止直接信任待验包中的 pins。求解器分析 `recursion` 无外层证明。
-- `run` 需要下方的模型、语料和工具链。输出目录必须是新目录，包含私有输入和密钥。保留 `public/` 的相对路径以复用已有审计程序。
-- 研究哈希与 MSM 时，从 `msm` 对照开始，再看 `route` 的槽位分配和 `generalize` 的多种子验证。
+- `summary` 从解压目录重新审计日志与工件，输出原始 JSON。`metrics` 接受一到多对配置名和目录，每种配置限一次。两者均不读取已生成的 summary.json。
+- CSV 每行对应一组对照，列出外层约束数、FFT 域、外层 Setup 秒数、外层和串行证明耗时中位数（秒）、验证耗时中位数（毫秒）。原统计未提供的指标留空。MSM 仅计外层，recursion 仅报规模。不同配置的采样和分组方式见各自说明，跨配置比较前应核对口径。
+- `verify` 独立复验证明。每组 SHA-256 指纹应来自独立可信渠道。包内 pins 只能用于一致性检查。
+- `run` 需要下方的模型、语料和工具链。输出目录必须是新目录，包含私有输入和密钥。原分散的回放脚本已合并，复现请用统一入口。
 
 ## 研究主线
 
