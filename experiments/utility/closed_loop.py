@@ -46,6 +46,14 @@ def balance(b, a):
     return (qb @ u)*np.sqrt(s), np.sqrt(s)[:, None]*(vt @ qa.T)
 
 
+def truncate(target, rank):
+    from zkfedlora.aggregation_error_bench import quantized_factors
+    from zkfedlora.tinystories_federated_bench import adapter_from_json
+    u, s, vt = np.linalg.svd(target, full_matrices=False)
+    scale = np.sqrt(s[:rank])
+    return adapter_from_json(quantized_factors(u[:, :rank]*scale, scale[:, None]*vt[:rank]), rank=rank)
+
+
 def choose(group, clients, target, proxy):
     from run import aggregate, weighted_factors, product, DENOMINATOR, THRESHOLD
     from zkfedlora.aggregation_error_bench import gram_squared, quantized_factors
@@ -53,9 +61,16 @@ def choose(group, clients, target, proxy):
     if group in GROUPS[:2]:
         candidate, sq, _ = aggregate(group, clients)
         return candidate, sq, group
-    options = {m: aggregate(m, clients)[0] for m in ('factor','balanced','aligned')}
+    if clients[0].a.shape[0] == 4:
+        options = {m: aggregate(m, clients)[0] for m in ('factor','balanced','aligned')}
+    else:
+        # Returning from rank 8: no rank-4 factor reference for alignment.
+        options = {'balanced': truncate(target, 4)}
     def factors(t, c):
         b, a = weighted_factors(t, c)
+        if group == 'post':
+            b, a = (np.floor(x*65536+0.5)/65536 for x in (b, a))
+            return balance(b, a)
         return balance(b, a) if group == 'rebalance' else (b, a)
 
     def fit(t, c):
