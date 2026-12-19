@@ -59,7 +59,7 @@ class Metrics(Capture):
         return super().solve_layer(k,t,c)
 
 
-def export(root,menu,out):
+def export(root,menu,out,all_rounds=False):
     import torch
     from run import SOURCE,joint_inputs
     path = root/'tiny-stories-1m'
@@ -88,7 +88,7 @@ def export(root,menu,out):
             if p!=old[key+'_sq'] or abs(actual-old[key+'_act'])>1e-12:
                 raise ValueError('replay mismatch')
             results.append((n,key,cap,*values,digest(metric)))
-            if n not in (2,12,14,19):
+            if not all_rounds and n not in (2,12,14,19):
                 continue
             d = out/f'{n}-{key}'
             d.mkdir(mode=0o700)
@@ -107,4 +107,4 @@ def export(root,menu,out):
 
 
 if __name__=='__main__':
-    export(*map(Path,sys.argv[1:]))
+    export(*map(Path,sys.argv[1:4]),all_rounds=sys.argv[4:]==["--all-rounds"])
