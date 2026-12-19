@@ -10,7 +10,7 @@
 out=$(mktemp -d)
 cp experiments/results/utility/{config.json,observations.csv} "$out/"
 python experiments/utility/analyze.py "$out"
-diff -ru experiments/results/utility "$out"
+for f in "$out"/*; do diff "experiments/results/utility/$(basename "$f")" "$f"; done
 ```
 
 重跑训练时，ROOT 指向包含 tiny-stories-1m 子目录的目录。该子目录需包含本地 Hugging Face 模型、tokenizer 和 TinyStoriesV2-GPT4-valid.txt。沿用[原窗口及文件摘要](../results/tinystories_alignment_long_horizon/)，版本与划分见 [config.json](../results/utility/config.json)。使用 Bash，输出目录由脚本新建。
@@ -50,3 +50,19 @@ validate.py 在首个种子的第一轮取 4 个窗口，校对原生因子与�
 限额内，激活相对参数的 KL 相关系数配对差在两个投影分别为 1.195 [0.952, 1.389] 和 0.765 [0.465, 1.006]。按激活误差选模相对按参数误差选模，46 组中 KL 更低 / 相同 / 更高为 43 / 2 / 1，ΔNLL 绝对值为 33 / 2 / 11，带符号 ΔNLL 为 26 / 2 / 18。另有 2 组 v_proj 全部超限。完整激活加权 SVD 仅 7/48 组符合上限，限额内激活选模有 37/46 组选中对角加权 SVD。
 
 候选构造影响结果。仅看原三种方法时，两投影的 KL 相关系数分别为 0.646 / 0.833 和 0.771 / 0.833。等范数随机对照中激活与 KL 的相关系数仅 0.159 和 −0.029，组内最大与最小 KL 之比的中位数仅 1.043 和 1.029。激活误差可用于这些候选的分布保真筛选，尚不足以预测任意等范数扰动或保证真实标签损失下降。
+
+## P3.2.1 参数误差约束下的激活加权聚合
+
+沿用 P3.1 环境、轨迹和划分。逐组对照历史六种方法的参数误差、激活误差和参考 NLL。输出在 [constrained.csv](../results/utility/constrained.csv)，[comparison.csv](../results/utility/comparison.csv) 可只用 NumPy 重算。
+
+```bash
+out=$(mktemp -d)/p321
+python experiments/utility/constrained.py "$ROOT" "$out"
+python experiments/utility/compare.py "$out"
+```
+
+在原六种候选之外，令 M = C + α tr(C) I / 64，在 10⁻⁷ 到 10³ 间按对数均匀取 81 个 α。对 M 沿用 P3.1 的微小正则和加权 SVD，将因子量化为 Q16。逐项检查残差乘以 4 × 65536² 后为整数，用整数平方和筛掉超限结果。在剩余候选中选原始 C 下激活误差最小者。choice 为 α 或原方法名。搜索是离散近似，不保证全局最优。rank_floor 为参考矩阵第 5 项起的奇异值平方和开根号，即实数秩至多 4 的最小 Frobenius 误差。
+
+比较表中的 frobenius、activation 分别指 P3.1 限额内按参数、激活误差选择的结果，unbounded_fit 为不限额的完整激活加权 SVD，仅作参考。每行在相同可行组上比较，新值除以旧值后取中位数。带符号的 ΔNLL 只报告差值和分布，不计算比例。区间沿用种子簇 bootstrap，按种子等权计算新减旧的平均变化。使用已在 P3.1 查看过的测试窗口，结果属于配对复验，后续仍需新文本独立验证。
+
+48 组中有 46 组满足 0.002 上限，最大参数误差 0.001999432。两组 v_proj 的连续秩 4 最低误差为 0.002194 和 0.002165，均超限。与 P3.1 限额内激活选择相比，测试 KL 在 out_proj 的 22/24 组和 v_proj 的 21/22 组下降，合并的逐组降幅中位数为 44.1%。代价是 40/46 组参数误差增加，且每组多搜索 81 个候选。仅 26/46 组真实标签 NLL 下降。相比不限额的完整激活加权 SVD，41/46 组 KL 更高。结论限于当前固定轨迹的单投影替换，不涵盖多轮独立训练或密码验证。
