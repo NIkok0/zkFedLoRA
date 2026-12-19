@@ -74,54 +74,7 @@ func TestSketchBench(t *testing.T) {
 	if dir == "" {
 		t.Skip("requires all 64 local fixtures")
 	}
-	// Register the calibration versions before generating proofs. Both rank
-	// builds use the same local opening for the invariant v projection.
-	registry := map[string]approvedSketch{}
-	for n := 1; n <= 32; n++ {
-		for _, layer := range []string{"out", "v"} {
-			name := fmt.Sprintf("%d-%s", n, layer)
-			var a activationCircuit
-			var m struct {
-				Tail int64
-				X    []int64
-			}
-			activationMust(t, readRoundJSON(filepath.Join(dir, name, "metric.json"), 65536, &m))
-			if len(m.X) != 512 {
-				t.Fatal("metric shape")
-			}
-			a.Tail = m.Tail
-			for i, x := range m.X {
-				a.X[i] = x
-			}
-			if layer == "v" && n > 1 {
-				prior := registry["1-v"]
-				if prior.x != a.X || prior.tail != m.Tail {
-					t.Fatal("stale calibration version")
-				}
-				registry[name] = prior
-				continue
-			}
-			s := approveSketch(t, a)
-			if layer == "v" {
-				path := filepath.Join(dir, "v-opening")
-				if rank == 5 {
-					f, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-					activationMust(t, e)
-					_, e = f.WriteString(fieldHex(s.salt))
-					activationMust(t, e)
-					activationMust(t, f.Close())
-				} else {
-					raw, e := os.ReadFile(path)
-					activationMust(t, e)
-					s.salt, e = decodeField(string(raw))
-					activationMust(t, e)
-					s.commit, e = sketchCommitment(m.X, m.Tail, s.salt)
-					activationMust(t, e)
-				}
-			}
-			registry[name] = s
-		}
-	}
+	registry := registerSketches(t, dir, "v-opening")
 	cache := map[[32]byte]approvedSketch{}
 	for n := 1; n <= 32; n++ {
 		for _, layer := range []string{"out", "v"} {
@@ -240,4 +193,57 @@ func TestSketchBench(t *testing.T) {
 		}
 		t.Logf("rank %d round %d", rank, n)
 	}
+}
+
+func registerSketches(t *testing.T, dir, opening string) map[string]approvedSketch {
+	// Register the calibration versions before generating proofs. Both rank
+	// builds use the same local opening for the invariant v projection.
+	registry := map[string]approvedSketch{}
+	for n := 1; n <= 32; n++ {
+		for _, layer := range []string{"out", "v"} {
+			name := fmt.Sprintf("%d-%s", n, layer)
+			var a activationCircuit
+			var m struct {
+				Tail int64
+				X    []int64
+			}
+			activationMust(t, readRoundJSON(filepath.Join(dir, name, "metric.json"), 65536, &m))
+			if len(m.X) != 512 {
+				t.Fatal("metric shape")
+			}
+			a.Tail = m.Tail
+			for i, x := range m.X {
+				a.X[i] = x
+			}
+			if layer == "v" && n > 1 {
+				prior := registry["1-v"]
+				if prior.x != a.X || prior.tail != m.Tail {
+					t.Fatal("stale calibration version")
+				}
+				registry[name] = prior
+				continue
+			}
+			s := approveSketch(t, a)
+			if layer == "v" {
+				path := filepath.Join(dir, opening)
+				if rank == 5 {
+					f, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+					activationMust(t, e)
+					_, e = f.WriteString(fieldHex(s.salt))
+					activationMust(t, e)
+					activationMust(t, f.Close())
+				} else {
+					raw, e := os.ReadFile(path)
+					activationMust(t, e)
+					s.salt, e = decodeField(string(raw))
+					activationMust(t, e)
+					s.commit, e = sketchCommitment(m.X, m.Tail, s.salt)
+					activationMust(t, e)
+				}
+			}
+			registry[name] = s
+		}
+	}
+
+	return registry
 }

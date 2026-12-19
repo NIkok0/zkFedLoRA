@@ -14,12 +14,16 @@ type activationCircuit struct {
 	Base         aggregationErrorCircuit
 	X            [8 * 64]frontend.Variable `gnark:",public"`
 	Tail         frontend.Variable         `gnark:",public"`
+	BatchFactors bool                      `gnark:"-"`
 	BatchMetric  bool                      `gnark:"-"`
 	SeparateGram bool                      `gnark:"-"`
 }
 
 func (c *activationCircuit) Define(api frontend.API) error {
 	b := &c.Base
+	if c.BatchFactors && !c.BatchMetric {
+		return fmt.Errorf("joint table requires metric checks")
+	}
 	if inputWidth != 64 || outputWidth != 64 || rank > 8 || len(b.Clients) != 4 ||
 		len(b.Candidate.A) != 64*rank || b.budget != nil || len(b.activeRanks) != 0 || b.BlockSize != 0 ||
 		api.Compiler().Field().Cmp(curve.ScalarField()) != 0 {
@@ -69,6 +73,20 @@ func (c *activationCircuit) check(api frontend.API, u, v tensor) error {
 	api.ToBinary(c.Tail, 49)
 	if c.BatchMetric {
 		rc := rangecheck.New(api, rangecheck.WithBaseLength(8))
+		if c.BatchFactors {
+			// The same table covers every digit passed to encodeCheckedTensor.
+			add := func(values []frontend.Variable) {
+				for _, v := range values {
+					rc.Check(api.Add(v, statementValueBias), valueBits)
+				}
+			}
+			for i := range c.Base.Clients {
+				add(c.Base.Clients[i].A[:])
+				add(c.Base.Clients[i].B[:])
+			}
+			add(c.Base.Candidate.A)
+			add(c.Base.Candidate.B)
+		}
 		for _, a := range c.X {
 			rc.Check(api.Add(a, 1<<28), 29)
 		}

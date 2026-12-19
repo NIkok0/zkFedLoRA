@@ -13,11 +13,12 @@ const sketchDomain = 0x4c4f57385631 // LOW8V1, width 64, Q24 directions and Q48 
 // Reuse a salt only within one approved calibration version. A verifier
 // must obtain the expected commitment independently of the prover.
 type committedActivation struct {
-	Base   aggregationErrorCircuit
-	Digest frontend.Variable `gnark:",public"`
-	X      [512]frontend.Variable
-	Tail   frontend.Variable
-	Salt   frontend.Variable
+	BatchFactors bool `gnark:"-"`
+	Base         aggregationErrorCircuit
+	Digest       frontend.Variable `gnark:",public"`
+	X            [512]frontend.Variable
+	Tail         frontend.Variable
+	Salt         frontend.Variable
 }
 
 func (c *committedActivation) Define(api frontend.API) error {
@@ -38,7 +39,7 @@ func (c *committedActivation) Define(api frontend.API) error {
 	}
 	api.AssertIsEqual(h.Sum(), c.Digest)
 	c.Base.LowRank = true
-	a := activationCircuit{Base: c.Base, X: c.X, Tail: c.Tail, BatchMetric: true}
+	a := activationCircuit{Base: c.Base, X: c.X, Tail: c.Tail, BatchMetric: true, BatchFactors: c.BatchFactors}
 	return a.Define(api)
 }
 

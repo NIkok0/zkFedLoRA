@@ -126,7 +126,7 @@ func (c *aggregationErrorCircuit) defineResidual(api frontend.API, metric *activ
 	}
 	digest := func(a, b []frontend.Variable, factorRank int, checked bool) frontend.Variable {
 		encode := circuitStatementTensor
-		if checked {
+		if checked || (metric != nil && metric.BatchFactors) {
 			encode = encodeCheckedTensor
 		}
 		hasher.Reset()

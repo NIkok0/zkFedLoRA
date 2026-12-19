@@ -54,7 +54,8 @@ func activationSample(t *testing.T, dir string) activationCircuit {
 
 func activationMode(c *activationCircuit, mode string) frontend.Circuit {
 	c.Base.LowRank = mode != "dense"
-	c.BatchMetric = mode == "batch"
+	c.BatchFactors = mode == "joint"
+	c.BatchMetric = mode == "batch" || c.BatchFactors
 	c.SeparateGram = mode == "separate"
 	if mode == "parameter" {
 		return &c.Base
@@ -123,7 +124,7 @@ func TestActivationBench(t *testing.T) {
 }
 
 func TestActivationGates(t *testing.T) {
-	for _, mode := range []string{"dense", "shared", "separate", "batch"} {
+	for _, mode := range []string{"dense", "shared", "separate", "batch", "joint"} {
 		b, e := newAggregationErrorCircuit(4, rank)
 		activationMust(t, e)
 		cs, e := frontend.Compile(curve.ScalarField(), r1cs.NewBuilder, activationMode(&activationCircuit{Base: b}, mode))
@@ -133,16 +134,26 @@ func TestActivationGates(t *testing.T) {
 			magnitude, tail, x0, x1 int64
 			pass                    bool
 		}{
+			{"signed-factors", 0, 1, 0, 0, true},
 			{"isotropic", 4096, 1, 0, 0, true}, {"activation", 4096, 1, 100, 0, false},
 			{"parameter", 8192, 0, 0, 1, false}, {"empty", 0, 0, 0, 0, false},
 			{"signed", 4096, 1, 0, -100, true}, {"overflow", 0, 1, 1 << 28, 0, false},
 		} {
 			zero := roundAdapter{make([]int64, rank*64), make([]int64, 64*rank)}
 			a := roundAdapter{make([]int64, rank*64), make([]int64, 64*rank)}
+			if tc.name == "signed-factors" {
+				for i := range zero.A {
+					zero.A[i] = int64(i%2)*(1<<32-1) - (1 << 31)
+					zero.B[i] = -1 - zero.A[i]
+				}
+			}
 			a.A[0] = tc.magnitude
 			a.B[0] = tc.magnitude
 			plan := aggregationErrorPlan{Version: aggregationErrorVersion, RoundState: strings.Repeat("00", 32), CandidateDigest: hexDigest(zero.digest()), MaxSquaredResidual: "1180591620717411"}
 			clients := []roundAdapter{a, zero, zero, zero}
+			if tc.name == "signed-factors" {
+				clients[0] = zero
+			}
 			for i, x := range clients {
 				plan.Clients = append(plan.Clients, aggregationErrorClient{uint64(i + 1), hexDigest(x.digest()), 1})
 			}
