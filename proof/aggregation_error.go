@@ -97,6 +97,10 @@ func aggregationErrorHashShape(clientCount, outputRank int) []uint64 {
 }
 
 func (c *aggregationErrorCircuit) Define(api frontend.API) error {
+	return c.defineResidual(api, nil)
+}
+
+func (c *aggregationErrorCircuit) defineResidual(api frontend.API, metric *activationCircuit) error {
 	if c.batchRange && c.budget == nil {
 		return fmt.Errorf("batch check requires packed factors")
 	}
@@ -205,6 +209,9 @@ func (c *aggregationErrorCircuit) Define(api frontend.API) error {
 		total = 4
 	}
 	appendAggregationFactors(api, u, v, offset, outputRank, api.Neg(total), c.Candidate.A, c.Candidate.B)
+	if metric != nil {
+		return metric.check(api, u, v)
+	}
 	var squared frontend.Variable
 	if c.BlockSize != 0 {
 		if !c.LowRank || c.BlockSize < 1 || c.BlockSize > inner {

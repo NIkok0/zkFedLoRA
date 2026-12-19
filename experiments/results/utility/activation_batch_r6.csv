@@ -1,0 +1,3 @@
+rank,sample,mode,constraints,public_fields,setup_ms,prove_ms,verify_ms,proof_bytes
+6,14-v,batch,319890,514,14025.6353,1316.8842,1.9501,196
+6,19-v,batch,319890,514,14025.6353,1412.9134,2.0055,196
