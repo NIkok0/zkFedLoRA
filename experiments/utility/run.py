@@ -33,13 +33,19 @@ def covariance(x):
     return {"activation": c, "diagonal": np.diag(c.diagonal()), "low8": low}
 
 
-def weighted(target, c):
+def weighted_factors(target, c):
     # Ridge regularization only for fitting. Score using the original C.
     l = np.linalg.cholesky(c + 1e-6 * np.trace(c) / len(c) * np.eye(len(c)))
     u, s, vh = np.linalg.svd(l.T @ target, full_matrices=False)
     scale = np.sqrt(s[:RANK])
     b = np.linalg.solve(l.T, u[:, :RANK] * scale)
     a = scale[:, None] * vh[:RANK]
+    return b, a
+
+
+def weighted(target, c):
+    b, a = weighted_factors(target, c)
+
     def q(x):
         return np.floor(x * CONFIG.scale + 0.5) / CONFIG.scale
     return q(b) @ q(a)
