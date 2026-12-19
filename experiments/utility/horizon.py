@@ -58,7 +58,7 @@ def diagnostics(b, a):
     return np.linalg.norm(b), np.linalg.norm(a), np.linalg.cond(b), np.linalg.cond(a)
 
 
-def worker(job):
+def worker(job, policy=None):
     import torch
     from run import (joint_initial, joint_terminals, product, float_factors, hidden, reference,
                      effects, DENOMINATOR, THRESHOLD)
@@ -90,11 +90,11 @@ def worker(job):
                 candidate = truncate(t, 4)
                 sq = residual(product(candidate)-t, DENOMINATOR)
             else:
-                mode = 'rebalance' if group == 'adaptive' else group
+                mode = 'rebalance' if group == 'adaptive' or policy is not None else group
                 candidate, sq, _ = choose(mode, clients[k], t, proxy.get(k))
-            lift = group == 'adaptive' and sq > THRESHOLD
+            lift = (group == 'adaptive' or policy is not None) and sq > THRESHOLD
             if lift:
-                candidate = truncate(t, 8)
+                candidate = truncate(t, 8) if policy is None else policy.candidate(t)
                 sq = residual(product(candidate)-t, DENOMINATOR)
             if sq != gram_squared(clients[k], candidate, (1,)*4):
                 raise ValueError('residual mismatch')
@@ -102,6 +102,8 @@ def worker(job):
             squares.append(sq)
             lifts.append(int(lift))
         accepted = max(squares) <= THRESHOLD
+        if policy is not None:
+            accepted = policy.allow(accepted, lifts)
         if accepted:
             state = pending
         metrics = ('','','')

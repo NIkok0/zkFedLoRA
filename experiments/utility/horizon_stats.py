@@ -11,9 +11,12 @@ from horizon import GROUPS, SEEDS, CHECKS, HEADER
 from loop_stats import BOUND
 
 
-def load(folder):
+def load(folder, caps=None):
     data = defaultdict(list)
-    with (folder/'horizon.csv').open() as f:
+    spent = defaultdict(int)
+    groups = GROUPS if caps is None else tuple(caps)
+    file = 'horizon.csv' if caps is None else 'budget.csv'
+    with (folder/file).open() as f:
         for r in csv.DictReader(f):
             key = int(r['seed']), r['group']
             n = int(r['round'])
@@ -28,6 +31,9 @@ def load(folder):
                         raise ValueError(name)
             prior = data[key][-1] if data[key] else None
             accepted = max(r['out_sq'],r['v_sq']) <= BOUND
+            if caps is not None and accepted and (r['out_lift'] or r['v_lift']):
+                accepted = spent[key] < caps[key[1]]
+                spent[key] += int(accepted)
             if (n != len(data[key])+1 or r['accepted'] != accepted
                     or min(r['out_sq'],r['v_sq']) < 0
                     or (prior and prior['end'] != r['start'])
@@ -36,15 +42,15 @@ def load(folder):
             for layer in ('out','v'):
                 lift, rank = r[layer+'_lift'], r[layer+'_rank']
                 needed = r[layer+'_min']
-                if (lift not in (0,1) or (lift and key[1] != 'adaptive') or
+                if (lift not in (0,1) or (lift and caps is None and key[1] != 'adaptive') or
                         (accepted and (rank != 4+4*lift or rank < needed)) or
                         (not accepted and rank != (prior[layer+'_rank'] if prior else 4))):
                     raise ValueError((key,n,layer))
             data[key].append(r)
-    if set(data) != {(s,g) for s in SEEDS for g in GROUPS}:
+    if set(data) != {(s,g) for s in SEEDS for g in groups}:
         raise ValueError('missing trajectories')
     for (s,g), rows in data.items():
-        if len(rows) != 32 or rows[0]['start'] != data[s,'balanced'][0]['start']:
+        if len(rows) != 32 or rows[0]['start'] != data[s,groups[0]][0]['start']:
             raise ValueError((s,g))
     return data
 
