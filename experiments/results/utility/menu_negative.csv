@@ -1,0 +1,16 @@
+round,layer,capacity,test,reason
+2,out,5,candidate,authorized candidate
+2,out,5,other_capacity,invalid aggregation error proof
+2,out,5,prior_proof,invalid aggregation error proof
+2,out,5,receipt,audited round receipt
+2,out,5,replanned_state,invalid aggregation error proof
+14,v,6,candidate,authorized candidate
+14,v,6,other_capacity,invalid aggregation error proof
+14,v,6,prior_proof,invalid aggregation error proof
+14,v,6,receipt,audited round receipt
+14,v,6,replanned_state,invalid aggregation error proof
+19,v,6,candidate,authorized candidate
+19,v,6,other_capacity,invalid aggregation error proof
+19,v,6,prior_proof,invalid aggregation error proof
+19,v,6,receipt,audited round receipt
+19,v,6,replanned_state,invalid aggregation error proof
