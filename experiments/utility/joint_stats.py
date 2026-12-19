@@ -14,10 +14,11 @@ from loop_stats import BOUND
 from budget_stats import occupancy
 
 
-def load(folder):
+def load(folder, name='joint', seeds=SEEDS, modes=MODES, reference='fixed',
+         limits=None, fine_modes=()):
     data = defaultdict(list)
-    file = folder/'joint.csv'
-    with (file.open() if file.exists() else gzip.open(folder/'joint.csv.gz','rt')) as f:
+    file = folder/f'{name}.csv'
+    with (file.open() if file.exists() else gzip.open(folder/f'{name}.csv.gz','rt')) as f:
         for r in csv.DictReader(f):
             key = int(r['seed']),r['group']
             n = int(r['round'])
@@ -30,7 +31,8 @@ def load(folder):
             prev = data[key][-1] if data[key] else None
             valid = max(r['v_sq'],r['out_sq'])<=BOUND
             r['passes'] = int(valid and max(r['out_act'],r['v_act'])<=LIMIT)
-            gate = valid and max(r['out_act'],r['v_act'])<=GUARDS.get(key[1], np.inf)
+            gate = valid and all(r[k+'_act'] <= (limits(key[1],k+'_proj') if limits
+                                 else GUARDS.get(key[1],np.inf)) for k in ('out','v'))
             if (n!=len(data[key])+1 or (prev and prev['end']!=r['start'])
                 or r['accepted']!=gate
                 or (not r['accepted'] and r['start']!=r['end'])):
@@ -39,7 +41,9 @@ def load(folder):
             for k in ('out','v'):
                 before = prev[k+'_rank'] if prev else 4
                 after = r[k+'_rank']
-                if after!=(4+4*r[k+'_lift'] if r['accepted'] else before):
+                menu = range(4,9) if key[1] in fine_modes else (4,8)
+                if (after not in menu or (r['accepted'] and r[k+'_lift']!=int(after>4))
+                    or (not r['accepted'] and after!=before)):
                     raise ValueError((key,n,k))
                 up += before*128*4*4
                 down += after*128*4*4*r['accepted']
@@ -47,10 +51,10 @@ def load(folder):
             if (up,down)!=(r['upload_bytes'],r['download_bytes']):
                 raise ValueError('payload length')
             data[key].append(r)
-    if set(data)!={(s,g) for s in SEEDS for g in MODES}:
+    if set(data)!={(s,g) for s in seeds for g in modes}:
         raise ValueError('incomplete trajectories')
     for (s,g),rows in data.items():
-        if len(rows)!=32 or rows[0]['start']!=data[s,'fixed'][0]['start']:
+        if len(rows)!=32 or rows[0]['start']!=data[s,reference][0]['start']:
             raise ValueError((s,g))
     return data
 

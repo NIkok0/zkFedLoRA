@@ -1,0 +1,13 @@
+group,layer,r4,r5,r6,r7,r8
+joint,out,4,0,0,0,380
+joint,v,0,0,0,0,384
+binary,out,4,0,0,0,380
+binary,v,0,0,0,0,384
+fine,out,4,380,0,0,0
+fine,v,0,306,71,7,0
+uniform,out,11,373,0,0,0
+uniform,v,0,370,14,0,0
+aware,out,11,373,0,0,0
+aware,v,0,377,7,0,0
+split,out,6,378,0,0,0
+split,v,1,379,4,0,0

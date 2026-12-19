@@ -26,10 +26,10 @@ def command(*args):
     return (perf_counter()-t)*1000, result.stdout
 
 
-def bench(data, work, r, o, tool, keys, repeats):
-    case = sorted(data.glob(f'q95-*-{r}-{o}.json'))[0]
+def bench(data, work, r, o, tool, keys, repeats, *, sample=None, capacity=None):
+    case = sample or sorted(data.glob(f'q95-*-{r}-{o}.json'))[0]
     inp = json.loads(case.read_text())
-    rank = max(r,o)
+    rank = capacity or max(r,o)
     d = work/f'{r}-{o}'
     d.mkdir(mode=0o700)
     def write(name,obj):

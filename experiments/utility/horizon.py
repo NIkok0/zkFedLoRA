@@ -58,7 +58,7 @@ def diagnostics(b, a):
     return np.linalg.norm(b), np.linalg.norm(a), np.linalg.cond(b), np.linalg.cond(a)
 
 
-def worker(job, policy=None, audit=None):
+def worker(job, policy=None, audit=None, solver=None):
     import torch
     from run import (joint_initial, joint_terminals, product, float_factors, hidden, reference,
                      effects, DENOMINATOR, THRESHOLD)
@@ -90,18 +90,21 @@ def worker(job, policy=None, audit=None):
         floors = [min_rank(exact[k], np.sqrt(THRESHOLD)/DENOMINATOR) for k in LAYERS]
         for k, floor in zip(LAYERS, floors):
             t = exact[k]
-            if floor > 4:
-                candidate = truncate(t, 4)
-                sq = residual(product(candidate)-t, DENOMINATOR)
+            if solver is not None:
+                candidate, sq, lift = solver(k,t,proxy[k])
             else:
-                mode = 'rebalance' if group in ('adaptive','fixed') or policy is not None else group
-                candidate, sq, _ = choose(mode, clients[k], t, proxy.get(k))
-            lift = (group == 'adaptive' or policy is not None) and sq > THRESHOLD
-            if lift:
-                candidate = truncate(t, 8) if policy is None else policy.candidate(t)
-                sq = residual(product(candidate)-t, DENOMINATOR)
-            if audit:
-                candidate, sq, lift = audit.check(k, t, proxy[k], candidate, sq, lift)
+                if floor > 4:
+                    candidate = truncate(t, 4)
+                    sq = residual(product(candidate)-t, DENOMINATOR)
+                else:
+                    mode = 'rebalance' if group in ('adaptive','fixed') or policy is not None else group
+                    candidate, sq, _ = choose(mode, clients[k], t, proxy.get(k))
+                lift = (group == 'adaptive' or policy is not None) and sq > THRESHOLD
+                if lift:
+                    candidate = truncate(t, 8) if policy is None else policy.candidate(t)
+                    sq = residual(product(candidate)-t, DENOMINATOR)
+                if audit:
+                    candidate, sq, lift = audit.check(k, t, proxy[k], candidate, sq, lift)
             if sq != gram_squared(clients[k], candidate, (1,)*4):
                 raise ValueError('residual mismatch')
             pending[k] = candidate
