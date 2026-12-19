@@ -19,26 +19,26 @@ HEADER = ['seed','group','round','accepted','start','end','out_sq','v_sq','out_m
           'v_b','v_a','v_cond_b','v_cond_a','kl','nll','exact_nll']
 
 
-def windows(path, out):
+def windows(path, out, *, seeds=SEEDS, split=32500, exclude=(), offset=0):
     from transformers import AutoTokenizer
     from zkfedlora.tinystories_alignment_long_horizon import digest_window
     from run import SOURCE
     used, seen = set(), set()
-    for file in (SOURCE/'data_windows.csv', BASE/'fresh_windows.csv', BASE/'loop_windows.csv'):
+    for file in (SOURCE/'data_windows.csv', BASE/'fresh_windows.csv', BASE/'loop_windows.csv', *exclude):
         with file.open() as f:
             for r in csv.DictReader(f):
                 used.add(int(r['dataset_row']))
                 seen.add(r['window_sha256'])
     tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=True)
     stories = (path/'TinyStoriesV2-GPT4-valid.txt').read_text(encoding='utf8').split('<|endoftext|>')
-    order = iter(np.random.default_rng(32500).permutation(len(stories)))
+    order = iter(np.random.default_rng(split).permutation(len(stories)))
     rows = []
     def batch(seed, client):
         result = []
         for i in order:
             if i in used:
                 continue
-            ids = tokenizer.encode(stories[i].strip(), add_special_tokens=False)[:9]
+            ids = tokenizer.encode(stories[i].strip(), add_special_tokens=False)[offset:offset+9]
             d = digest_window(ids)
             if len(ids) != 9 or d in seen:
                 continue
@@ -49,7 +49,7 @@ def windows(path, out):
                 return result
         raise ValueError('not enough windows')
     cal, test = batch(0, 'cal'), batch(0, 'test')
-    draws = {s:{i:batch(s,i) for i in (7,9,11,13)} for s in SEEDS}
+    draws = {s:{i:batch(s,i) for i in (7,9,11,13)} for s in seeds}
     save(out, 'horizon_windows.csv', ['seed','client','slot','dataset_row','window_sha256'], rows)
     return draws, cal, test
 
@@ -58,7 +58,7 @@ def diagnostics(b, a):
     return np.linalg.norm(b), np.linalg.norm(a), np.linalg.cond(b), np.linalg.cond(a)
 
 
-def worker(job, policy=None):
+def worker(job, policy=None, audit=None):
     import torch
     from run import (joint_initial, joint_terminals, product, float_factors, hidden, reference,
                      effects, DENOMINATOR, THRESHOLD)
@@ -74,7 +74,11 @@ def worker(job, policy=None):
             if p.a.shape[0] != rank:
                 p.a = torch.nn.Parameter(p.a.new_zeros(rank, 64))
                 p.b = torch.nn.Parameter(p.b.new_zeros(64, rank))
+        if audit:
+            audit.begin(state)
         clients = joint_terminals(model, proj, bases, state, draws[seed], n)
+        if audit:
+            audit.trained(clients)
         exact = {k:np.mean(list(map(product,xs)),axis=0) for k,xs in clients.items()}
         if group != 'balanced':
             hidden(model, proj, exact, cal)
@@ -90,12 +94,14 @@ def worker(job, policy=None):
                 candidate = truncate(t, 4)
                 sq = residual(product(candidate)-t, DENOMINATOR)
             else:
-                mode = 'rebalance' if group == 'adaptive' or policy is not None else group
+                mode = 'rebalance' if group in ('adaptive','fixed') or policy is not None else group
                 candidate, sq, _ = choose(mode, clients[k], t, proxy.get(k))
             lift = (group == 'adaptive' or policy is not None) and sq > THRESHOLD
             if lift:
                 candidate = truncate(t, 8) if policy is None else policy.candidate(t)
                 sq = residual(product(candidate)-t, DENOMINATOR)
+            if audit:
+                candidate, sq, lift = audit.check(k, t, proxy[k], candidate, sq, lift)
             if sq != gram_squared(clients[k], candidate, (1,)*4):
                 raise ValueError('residual mismatch')
             pending[k] = candidate
@@ -104,6 +110,8 @@ def worker(job, policy=None):
         accepted = max(squares) <= THRESHOLD
         if policy is not None:
             accepted = policy.allow(accepted, lifts)
+        if audit:
+            accepted = audit.finish(n, pending, accepted)
         if accepted:
             state = pending
         metrics = ('','','')
@@ -117,8 +125,10 @@ def worker(job, policy=None):
         rows.append((seed,group,n,int(accepted),start,state_id(state),*squares,*floors,
                      *(state[k].a.shape[0] for k in LAYERS), *lifts,
                      *(v for k in LAYERS for v in diagnostics(*float_factors(state[k]))), *metrics))
-    save(out, f'{seed}-{group}.csv', HEADER, rows)
-    print(seed,group,sum(r[3] for r in rows),rows[-1][-2],flush=True)
+    if audit:
+        rows = [(*r,*v) for r,v in zip(rows,audit.logs,strict=True)]
+    save(out, f'{seed}-{group}.csv', HEADER if not audit else HEADER+audit.fields, rows)
+    print(seed,group,sum(r[3] for r in rows),rows[-1][HEADER.index('nll')],flush=True)
     return rows
 
 
