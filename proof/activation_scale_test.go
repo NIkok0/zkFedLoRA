@@ -93,8 +93,12 @@ func TestJointScale(t *testing.T) {
 		ps[i] = groth16Prover{cs, pk}
 		vs[i] = vk
 	}
-	for j := 0; j <= 4; j++ {
-		a := scaleSample(t, n, j)
+	trials, offset := 4, 0
+	if os.Getenv("SCALE_HOLDOUT") == "1" {
+		trials, offset = 6, 1000
+	}
+	for j := 0; j <= trials; j++ {
+		a := scaleSample(t, n, j+offset)
 		full, e := frontend.NewWitness(&a, curve.ScalarField())
 		scaleMust(t, e)
 		pub, e := full.Public()
