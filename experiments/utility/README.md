@@ -718,3 +718,40 @@ python -m unittest test_holdout
 两规则仅在 64/16/4 上分歧。Dense 约束数 716598，低于共享 Gram 的 839628，二者域均为 1048576，共享 Gram 的实测中位数更低。64/8/11 上共享 Gram 的域升至 2097152，Dense 域仍为 1048576，选 Dense 将中位数降低约 27.8%。两条自适应规则均通过，域规则累计只节省约 1.66%，目前支持保留双路径，仍需更多分歧样本检验同域偏好。
 
 [原始记录](../results/utility/holdout_raw.csv) · [分组结果](../results/utility/holdout_shapes.csv) · [汇总](../results/utility/holdout_summary.csv) · [逐对剔除](../results/utility/holdout_sensitivity.csv)
+
+### P3.2.17 同一 FFT 域下的选择分歧
+
+[预先提交的六组形状和编译约束数](https://github.com/NIkok0/zkFedLoRA/commit/5c5250949067e25736f332a3c8a397e2189be5c3) 均未出现在 P3.2.15 和 P3.2.16 的联合证明计时中。固定宽度 64，选择乘法估算偏向 Dense、两条电路域均为 1048576 的形状。域规则在同域时选共享 Gram。这里两条规则分别等同固定 Dense 和固定 Gram，只检验同域时的选择。用 k = 秩 × (客户端数 + 1) 排列形状。合成种子为 337000+j，其余证明和验收口径沿用 P3.2.16。每组按固定顺序串行运行，组内交替先后。主分析使用全部正式计时，按形状等权。
+
+从仓库根目录复现。screen 只编译，输出中 trial=-1 的占位行不参与计时。直接运行 disagreement 即可获得正式数据，分析脚本检查实测约束数与冻结值是否完全相同。
+
+```bash
+export GOMAXPROCS=8 PYTHONPATH="$PWD" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+D=$(mktemp -d)
+cd experiments/utility
+bash holdout.sh "$D/screen" screen
+bash holdout.sh "$D/results" disagreement
+python holdout.py "$D/results" disagreement
+python -m unittest test_holdout
+```
+
+| 秩 | 客户端 | k | Dense 中位数 ms | Gram 中位数 ms | Gram / Dense − 1 | Gram 配对胜数 |
+|---:|---:|---:|---:|---:|---:|---:|
+|4|14|60|3663|3346|−8.67%|6/6|
+|8|7|64|3746|3402|−9.19%|5/6|
+|5|13|70|3863|3675|−4.87%|6/6|
+|6|12|78|3867|3687|−4.65%|4/6|
+|5|16|85|4296|4078|−5.06%|4/6|
+|6|14|90|4204|4410|+4.91%|1/6|
+
+| 选择器 | 中位数命中 | 平均 Regret | 最大 Regret | 正式生成累计 s | 通过 |
+|---|---:|---:|---:|---:|---|
+| 乘法数 |1/6|5.82%|10.12%|142.03|否|
+| FFT 域 |5/6|0.82%|4.91%|137.15|是|
+| Oracle |6/6|0%|0%|135.85|是|
+
+84 份证明均通过验真并拒绝错钥，每份 196 字节。域规则累计节省 3.43% 的生成时间。Gram 先跑与后跑均赢 13/18。逐次删除同一编号的一对计时，域规则六次均通过，乘法规则两次通过。k=85 的中位数排名对样本敏感，一次删除后 Gram 慢 0.21%。k=90 时六次删除后 Gram 均慢 3.16% 至 6.67%，此时 Dense 与 Gram 约束分别为 807582 与 1012768。
+
+同域时偏向 Gram 在本组样本中有效，但存在稳定反例。只测了一个宽度、一个域，两条规则始终朝同一方向分歧。形状与运行时间顺序相关，客户端数、秩和约束数也一起变化，无法据此识别单一原因或确定通用切换阈值。未调整在线策略。
+
+[原始记录](../results/utility/disagreement_raw.csv) · [分组](../results/utility/disagreement_shapes.csv) · [汇总](../results/utility/disagreement_summary.csv) · [逐对剔除](../results/utility/disagreement_sensitivity.csv) · [顺序和约束诊断](../results/utility/disagreement_diagnostics.csv)
