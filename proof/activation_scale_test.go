@@ -88,14 +88,25 @@ func TestJointScale(t *testing.T) {
 		cs, e := frontend.Compile(curve.ScalarField(), r1cs.NewBuilder, &c)
 		scaleMust(t, e)
 		t.Log(inputWidth, rank, n, mode, cs.GetNbConstraints())
+		if os.Getenv("SCALE_SCREEN") == "1" {
+			if _, e = fmt.Fprintf(f, "%d,%d,%d,%s,-1,%d,0,0,0,0\n", inputWidth, rank, n, mode, cs.GetNbConstraints()); e != nil {
+				t.Fatal(e)
+			}
+			continue
+		}
 		pk, vk, e := groth16.Setup(cs)
 		scaleMust(t, e)
 		ps[i] = groth16Prover{cs, pk}
 		vs[i] = vk
 	}
+	if os.Getenv("SCALE_SCREEN") == "1" {
+		return
+	}
 	trials, offset := 4, 0
 	if os.Getenv("SCALE_HOLDOUT") == "1" {
 		trials, offset = 6, 1000
+	} else if os.Getenv("SCALE_HOLDOUT") == "disagreement" {
+		trials, offset = 6, 2000
 	}
 	for j := 0; j <= trials; j++ {
 		a := scaleSample(t, n, j+offset)

@@ -1,0 +1,18 @@
+{
+  "study": "P3.2.17",
+  "base": "cbde17031dceb74d1cb5c0ad6c52fdee4a28e0cf",
+  "shapes": [[64,4,14],[64,8,7],[64,5,13],[64,6,12],[64,5,16],[64,6,14]],
+  "synthetic_seed_base": 337000,
+  "dense_shared_constraints": [[563112, 563233], [589433, 609719], [643281, 697957], [707152, 815408], [769479, 931862], [807582, 1012768]],
+  "required_choices": {"arithmetic":"dense","fft":"shared"},
+  "warmup": 1,
+  "paired_trials": 6,
+  "fft": "dense if dense_domain < shared_domain else shared",
+  "arithmetic": "dense if dense_mult <= shared_mult else shared",
+  "oracle": "minimum of the two per-shape median prove times",
+  "regret": "selected median prove time / oracle - 1",
+  "aggregation": "unweighted across all six shapes",
+  "primary": "fft",
+  "strict_mean_limit": 0.05,
+  "strict_max_limit": 0.15
+}
