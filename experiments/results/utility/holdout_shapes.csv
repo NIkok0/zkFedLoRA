@@ -1,0 +1,7 @@
+width,rank,clients,dense_domain,shared_domain,dense_ms,shared_ms,arithmetic,fft,oracle,arithmetic_regret,fft_regret,fft_pair_wins
+64,5,2,262144,131072,1012.2993375,630.6663255,shared,shared,shared,0.0,0.0,6
+128,5,2,1048576,262144,3090.9599905,1277.54835,shared,shared,shared,0.0,0.0,6
+64,4,8,524288,524288,2596.582607,2176.1912315,shared,shared,shared,0.0,0.0,5
+64,6,8,524288,524288,2492.9186069999996,2289.3904495,shared,shared,shared,0.0,0.0,6
+64,16,4,1048576,1048576,3675.882469,3434.2712469999997,dense,shared,shared,0.070352981643794,0.0,5
+64,8,11,1048576,2097152,3832.902862,5307.510128,dense,dense,dense,0.0,0.0,6

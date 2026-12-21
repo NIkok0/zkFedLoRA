@@ -13,7 +13,7 @@ MEASURED = ((64,4,2),(64,8,8),(128,4,2),(64,4,16),(64,6,16))
 
 
 def counts(w,r,n):
-    if (w,r,n) not in GRID:
+    if w not in (64,128,256,512) or r not in (4,5,6,8,16) or not 2<=n<=16:
         raise ValueError('unsupported grid shape')
     k = r*(n+1)
     triangle = k*(k+1)//2
