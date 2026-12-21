@@ -96,6 +96,19 @@ func TestJointScale(t *testing.T) {
 		}
 		pk, vk, e := groth16.Setup(cs)
 		scaleMust(t, e)
+		if os.Getenv("SCALE_HOLDOUT") == "forecast" {
+			key := pk.(*bn.ProvingKey)
+			committed := 0
+			for _, ck := range key.CommitmentKeys {
+				committed += len(ck.Basis)
+			}
+			if len(key.G1.B) != len(key.G2.B) {
+				t.Fatal("B length mismatch")
+			}
+			path := filepath.Join(folder, fmt.Sprintf("key_%d_%d_%d_%s.csv", inputWidth, rank, n, mode))
+			data := fmt.Sprintf("a,b,k,z,committed\n%d,%d,%d,%d,%d\n", len(key.G1.A), len(key.G1.B), len(key.G1.K), len(key.G1.Z), committed)
+			scaleMust(t, os.WriteFile(path, []byte(data), 0600))
+		}
 		ps[i] = groth16Prover{cs, pk}
 		vs[i] = vk
 	}
@@ -107,6 +120,8 @@ func TestJointScale(t *testing.T) {
 		trials, offset = 6, 1000
 	} else if os.Getenv("SCALE_HOLDOUT") == "disagreement" {
 		trials, offset = 6, 2000
+	} else if os.Getenv("SCALE_HOLDOUT") == "forecast" {
+		trials, offset = 6, 3000
 	}
 	for j := 0; j <= trials; j++ {
 		a := scaleSample(t, n, j+offset)
