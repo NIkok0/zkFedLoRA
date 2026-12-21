@@ -755,3 +755,57 @@ python -m unittest test_holdout
 同域时偏向 Gram 在本组样本中有效，但存在稳定反例。只测了一个宽度、一个域，两条规则始终朝同一方向分歧。形状与运行时间顺序相关，客户端数、秩和约束数也一起变化，无法据此识别单一原因或确定通用切换阈值。未调整在线策略。
 
 [原始记录](../results/utility/disagreement_raw.csv) · [分组](../results/utility/disagreement_shapes.csv) · [汇总](../results/utility/disagreement_summary.csv) · [逐对剔除](../results/utility/disagreement_sensitivity.csv) · [顺序和约束诊断](../results/utility/disagreement_diagnostics.csv)
+
+### P3.2.18 从公开电路结构预测 Groth16 生成耗时
+
+[预测冻结提交](https://github.com/NIkok0/zkFedLoRA/commit/c1744f87a58962b057ebcb8ef6e54412ee0ed9fe) 保存了结构扫描、模型权重和两组未计时配置的预测。目标是每条路径的 Prove 毫秒数中位数，取较小预测决定路径。编译、结构扫描、Setup、外部见证构造和验真均不计入。结构特征按电路缓存，不依赖私有输入。
+
+设 C 为约束数，D 为 FFT 域大小。每条电路取六项特征。
+
+- FFT 工作量代理 log(D log₂ D) 和域利用率 C/D。
+- 每行 G1 和 G2 基点数代理，分别为 (A+B+K+Z+2P)/C 和 B/C。A、B 为左、右线性表达式中系数非零的不同列数。K 为扣除承诺相关变量的私有线数，Z 为 D−1，P 为私有承诺线数，计入承诺及其知识证明。忽略常数级操作。这是 MSM 输入长度估算，不能反映秘密标量取值或实际非零标量数量。
+- 稀疏结构取三侧非零项总数除以 C 后的自然对数，以及三侧合计超过 8 个非零项的行占比。扫描 gnark 的编译表示，保留各侧项数及最大行长度供复核。
+
+使用对数耗时岭回归，每折仅用训练行标准化，惩罚系数 1，截距不受惩罚。导出的权重已还原到原始特征尺度。调用 cost.infer(table, shape, weights) 可以直接得到 Dense 与共享 Gram 的预测毫秒数。不同特征高度相关，系数符号不支持因果解释。
+
+P3.2.15–17 的 17 种形状各保留两条路径的中位数，每折同时去掉一整组的两条路径。MAPE 对 34 个中位数等权，Regret 按形状等权，计算口径沿用 P3.2.16。已有数据参与了特征设计和旧规则设计，回放仅作开发集诊断。
+
+| 模型 | 耗时 MAPE | 命中 | 平均 Regret | 最大 Regret |
+|---|---:|---:|---:|---:|
+| 乘法规则 | — | 9/17 | 2.59% | 10.12% |
+| FFT 域规则 | — | 16/17 | 0.29% | 4.91% |
+| 只用 FFT 工作量和利用率 | 8.08% | 9/17 | 2.59% | 10.12% |
+| 去掉 MSM | 7.67% | 9/17 | 2.59% | 10.12% |
+| 去掉稀疏结构 | 7.90% | 15/17 | 0.73% | 7.04% |
+| 去掉利用率 | 8.70% | 15/17 | 0.60% | 5.33% |
+| 完整模型 | 8.47% | 16/17 | 0.31% | 5.33% |
+
+完整模型在宽度 64、秩 6、14 客户端上正确选择 Dense，但在秩 5、16 客户端误选 Dense。绝对时间误差和路径选择损失排序不同。训练数据来自同类机器的多轮实验，未针对跨机器迁移标定。
+
+在仓库根目录按下列步骤复现。最后两条命令分别用已冻结的预测评估新计时、核对仓库归档。再次运行会因机器和负载产生不同耗时。
+
+```bash
+export GOMAXPROCS=8 PYTHONPATH="$PWD" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+D=$(mktemp -d)
+cd experiments/utility
+bash cost.sh "$D/scan"
+python cost.py "$D/scan"
+bash holdout.sh "$D/results" forecast
+python cost_check.py "$D/results"
+python -m unittest test_cost
+```
+
+#### 前瞻验证
+
+两组均为宽度 64、FFT 域 1048576 的边界样本。固定合成种子 338000+j，每组热身一对，交替调用两条路径各六次。以下时间单位为毫秒。
+
+| 秩 | 客户端 | Dense 预测 | Gram 预测 | Dense 实测中位数 | Gram 实测中位数 | 完整模型 Regret |
+|---|---:|---:|---:|---:|---:|---:|
+|6|13|3920|3945|4105|3752|9.41%|
+|8|10|3986|4093|3964|3829|3.53%|
+
+完整模型与乘法规则都选 Dense，均命中 0/2，平均 Regret 6.47%，最大 9.41%。平均值超过 5% 门槛，本轮未通过。FFT 域规则均选 Gram，命中 2/2。完整模型四个耗时中位数的 MAPE 为 4.28%，仍不足以稳定判别相近路径。去掉利用率在两组中命中 1/2，样本不足以据此选型。
+
+两组 Gram 各赢 4/6 对。逐对删除后 Gram / Dense − 1 分别为 [−12.17%, −4.89%] 和 [−8.01%, +1.22%]，第二组排名敏感。这是样本扰动范围，不是置信区间。四个电路的结构估算与实际密钥中的 A、B、K、Z 和承诺基点长度逐项一致。含热身共 28 份 196 字节证明通过并拒绝错钥。没有重训 TinyStories，没有使用新结果回调权重或修改默认策略。
+
+[结构特征](../results/utility/cost_features.csv) · [留一验证](../results/utility/cost_metrics.csv) · [预先预测](../results/utility/cost_predictions.csv) · [密钥长度](../results/utility/cost_keys.csv) · [原始计时](../results/utility/cost_raw.csv) · [分组](../results/utility/cost_observed.csv) · [前瞻指标](../results/utility/cost_prospective.csv)
