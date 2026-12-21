@@ -12,11 +12,19 @@ import (
 // does not attest its calibration data or the choice of eigenvectors.
 type activationCircuit struct {
 	Base         aggregationErrorCircuit
-	X            [8 * 64]frontend.Variable `gnark:",public"`
-	Tail         frontend.Variable         `gnark:",public"`
-	BatchFactors bool                      `gnark:"-"`
-	BatchMetric  bool                      `gnark:"-"`
-	SeparateGram bool                      `gnark:"-"`
+	X            [8 * inputWidth]frontend.Variable `gnark:",public"`
+	Tail         frontend.Variable                 `gnark:",public"`
+	BatchFactors bool                              `gnark:"-"`
+	BatchMetric  bool                              `gnark:"-"`
+	SeparateGram bool                              `gnark:"-"`
+}
+
+func activationDenSquared(n int) *big.Int {
+	return new(big.Int).Lsh(big.NewInt(int64(n*n)), 64)
+}
+
+func activationLimit(n int) *big.Int {
+	return new(big.Int).Quo(activationDenSquared(n), big.NewInt(500*500))
 }
 
 func (c *activationCircuit) Define(api frontend.API) error {
@@ -24,15 +32,16 @@ func (c *activationCircuit) Define(api frontend.API) error {
 	if c.BatchFactors && !c.BatchMetric {
 		return fmt.Errorf("joint table requires metric checks")
 	}
-	if inputWidth != 64 || outputWidth != 64 || rank > 8 || len(b.Clients) != 4 ||
-		len(b.Candidate.A) != 64*rank || b.budget != nil || len(b.activeRanks) != 0 || b.BlockSize != 0 ||
+	if inputWidth != outputWidth || inputWidth < 64 || inputWidth > 512 || inputWidth&(inputWidth-1) != 0 ||
+		rank > 16 || len(b.Clients) < 2 || len(b.Clients) > 16 ||
+		len(b.Candidate.A) != outputWidth*rank || b.budget != nil || len(b.activeRanks) != 0 || b.BlockSize != 0 ||
 		api.Compiler().Field().Cmp(curve.ScalarField()) != 0 {
-		return fmt.Errorf("expected width 64, four equal clients and a common rank up to eight on BN254")
+		return fmt.Errorf("unsupported equal-weight activation shape on BN254")
 	}
 	for _, w := range b.Weights {
 		api.AssertIsEqual(w, 1)
 	}
-	api.AssertIsEqual(b.Threshold, 1180591620717411)
+	api.AssertIsEqual(b.Threshold, activationLimit(len(b.Clients)))
 	return b.defineResidual(api, c)
 }
 
@@ -69,7 +78,7 @@ func sharedActivationGram(api frontend.API, u, v, z tensor) (frontend.Variable, 
 }
 
 func (c *activationCircuit) check(api frontend.API, u, v tensor) error {
-	x := tensor{c.X[:], 8, 64}
+	x := tensor{c.X[:], 8, inputWidth}
 	api.ToBinary(c.Tail, 49)
 	if c.BatchMetric {
 		rc := rangecheck.New(api, rangecheck.WithBaseLength(8))
@@ -95,7 +104,7 @@ func (c *activationCircuit) check(api frontend.API, u, v tensor) error {
 			biasedBits(api, a, 29)
 		}
 	}
-	trace := api.Add(api.Mul(64, c.Tail), sumSquares(api, x))
+	trace := api.Add(api.Mul(inputWidth, c.Tail), sumSquares(api, x))
 	api.AssertIsDifferent(trace, 0)
 	var p, q frontend.Variable
 	if !c.Base.LowRank {
@@ -110,13 +119,19 @@ func (c *activationCircuit) check(api frontend.API, u, v tensor) error {
 			p, q = sharedActivationGram(api, u, v, z)
 		}
 	}
-	// R entries <= 2^68 (signed 32-bit factors, four unit weights, rank <=8).
-	// XR entries <= 2^102. The 512 squares plus tail*p are <2^214.
-	// Both sides after scaling fit below 2^238; negative slack cannot pass
-	// the 240-bit check in BN254. The Q24 factors give a Q48 metric.
-	api.ToBinary(api.Sub(c.Base.Threshold, p), aggregationErrorNormBits(4, rank))
+	// At most 16 clients and rank 16 give |R| <= 2^71, |XR| <= 2^108.
+	// The sum of 4096 squares plus tail*p is <2^229. Divide both
+	// sides by width exactly before multiplying by 500^2.
+	n := len(c.Base.Clients)
+	api.ToBinary(api.Sub(c.Base.Threshold, p), aggregationErrorNormBits(n, rank))
 	energy := api.Add(api.Mul(c.Tail, p), q)
-	rhs := api.Mul(new(big.Int).Lsh(big.NewInt(1), 68), trace)
-	api.ToBinary(api.Sub(rhs, api.Mul(64*500*500, energy)), 240)
+	den := activationDenSquared(n)
+	if inputWidth == 64 && n == 4 && rank <= 8 {
+		// Preserve the P3.2.14 circuit and its 240-bit comparison.
+		api.ToBinary(api.Sub(api.Mul(den, trace), api.Mul(64*500*500, energy)), 240)
+	} else {
+		divisor := new(big.Int).Quo(den, big.NewInt(int64(inputWidth)))
+		api.ToBinary(api.Sub(api.Mul(divisor, trace), api.Mul(500*500, energy)), 248)
+	}
 	return nil
 }

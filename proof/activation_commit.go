@@ -8,15 +8,17 @@ import (
 	"github.com/consensys/gnark/std/hash/poseidon2"
 )
 
-const sketchDomain = 0x4c4f57385631 // LOW8V1, width 64, Q24 directions and Q48 tail
+const sketchDomain = 0x4c4f57385631 + (inputWidth-64)*256 // LOW8V1, width 64, Q24 directions and Q48 tail
 
 // Reuse a salt only within one approved calibration version. A verifier
 // must obtain the expected commitment independently of the prover.
 type committedActivation struct {
+	Dense        bool `gnark:"-"`
+	Separate     bool `gnark:"-"`
 	BatchFactors bool `gnark:"-"`
 	Base         aggregationErrorCircuit
 	Digest       frontend.Variable `gnark:",public"`
-	X            [512]frontend.Variable
+	X            [8 * inputWidth]frontend.Variable
 	Tail         frontend.Variable
 	Salt         frontend.Variable
 }
@@ -38,13 +40,13 @@ func (c *committedActivation) Define(api frontend.API) error {
 		h.Write(limb)
 	}
 	api.AssertIsEqual(h.Sum(), c.Digest)
-	c.Base.LowRank = true
-	a := activationCircuit{Base: c.Base, X: c.X, Tail: c.Tail, BatchMetric: true, BatchFactors: c.BatchFactors}
+	c.Base.LowRank = !c.Dense
+	a := activationCircuit{Base: c.Base, X: c.X, Tail: c.Tail, BatchMetric: true, BatchFactors: c.BatchFactors, SeparateGram: c.Separate}
 	return a.Define(api)
 }
 
 func sketchCommitment(x []int64, tail int64, salt fr.Element) (fr.Element, error) {
-	if len(x) != 512 || tail < 0 || tail >= 1<<49 || salt.IsZero() {
+	if len(x) != 8*inputWidth || tail < 0 || tail >= 1<<49 || salt.IsZero() {
 		return fr.Element{}, fmt.Errorf("invalid metric opening")
 	}
 	fields := []fr.Element{fr.NewElement(sketchDomain), salt, fr.NewElement(uint64(tail))}
