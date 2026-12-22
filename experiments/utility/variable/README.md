@@ -57,3 +57,14 @@ They exclude training, setup, serialization, IPC and negative checks. Constraint
 totals sum circuit instances, not distinct circuits. report.py checks log
 consistency, not proof bytes. Only hashes and measurements are retained.
 Three selected failures and one pass per policy are descriptive measurements.
+
+## Memory and replay
+
+Keep at most three processes alive. A private run-scoped directory under the
+binary directory stores each key pair on first use. On a cache miss, rebuild
+the same constraints, reload the keys and check the pinned verification key,
+domain and count before submitting a witness. Allow several GB of local disk.
+The cache is removed on normal exit. Never commit the binary directory.
+setup.csv records only the first setup per shape. File I/O and subsequent
+reloads are outside the timed prove/verify regions. Summing these regions
+does not measure end-to-end latency.

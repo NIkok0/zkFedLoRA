@@ -139,7 +139,7 @@ def run(pool):
         cols = 'clients rank out mode constraints domain compile setup vk'.split()
         writer = csv.DictWriter(f,cols)
         writer.writeheader()
-        for (num,_,_),(info,_,_) in pool.workers.items():
+        for (num,_,_),info in pool.records.items():
             writer.writerow(dict(clients=num,**info))
 
 

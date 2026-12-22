@@ -43,6 +43,36 @@ common.update(patch('activation_online_test.go',[
  ('w.Candidate.digest()','w.Candidate.digestAtRank(out)'),
  ('for i, x := range w.Clients {\n\t\t\tif !x.validAtRank', 'if out != rank {plan.Version=aggregationMixedRankVersion;plan.OutputRank=out}\n        for i, x := range w.Clients {\n\t\t\tif !x.validAtRank'),
  ('w.Candidate, rank)','w.Candidate, out)')]))
+worker = dest/'activation_online_test.go'
+worker.write_text(change(worker.read_text(), 'a.pk, a.vk, err = groth16.Setup(a.cs)', """
+        path := os.Getenv("VARIABLE_CACHE")
+        if path=="" { t.Fatal("no private run directory") }
+        if os.Getenv("VARIABLE_RELOAD") == "1" {
+            a.pk, a.vk = groth16.NewProvingKey(curve), groth16.NewVerifyingKey(curve)
+            f,e := os.Open(path)
+            scaleMust(t,e)
+            _,e = a.pk.ReadFrom(f)
+            scaleMust(t,e)
+            _,e = a.vk.ReadFrom(f)
+            scaleMust(t,e)
+            scaleMust(t,f.Close())
+        } else {
+            a.pk, a.vk, err = groth16.Setup(a.cs)
+            scaleMust(t,err)
+        }
+"""))
+worker.write_text(change(worker.read_text(), 'var buf bytes.Buffer\n\t\t_, e := a.vk', """
+        if os.Getenv("VARIABLE_RELOAD")!="1" {
+            f,e := os.OpenFile(path,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600)
+            scaleMust(t,e)
+            _,e=a.pk.WriteRawTo(f)
+            scaleMust(t,e)
+            _,e=a.vk.WriteTo(f)
+            scaleMust(t,e)
+            scaleMust(t,f.Close())
+        }
+        var buf bytes.Buffer
+        _, e := a.vk"""))
 for rank in [8,9,10]:
     files = common.copy()
     if rank==10:
