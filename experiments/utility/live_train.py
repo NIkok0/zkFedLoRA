@@ -20,14 +20,14 @@ RANK = CONFIG['rank']
 HEADER = 'policy round clients start end inputs nll_initial nll nll_exact kl train_ms gate_ms eval_ms'.split()
 
 
-def prepare(root,out):
+def prepare(root,out,*,split=34000,exclude=()):
     import torch
     from run import SOURCE,joint_inputs
     path = root/'tiny-stories-1m'
     model,proj,bases,*_ = joint_inputs(path,path/'TinyStoriesV2-GPT4-valid.txt',SOURCE,1,
                                       ranks={k:RANK for k in LAYERS})
-    draws,cal,test = windows(path,out,seeds=[SEED],split=34000,offset=32,clients=IDS,
-                             exclude=tuple(BASE/f'{k}_windows.csv' for k in ('horizon','joint','frontier')))
+    draws,cal,test = windows(path,out,seeds=[SEED],split=split,offset=32,clients=IDS,
+                             exclude=tuple(BASE/f'{k}_windows.csv' for k in ('horizon','joint','frontier'))+exclude)
     return model,proj,bases,draws[SEED],torch.tensor(cal),torch.tensor(test)
 
 
@@ -47,10 +47,10 @@ def candidate(target,tail,x):
     return best
 
 
-def train(context,policy,gate):
+def train(context,policy,gate,*,seed=SEED):
     from run import joint_initial,joint_terminals,hidden,reference,effects,product
     model,proj,bases,draws,cal,test = context
-    state = joint_initial(SEED,proj)
+    state = joint_initial(seed,proj)
     def weights(adapters):
         return {k:product(a) for k,a in adapters.items()}
     initial = reference(model,hidden(model,proj,weights(state),test),test)[2]
@@ -69,7 +69,7 @@ def train(context,policy,gate):
             w = dict(clients=list(map(encode,clients[k])),candidate=encode(pending[k]))
             cases[k] = dict(tail=tail,x=x.flatten().tolist(),witness=w)
         end = state_id(pending)
-        binding = digest([SEED,n,IDS[:count],start,end,cases])
+        binding = digest([seed,n,IDS[:count],start,end,cases])
         u = perf_counter()
         # Both layer proofs must verify before this update is installed.
         gate(n,count,start,end,binding,cases)

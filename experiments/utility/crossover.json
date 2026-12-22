@@ -1,0 +1,106 @@
+{
+  "study": "P3.2.21",
+  "base": "87881ea69fc4911656b81e4c6c71fb003e154369",
+  "split": 34100,
+  "order_seed": 34121,
+  "windows_sha256": "abc2cb4831da911331187812f6807c2d6953f8c3d280e8db2c0f773dacb07b33",
+  "entries": [
+    {
+      "slot": 0,
+      "seed": 34101,
+      "failed": [],
+      "order": [
+        "gated",
+        "shared",
+        "fft",
+        "dense"
+      ]
+    },
+    {
+      "slot": 1,
+      "seed": 34110,
+      "failed": [
+        34102
+      ],
+      "order": [
+        "dense",
+        "fft",
+        "shared",
+        "gated"
+      ]
+    },
+    {
+      "slot": 2,
+      "seed": 34103,
+      "failed": [],
+      "order": [
+        "shared",
+        "dense",
+        "gated",
+        "fft"
+      ]
+    },
+    {
+      "slot": 3,
+      "seed": 34104,
+      "failed": [],
+      "order": [
+        "fft",
+        "gated",
+        "dense",
+        "shared"
+      ]
+    },
+    {
+      "slot": 4,
+      "seed": 34105,
+      "failed": [],
+      "order": [
+        "fft",
+        "gated",
+        "shared",
+        "dense"
+      ]
+    },
+    {
+      "slot": 5,
+      "seed": 34106,
+      "failed": [],
+      "order": [
+        "gated",
+        "dense",
+        "fft",
+        "shared"
+      ]
+    },
+    {
+      "slot": 6,
+      "seed": 34115,
+      "failed": [
+        34107
+      ],
+      "order": [
+        "dense",
+        "shared",
+        "gated",
+        "fft"
+      ]
+    },
+    {
+      "slot": 7,
+      "seed": 34116,
+      "failed": [
+        34108
+      ],
+      "order": [
+        "shared",
+        "fft",
+        "dense",
+        "gated"
+      ]
+    }
+  ],
+  "primary": "FFT vs dense and shared for prove_s and wall_s, paired by seed",
+  "control": "gated, identical paths",
+  "stability": "Positive lower 95% paired bootstrap bound and two-sided sign test Holm p < 0.05 over four contrasts"
+}

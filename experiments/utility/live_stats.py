@@ -5,7 +5,7 @@ from statistics import median
 import sys
 
 from cost import BASE,records,save,structure
-from live import (LAYERS,POLICIES,RANK,SCHEDULE,SHAPES,digest,select,token)
+from live import (LAYERS,POLICIES,RANK,SCHEDULE,SEED,SHAPES,digest,select,token)
 
 SUMMARY = ('policy proofs dense shared prove_s verify_s gate_s wall_s proof_bytes public_bytes '
            'initial_nll final_nll final_ppl exact_final_nll final_kl').split()
@@ -20,12 +20,12 @@ def valid_hash(value):
     return len(value)==64 and len(bytes.fromhex(value))==32
 
 
-def audit(rounds,proofs,runs):
+def audit(rounds,proofs,runs,*,seed=SEED,order=POLICIES):
     plan = {int(r['clients']):r for r in records(BASE/'live_plan.csv')}
     table = structure(records(BASE/'live_features.csv'),SHAPES)
     nr = len(SCHEDULE)
     if (len(rounds)!=nr*len(POLICIES) or len(proofs)!=len(rounds)*len(LAYERS)
-        or [r['policy'] for r in runs]!=POLICIES):
+        or [r['policy'] for r in runs]!=list(order)):
         raise ValueError('missing rows')
     unique(runs,['shared_setup_s'])
     for j in range(nr):
@@ -60,7 +60,7 @@ def audit(rounds,proofs,runs):
                     int(p['size'])!=196 or p['proof'] in seen):
                     raise ValueError('invalid receipt')
                 seen.add(p['proof'])
-                expected = token(policy,n,count,k,r['inputs'],mode,pin,p['commit'],head)
+                expected = token(policy,n,count,k,r['inputs'],mode,pin,p['commit'],head,seed)
                 if p['state']!=expected:
                     raise ValueError('broken proof link')
                 head = digest([expected,p['proof']])

@@ -53,12 +53,13 @@ def select(plan,policy,count):
     return policy if policy in MODES else plan[count][policy]
 
 
-def token(policy,n,count,k,inputs,mode,vk,commit,head):
-    return digest(['live-v1',SEED,policy,n,count,k,inputs,mode,vk,commit,head])
+def token(policy,n,count,k,inputs,mode,vk,commit,head,seed=SEED):
+    return digest(['live-v1',seed,policy,n,count,k,inputs,mode,vk,commit,head])
 
 
 class Gate:
-    def __init__(self,policy,workers,salts,plan,log):
+    def __init__(self,policy,workers,salts,plan,log,*,seed=SEED):
+        self.seed = seed
         self.policy,self.workers,self.salts,self.plan,self.log = policy,workers,salts,plan,log
         self.last,self.done,self.head = None,0,'genesis'
 
@@ -75,7 +76,7 @@ class Gate:
             case = cases[k]
             opening = dict(salt=self.salts[n,k],tail=case['tail'],x=case['x'])
             commit = worker.request(mode='register',**opening)['commit']
-            state = token(self.policy,n,count,k,binding,mode,info['vk'],commit,head)
+            state = token(self.policy,n,count,k,binding,mode,info['vk'],commit,head,self.seed)
             reply = worker.request(mode=mode,state=state,expected=commit,witness=case['witness'],**opening)
             check(reply,state,info['vk'])
             head = digest([state,reply['proof']])
