@@ -4,9 +4,9 @@ COST_FOLDER=$(realpath -m "${1:?new output directory}")
 mkdir -m 700 "$COST_FOLDER"
 export COST_FOLDER
 cd "$(dirname "$0")"
-if [[ ${2:-cost} == relative ]]; then
-  python -c 'import json
-for s in json.load(open("relative.json"))["shapes"]: print(*s)' > "$COST_FOLDER/shapes"
+if [[ ${2:-cost} == relative || ${2:-cost} == live ]]; then
+  python -c 'import json,sys
+for s in json.load(open(sys.argv[1]))["shapes"]: print(*s)' "$2.json" > "$COST_FOLDER/shapes"
 else
   python -c 'from cost import ALL
 for s in ALL: print(*s)' > "$COST_FOLDER/shapes"

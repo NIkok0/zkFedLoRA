@@ -19,7 +19,7 @@ HEADER = ['seed','group','round','accepted','start','end','out_sq','v_sq','out_m
           'v_b','v_a','v_cond_b','v_cond_a','kl','nll','exact_nll']
 
 
-def windows(path, out, *, seeds=SEEDS, split=32500, exclude=(), offset=0):
+def windows(path, out, *, seeds=SEEDS, split=32500, exclude=(), offset=0, clients=(7,9,11,13)):
     from transformers import AutoTokenizer
     from zkfedlora.tinystories_alignment_long_horizon import digest_window
     from run import SOURCE
@@ -49,7 +49,7 @@ def windows(path, out, *, seeds=SEEDS, split=32500, exclude=(), offset=0):
                 return result
         raise ValueError('not enough windows')
     cal, test = batch(0, 'cal'), batch(0, 'test')
-    draws = {s:{i:batch(s,i) for i in (7,9,11,13)} for s in seeds}
+    draws = {s:{i:batch(s,i) for i in clients} for s in seeds}
     save(out, 'horizon_windows.csv', ['seed','client','slot','dataset_row','window_sha256'], rows)
     return draws, cal, test
 

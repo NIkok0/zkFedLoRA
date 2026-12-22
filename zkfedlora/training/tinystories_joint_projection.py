@@ -83,12 +83,12 @@ def joint_nll(model, projections, adapters, heldout):
     return float(evaluate_windows(model, heldout).mean())
 
 
-def joint_terminals(model, projections, bases, adapter, train, number, observe=None):
+def joint_terminals(model, projections, bases, adapter, train, number, observe=None, *, participants=CLIENTS):
     import torch
     from torch.nn import functional as fs
 
     terminals = {name: [] for name in LAYERS}
-    for client in CLIENTS:
+    for client in participants:
         start = adapter
         for step, ids in enumerate(train[client][(number-1)*STEPS:number*STEPS]):
             set_joint(projections, start)

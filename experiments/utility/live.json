@@ -1,0 +1,8 @@
+{
+  "seed": 34001,
+  "clients": [4,11,4,11],
+  "policies": ["dense","fft","shared","gated"],
+  "shapes": [[64,8,4],[64,8,11]],
+  "rank": 8,
+  "limit": 0.002
+}
