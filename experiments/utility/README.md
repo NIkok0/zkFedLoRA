@@ -858,3 +858,49 @@ python -m unittest test_relative
 乘法规则命中 2/3，平均 Regret 1.51%，最大 4.52%。域规则、绝对耗时模型、相对耗时模型和加入回退的相对模型均命中 3/3，平均与最大 Regret 均为零。所有策略都达到平均低于 5%、最大低于 15% 的门槛。历史与前瞻均未观察到相对模型改变域规则决策，也没有观察到回退改变相对模型决策。样本仅覆盖合成电路，不能声称回退带来加速或改善真实训练。保留现有在线配置。
 
 [开发集留一](../results/utility/relative_cv.csv) · [冻结预测](../results/utility/relative_predictions.csv) · [原始计时](../results/utility/relative_raw.csv) · [分组诊断](../results/utility/relative_observed.csv) · [前瞻对照](../results/utility/relative_prospective.csv)
+
+### P3.2.20 TinyStories-1M 四轮联邦训练与在线聚合验真
+
+[正式证明计时前冻结的训练、选路和验证代码](https://github.com/NIkok0/zkFedLoRA/commit/701939af4f6ad51b631e10561c4e1f0bb44ebc67)。在单机上模拟独立客户端，加载已有哈希校验的 TinyStories-1M 权重、分词器和 TinyStoriesV2-GPT4-valid.txt。按 seed 34001 初始化最后一层 out_proj 和 v_proj，宽度 64、秩 8。使用来自同一数据文件的互斥窗口，训练、校准与评估不共用故事行。每个客户端每轮在两个九词元窗口上各做一次定点 LoRA 更新。四轮参与数依次为 4、11、4、11，等权聚合。校准和评估各 64 窗口，评估共 512 个预测位置。这里只覆盖小规模本地模拟。
+
+数值预检中普通截断 SVD 在第一轮 v_proj 的激活误差为 0.002116。正式四组统一使用 dual.projections 的双约束投影，在量化后最小化两种平方误差的较大值。该层预检的激活误差降到 0.001851。参数和 low8 激活阈值均保持 0.002。通过校准输入估计每轮精确聚合时的激活二阶矩，取前八个方向及各向同性尾部。每轮精确参考只替换当轮的聚合结果，不是独立的四轮无损训练轨迹。
+
+四条链按固定 Dense、FFT、固定共享 Gram、相对模型加回退顺序串行运行。每条从同一初始适配器重新训练，复用冻结基座、窗口、预先计算的选路表及常驻密钥。在旧数据里出现过的 11 客户端形状在模型拟合和校准时整组剔除。4 客户端的两条路径同域，11 客户端的 Gram 域为 Dense 的两倍。两种自适应策略均依次选择 Gram、Dense、Gram、Dense，相对模型两种形状均通过门槛。
+
+每轮先生成两层聚合候选。链状态绑定本轮输入摘要、前后适配器标识、层、策略、校准承诺、验证密钥摘要和上一份证明链接。每层实际生成并序列化 Groth16 证明，反序列化验真并尝试错钥和错误链状态。两层均通过才安装更新。归档只含公开计时、窗口摘要和链记录，复核脚本检查链连续性、键绑定及跨策略一致性。重新执行密码学验真需重新运行实验。聚合误差证明不覆盖客户端反向传播、校准数据来源或 SVD 最优性。授权方、证明者与验证者在同一本机测试进程中。
+
+从仓库根目录运行，T 指向含 tiny-stories-1m 子目录的资源根目录。若使用当前工作区的工具链，可按下列方式复现。
+
+```bash
+export T="$(realpath ../.zkfed-toolchain)"
+export PATH="$T/torch-cpu/bin:$T/go/bin:$PATH" PYTHONPATH="$PWD"
+export GOMAXPROCS=8 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
+D=$(mktemp -d)
+cd experiments/utility
+bash cost.sh "$D/scan" live
+python live.py plan "$D/scan"
+diff ../results/utility/live_features.csv "$D/scan/live_features.csv"
+diff ../results/utility/live_plan.csv "$D/scan/live_plan.csv"
+tags=zkfed_width64,zkfed_rank8,zkfed_packed_statement,zkfed_reuse_statement,zkfed_sequence8,zkfed_pack_bridge_trace,zkfed_bridge_sponge
+(cd ../../proof && go test -c -tags "$tags" -o "$D/worker" .)
+python live.py "$T" "$D/worker" "$D/results"
+python live_stats.py "$D/results"
+python -m unittest test_live
+```
+
+#### 测量结果
+
+| 策略 | Dense / Gram 次数 | Prove s | Verify ms | 验证门总计 s | 整条链 s |
+|---|---:|---:|---:|---:|---:|
+| 固定 Dense | 8 / 0 | 62.09 | 16.52 | 62.44 | 74.62 |
+| FFT | 4 / 4 | 55.92 | 28.68 | 56.31 | 73.48 |
+| 固定共享 Gram | 0 / 8 | 73.05 | 50.82 | 73.51 | 88.06 |
+| 相对模型加回退 | 4 / 4 | 62.48 | 53.67 | 63.12 | 83.67 |
+
+共用的常驻进程初始化、编译及 Setup 为 388.16 s，未计入各策略。整条链包括初始化适配器、训练、聚合、同步验证和效用评估，不含加载模型、准备数据和离线选路。验证门还包括本机 IPC、注册、序列化和负例检查。四条链各 8 份证明，全部通过，32 次错钥和 32 次错误状态均拒绝。每条链有 1568 字节证明和 608 字节公开见证，合计 2176 字节，仅计算单份验证载荷，不计适配器、密钥、多接收方复制和网络封装。
+
+所有策略逐轮输入摘要、前后状态与损失完全相同。评估 NLL 由 3.653220 依次变为 3.217174、3.124933、3.151606、3.098786，最终 PPL 为 22.171。末轮同输入精确聚合 NLL 为 3.098694，KL 为 2.00×10⁻⁶。不能将训练改善归因于证明策略。
+
+FFT 本次比固定 Dense 少用 6.18 s 生成证明，整条链少用 1.14 s。相同选路的两次自适应运行之间，证明生成相差 6.56 s。作为补充，将同轮同层同一模式的所有实测时间取中位数后回放，Dense、Gram 和两种自适应策略的生成总时间分别为 61.31、75.17 和 57.36 s。自适应命中较快路径 6/8。每个位置所选路径有三次测量，另一条只有一次。固定顺序、单种子和系统噪声使得这些结果只能用于确认闭环可行性，不能推断稳定加速。
+
+[分轮指标](../results/utility/live_rounds.csv) · [证明链记录](../results/utility/live_proofs.csv) · [汇总](../results/utility/live_summary.csv) · [同输入回放](../results/utility/live_matched.csv)
