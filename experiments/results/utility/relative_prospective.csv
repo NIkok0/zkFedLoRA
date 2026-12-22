@@ -1,0 +1,6 @@
+policy,shapes,wins,mean_regret,max_regret,fft_overrides,passes
+arithmetic,3,2,0.015067774053771391,0.045203322161314174,1,1
+fft,3,3,0.0,0.0,0,1
+absolute,3,3,0.0,0.0,0,1
+relative,3,3,0.0,0.0,0,1
+gated,3,3,0.0,0.0,0,1

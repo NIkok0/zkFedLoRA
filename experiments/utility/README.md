@@ -809,3 +809,52 @@ python -m unittest test_cost
 两组 Gram 各赢 4/6 对。逐对删除后 Gram / Dense − 1 分别为 [−12.17%, −4.89%] 和 [−8.01%, +1.22%]，第二组排名敏感。这是样本扰动范围，不是置信区间。四个电路的结构估算与实际密钥中的 A、B、K、Z 和承诺基点长度逐项一致。含热身共 28 份 196 字节证明通过并拒绝错钥。没有重训 TinyStories，没有使用新结果回调权重或修改默认策略。
 
 [结构特征](../results/utility/cost_features.csv) · [留一验证](../results/utility/cost_metrics.csv) · [预先预测](../results/utility/cost_predictions.csv) · [密钥长度](../results/utility/cost_keys.csv) · [原始计时](../results/utility/cost_raw.csv) · [分组](../results/utility/cost_observed.csv) · [前瞻指标](../results/utility/cost_prospective.csv)
+
+### P3.2.19 相对耗时模型与 FFT 回退
+
+[新计时开始前冻结的代码、配置和预测](https://github.com/NIkok0/zkFedLoRA/commit/6432e49dfd0a5e80cccbd86c9d27bdc537ef4a42) 使用 P3.2.15–18 共 19 组历史数据。此前 P3.2.18 的两组前瞻数据已纳入本次训练。新配置均未参与这些联合证明计时。
+
+每个形状只有一条训练样本。输入是 P3.2.18 六维结构特征的 Dense 减共享 Gram 差值，目标为 log(两条路径各自生成中位数之比)，分子为 Dense。训练折内标准化，使用带截距的岭回归，惩罚系数为 1。预测为负选 Dense，为正选共享 Gram。每个外层留一折在其余形状中再次留一，用内层绝对对数误差的 80% 分位数（higher）确定门槛。仅在预测绝对值严格大于门槛且所有内层模型对待测配置给出相同方向时采用模型，否则回退至 P3.2.16 的域规则。该判据只表示经验稳定性，不是统计覆盖保证。
+
+#### 按形状留一验证
+
+| 策略 | 命中 | 平均 Regret | 最大 Regret | 改变 FFT 选择的组数 |
+|---|---:|---:|---:|---:|
+| 乘法数 | 9/19 | 3.00% | 10.12% | 11 |
+| FFT 域 | 18/19 | 0.259% | 4.91% | 0 |
+| 分别预测两臂耗时 | 18/19 | 0.186% | 3.53% | 2 |
+| 直接预测对数比 | 18/19 | 0.259% | 4.91% | 0 |
+| 相对模型加回退 | 18/19 | 0.259% | 4.91% | 0 |
+
+绝对耗时基线按同样的 19 折重新训练。相对模型通过门槛 9 次，回退 10 次，所有路径均与域规则一致。历史反例 64/6/14 仍误选 Gram。选择置信度与是否改变了 FFT 决策应分开报告。
+
+#### 复现
+
+从仓库根目录运行。首次生成的结构与预测可与归档对照。评估脚本读取预先提交的预测，检查配置、结构、预测摘要、实际密钥长度及配对顺序，不使用新耗时重新拟合。
+
+```bash
+export GOMAXPROCS=8 PYTHONPATH="$PWD" OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+D=$(mktemp -d)
+cd experiments/utility
+bash cost.sh "$D/scan" relative
+python relative.py "$D/scan"
+bash holdout.sh "$D/results" relative
+python relative_check.py "$D/results"
+python -m unittest test_relative
+```
+
+#### 前瞻结果
+
+宽度固定为 64，合成种子 339000+j。每组热身一对，正式计时六对，交替先后。耗时比为 Dense / Gram。三组共用的对数差门槛为 0.07245。时间仅含 Groth16 Prove，随机器和负载变化，跨轮不比较绝对秒数。
+
+| 秩 | 客户端 | 预测比 | 实测比 | Dense 中位数 ms | Gram 中位数 ms | 决策 | 所选路径配对胜数 |
+|---|---:|---:|---:|---:|---:|---|---:|
+|4|3|1.695|1.541|2987|1938|模型选 Gram|6/6|
+|8|9|1.029|1.045|7348|7030|回退选 Gram|3/6|
+|6|15|0.755|0.711|10748|15119|模型选 Dense|5/6|
+
+三组平均绝对对数误差 0.05694。42 份证明各 196 字节，全部验真并拒绝错钥，六个实际密钥的结构长度匹配。逐次删除一对计时，第二组 Gram / Dense − 1 范围为 −12.86% 至 +5.78%，排名可反转。另两组排名保持不变。
+
+乘法规则命中 2/3，平均 Regret 1.51%，最大 4.52%。域规则、绝对耗时模型、相对耗时模型和加入回退的相对模型均命中 3/3，平均与最大 Regret 均为零。所有策略都达到平均低于 5%、最大低于 15% 的门槛。历史与前瞻均未观察到相对模型改变域规则决策，也没有观察到回退改变相对模型决策。样本仅覆盖合成电路，不能声称回退带来加速或改善真实训练。保留现有在线配置。
+
+[开发集留一](../results/utility/relative_cv.csv) · [冻结预测](../results/utility/relative_predictions.csv) · [原始计时](../results/utility/relative_raw.csv) · [分组诊断](../results/utility/relative_observed.csv) · [前瞻对照](../results/utility/relative_prospective.csv)
