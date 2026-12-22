@@ -27,11 +27,11 @@ def pairs(shapes):
     return [(s,m) for s in shapes for m in MODES]
 
 
-def structure(rows):
-    if len(set(ALL))!=len(ALL):
+def structure(rows, shapes=ALL):
+    if len(set(shapes))!=len(shapes):
         raise ValueError('overlap')
     table = {}
-    for (s,m),r in zip(pairs(ALL),rows,strict=True):
+    for (s,m),r in zip(pairs(shapes),rows,strict=True):
         if list(r)!=FIELDS or tuple(int(r[k]) for k in FIELDS[:3])!=s or r['mode']!=m:
             raise ValueError('bad structural panel')
         v = {k:int(r[k]) for k in FIELDS[4:]}

@@ -32,13 +32,17 @@ def frozen():
 
 def evaluate(rows,keys):
     table,pred = frozen()
-    for (s,m),r in zip(pairs(FUTURE),keys,strict=True):
+    details,labels = measured(rows,keys,table,FUTURE,CFG['paired_trials'])
+    return details,list(score(table,labels,FUTURE,pred))
+
+
+def measured(rows,keys,table,shapes,n):
+    for (s,m),r in zip(pairs(shapes),keys,strict=True):
         if (list(r)!=KEY or tuple(int(r[k]) for k in KEY[:3])!=s or r['mode']!=m or
             any(int(r[k])!=table[s,m][k] for k in KEY[4:])):
             raise ValueError('actual MSM sizes differ from structural counts')
-    n = CFG['paired_trials']
-    expected = ((s,j,MODES[(j+i)%2]) for s in FUTURE for j in range(n+1) for i in range(2))
-    times = {key:[] for key in pairs(FUTURE)}
+    expected = ((s,j,MODES[(j+i)%2]) for s in shapes for j in range(n+1) for i in range(2))
+    times = {key:[] for key in pairs(shapes)}
     for (s,j,m),r in zip(expected,rows,strict=True):
         if (list(r)!=RAW or tuple(int(r[k]) for k in RAW[:3])!=s or r['mode']!=m or
             int(r['trial'])!=j or int(r['proof_bytes'])!=196 or
@@ -48,25 +52,30 @@ def evaluate(rows,keys):
         if j:
             times[s,m].append(float(r['prove_ms']))
     details = []
-    for s in FUTURE:
+    for s in shapes:
         d,g = (times[s,m] for m in MODES)
         wins = [x<y for x,y in zip(d,g,strict=True)]
         delta = [median(g[:i]+g[i+1:])/median(d[:i]+d[i+1:])-1 for i in range(n)]
         details.append((*s,median(d),median(g),sum(wins),sum(x>y for x,y in zip(d,g)),
                         sum(wins[1::2]),sum(wins[::2]),min(delta),max(delta)))
     labels = {key:median(t) for key,t in times.items()}
-    return details,list(score(table,labels,FUTURE,pred))
+    return details,labels
+
+
+def load_run(folder,plan,shapes):
+    if (folder/'protocol.json').read_bytes()!=plan.read_bytes():
+        raise ValueError('protocol mismatch')
+    rows = [r for s in shapes for r in records(folder/('scale_%d_%d_%d.csv'%s))]
+    keys = []
+    for s,m in pairs(shapes):
+        key, = records(folder/('key_%d_%d_%d_%s.csv'%(*s,m)))
+        keys.append(dict(zip(KEY[:4],(*s,m)),**key))
+    return rows,keys
 
 
 if __name__=='__main__':
     folder = Path(sys.argv[1])
-    if (folder/'protocol.json').read_bytes()!=PLAN.read_bytes():
-        raise ValueError('protocol mismatch')
-    rows = [r for s in FUTURE for r in records(folder/('scale_%d_%d_%d.csv'%s))]
-    keys = []
-    for s,m in pairs(FUTURE):
-        key, = records(folder/('key_%d_%d_%d_%s.csv'%(*s,m)))
-        keys.append(dict(zip(KEY[:4],(*s,m)),**key))
+    rows,keys = load_run(folder,PLAN,FUTURE)
     details,metrics = evaluate(rows,keys)
     save(folder,'cost_raw.csv',RAW,(r.values() for r in rows))
     save(folder,'cost_keys.csv',KEY,(r.values() for r in keys))

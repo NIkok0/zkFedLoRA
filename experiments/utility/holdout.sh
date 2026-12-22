@@ -6,7 +6,7 @@ export SCALE_FOLDER SCALE_HOLDOUT=1 SCALE_ABLATE=0 SCALE_SCREEN=0
 plan=holdout
 case ${2:-holdout} in
   holdout) ;;
-  forecast) plan=forecast; SCALE_HOLDOUT=forecast ;;
+  forecast|relative) plan=$2; SCALE_HOLDOUT=$2 ;;
   disagreement|screen)
     plan=disagreement
     SCALE_HOLDOUT=disagreement

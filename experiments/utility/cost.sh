@@ -4,8 +4,13 @@ COST_FOLDER=$(realpath -m "${1:?new output directory}")
 mkdir -m 700 "$COST_FOLDER"
 export COST_FOLDER
 cd "$(dirname "$0")"
-python -c 'from cost import ALL
+if [[ ${2:-cost} == relative ]]; then
+  python -c 'import json
+for s in json.load(open("relative.json"))["shapes"]: print(*s)' > "$COST_FOLDER/shapes"
+else
+  python -c 'from cost import ALL
 for s in ALL: print(*s)' > "$COST_FOLDER/shapes"
+fi
 cd ../../proof
 while read -r w r SCALE_CLIENTS; do
   export SCALE_CLIENTS

@@ -1,0 +1,4 @@
+width,rank,clients,log_ratio,error_cutoff,stable,use_model,arithmetic,fft,absolute,relative,gated
+64,4,3,0.527594286346452,0.07245104677982087,1,1,shared,shared,shared,shared,shared
+64,8,9,0.028552321038076922,0.07245104677982087,1,0,dense,shared,shared,shared,shared
+64,6,15,-0.2811717668324444,0.07245104677982087,1,1,dense,dense,dense,dense,dense

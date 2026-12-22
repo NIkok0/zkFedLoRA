@@ -1,0 +1,12 @@
+{
+  "study": "P3.2.19",
+  "shapes": [[64,4,3],[64,8,9],[64,6,15]],
+  "synthetic_seed_base": 339000,
+  "warmup": 1,
+  "paired_trials": 6,
+  "primary": "gated",
+  "ridge": 1.0,
+  "error_quantile": 0.8,
+  "strict_mean_limit": 0.05,
+  "strict_max_limit": 0.15
+}

@@ -96,7 +96,7 @@ func TestJointScale(t *testing.T) {
 		}
 		pk, vk, e := groth16.Setup(cs)
 		scaleMust(t, e)
-		if os.Getenv("SCALE_HOLDOUT") == "forecast" {
+		if os.Getenv("SCALE_HOLDOUT") == "forecast" || os.Getenv("SCALE_HOLDOUT") == "relative" {
 			key := pk.(*bn.ProvingKey)
 			committed := 0
 			for _, ck := range key.CommitmentKeys {
@@ -122,6 +122,8 @@ func TestJointScale(t *testing.T) {
 		trials, offset = 6, 2000
 	} else if os.Getenv("SCALE_HOLDOUT") == "forecast" {
 		trials, offset = 6, 3000
+	} else if os.Getenv("SCALE_HOLDOUT") == "relative" {
+		trials, offset = 6, 4000
 	}
 	for j := 0; j <= trials; j++ {
 		a := scaleSample(t, n, j+offset)
