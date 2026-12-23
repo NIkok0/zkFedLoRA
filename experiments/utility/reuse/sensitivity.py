@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 from statistics import median
-from analyze import shape,runtime,audit,cross,admissions
+from amortize import shape,runtime,audit,cross,admissions
 from paired import CAP,ARMS
 from report import save
 

@@ -10,7 +10,7 @@ export PYTHONPATH="$PWD:$PWD/experiments/utility:$PWD/$V"
 python "$D/test_reuse.py"
 python "$V/build.py" /tmp/p324-bin
 python -u "$D/paired.py" "$MODEL_DIR" /tmp/p324-bin /tmp/p324-run
-python "$D/analyze.py" /tmp/p324-run
+python "$D/amortize.py" /tmp/p324-run
 ```
 
 Use the P3.2.21 local TinyStories model and dataset. Keep one writer.
