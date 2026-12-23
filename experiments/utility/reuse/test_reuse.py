@@ -30,5 +30,28 @@ class Padding(unittest.TestCase):
                     self.assertEqual(order(seed,p,n,LAYERS[0]),order(seed,p,n,LAYERS[1])[::-1])
 
 
+class Crossover(unittest.TestCase):
+    def test_boundary(self):
+        from analyze import cross
+        self.assertIsNone(cross(1,0))
+        self.assertIsNone(cross(1,-2))
+        self.assertEqual(cross(10,2),6)
+        self.assertEqual(cross(10,3),4)
+
+    def test_temporary_win(self):
+        from analyze import prefix
+        a=[dict(gen=2000,verify=2)]*24
+        b=[dict(gen=2000+x,verify=2) for x in [3000,3000,-2000,-2000]+[0]*20]
+        self.assertEqual(prefix(a,b,5),(1,25))
+        self.assertEqual(prefix(b,a,5),(None,None))
+
+    def test_lru(self):
+        from analyze import admissions,shape
+        rows=[dict(clients=4,ci=i,co=i) for i in (8,9,10)]
+        table={shape(r):dict(reload_s=5) for r in rows}
+        self.assertEqual(admissions(rows,table,3),(0,0))
+        self.assertEqual(admissions(rows,table,2),(3,15))
+
+
 if __name__=='__main__':
     unittest.main()
