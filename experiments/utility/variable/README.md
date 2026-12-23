@@ -68,3 +68,16 @@ The cache is removed on normal exit. Never commit the binary directory.
 setup.csv records only the first setup per shape. File I/O and subsequent
 reloads are outside the timed prove/verify regions. Summing these regions
 does not measure end-to-end latency.
+
+## Resume after a host change
+
+Run `python "$V/resume.py" "$MODEL_DIR" /tmp/variable-bin /tmp/variable-resume`
+in place of bench.py. Copy completed p323-*.json records to trusted private
+storage outside the host. Restore them in that same output directory before
+restarting. A record is published atomically after both layers verify in all
+four rounds. Incomplete chains restart from their seed. Only run one writer.
+No key material is exported. Checksums and continuity checks detect accidental
+damage, not forgery. Never accept untrusted records as proofs. Resume with
+the same source and runtime. New keys for the same shape count separately
+in setup totals, so check setup.csv before comparing runs across hosts.
+Run test_resume.py to exercise the record validator with synthetic inputs.
