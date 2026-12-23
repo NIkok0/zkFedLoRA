@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 from statistics import median
 from amortize import shape,runtime,audit,cross,admissions
-from paired import CAP,ARMS
+from paired import CAP,ARMS,read
 from report import save
 
 
@@ -25,6 +25,13 @@ def sensitivity(folder):
         for r in rows:
             if r['cache']=='reload' and shape(r) in samples:
                 samples[shape(r)].append(r['acquire_s'])
+        probe=folder/'reload_probe.json'
+        if probe.exists():
+            obj=read(probe)
+            s=tuple(obj['shape'])
+            if s in samples and not samples[s]:
+                assert len(obj['samples'])==3 and min(obj['samples'])>0
+                samples[s]=obj['samples']
         optimistic={k:dict(reload_s=median(v) if v else 0) for k,v in samples.items()}
         unknown={k:dict(reload_s=int(not v)) for k,v in samples.items()}
         for size in range(2,len(samples)+1):

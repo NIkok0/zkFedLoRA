@@ -64,3 +64,25 @@ includes process startup, recompilation and key load. Use each shape's
 median observed reload; missing samples cost zero only in this optimistic
 sensitivity, with the number of such events shown in unmeasured.
 The main thresholds table instead leaves an unmeasurable LRU saving blank.
+
+## Supplemental admission measurement
+
+The exact 11-client 9-to-10 shape is visited only once in this workload.
+After paired timing, run the optional probe below before generating final tables.
+
+```sh
+python "$D/reload_probe.py" /tmp/p324-bin /tmp/p324-run/reload_probe.json
+python "$D/amortize.py" /tmp/p324-run
+python "$D/sensitivity.py" /tmp/p324-run
+```
+
+The probe creates a fresh setup and times three complete worker restarts using
+the run-local key. Only the median admission time replaces a missing reload
+sample. The probe setup and VK do not enter main proof or startup totals.
+Remove the probe JSON in a scratch copy to recover the optimistic zero-cost
+missing-sample sensitivity. With the archived P3.2.23 proofs.csv, run
+`python "$D/compare_baseline.py" /tmp/p324-run /path/to/p323/proofs.csv`.
+To audit GitHub checkpoints without rebuilding, use the two analysis scripts
+on a private copy of experiments/results/utility/reuse. The startup totals
+deduplicate by shape using the first recorded setup. They describe a planned
+deployment with persistent keys even if a future replay spans multiple hosts.

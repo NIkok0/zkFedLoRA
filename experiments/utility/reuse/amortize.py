@@ -87,14 +87,23 @@ def admissions(rows,shapes,capacity):
 
 def summarize(rows,folder):
     shapes={}
+    probe=folder/'reload_probe.json'
+    sample=read(probe) if probe.exists() else None
+    if sample:
+        assert len(sample['samples'])==3 and min(sample['samples'])>0
     for s in sorted(set(map(shape,rows))):
         g=[r for r in rows if shape(r)==s]
         assert len({(r['domain'],r['constraints'],r['mode']) for r in g})==1
         z=g[0]
         ts=[r['acquire_s'] for r in g if r['cache']=='reload']
+        source='paired' if ts else 'unobserved'
+        if not ts and sample and tuple(sample['shape'])==s:
+            assert all(sample['info'][k]==z[k] for k in ('mode','constraints','domain','rank','out'))
+            ts=sample['samples']
+            source='separate probe'
         shapes[s]=dict(clients=s[0],ci=s[1],co=s[2],mode=z['mode'],domain=z['domain'],
                        constraints=z['constraints'],compile_s=z['compile'],setup_s=z['setup'],
-                       keys=len({r['vk'] for r in g}),reload_n=len(ts),reload_s=median(ts) if ts else None)
+                       keys=len({r['vk'] for r in g}),reload_source=source,reload_n=len(ts),reload_s=median(ts) if ts else None)
     save(folder/'shapes.csv',list(shapes.values()))
     summary,paired,thresholds,projections=[],[],[],[]
     for policy in CAP:
