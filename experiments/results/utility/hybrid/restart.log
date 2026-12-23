@@ -1,0 +1,28 @@
+verified 832
+resumed experiments/results/utility/hybrid/34102-svd-1.json
+resumed experiments/results/utility/hybrid/34102-svd-2.json
+resumed experiments/results/utility/hybrid/34102-svd-3.json
+resumed experiments/results/utility/hybrid/34102-svd-4.json
+resumed experiments/results/utility/hybrid/34107-svd-1.json
+resumed experiments/results/utility/hybrid/34107-svd-2.json
+resumed experiments/results/utility/hybrid/34107-svd-3.json
+resumed experiments/results/utility/hybrid/34107-svd-4.json
+resumed experiments/results/utility/hybrid/34108-svd-1.json
+resumed experiments/results/utility/hybrid/34108-svd-2.json
+resumed experiments/results/utility/hybrid/34108-svd-3.json
+resumed experiments/results/utility/hybrid/34108-svd-4.json
+resumed experiments/results/utility/hybrid/34102-dual-1.json
+resumed experiments/results/utility/hybrid/34102-dual-2.json
+resumed experiments/results/utility/hybrid/34102-dual-3.json
+resumed experiments/results/utility/hybrid/34102-dual-4.json
+resumed experiments/results/utility/hybrid/34107-dual-1.json
+ready 11 {'compile': 7.450609042, 'constraints': 856977, 'domain': 1048576, 'mode': 'dense', 'out': 8, 'rank': 8, 'setup': 145.126718477, 'vk': 'f22da30d521cac6419481c701bffeeaeecd151e845e3e77b07ab1ec7112513d1'}
+ready 11 {'compile': 7.687556683, 'constraints': 954769, 'domain': 1048576, 'mode': 'dense', 'out': 9, 'rank': 9, 'setup': 156.218729859, 'vk': '56ec281fc6414b1e309085c90e97aaf3538355f9b7b94774fd87b8ebe624f647'}
+verified experiments/results/utility/hybrid/34107-dual-2.json
+ready 4 {'compile': 2.208040855, 'constraints': 373689, 'domain': 524288, 'mode': 'shared', 'out': 9, 'rank': 9, 'setup': 58.760753257, 'vk': 'e8bbe3cd5a7b6443fa7d038bca4a82392d2474e045ec40916af8b4b9a2572913'}
+verified experiments/results/utility/hybrid/34107-dual-3.json
+verified experiments/results/utility/hybrid/34107-dual-4.json
+verified experiments/results/utility/hybrid/34108-dual-1.json
+verified experiments/results/utility/hybrid/34108-dual-2.json
+verified experiments/results/utility/hybrid/34108-dual-3.json
+verified experiments/results/utility/hybrid/34108-dual-4.json
