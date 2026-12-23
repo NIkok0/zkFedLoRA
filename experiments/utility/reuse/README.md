@@ -50,3 +50,17 @@ not offline re-verification of proof bytes.
   so raw paired cache misses do not represent isolated deployments.
 - Timings are descriptive for these three selected seeds and this host.
   Test variation by seed before extrapolating. No confidence claim.
+
+Run `python "$D/sensitivity.py" /tmp/p324-run` after analysis.
+The prefix model prepays all observed shapes at the start and cycles the
+ordered 34102, 34107, 34108 traces. first_round is the earliest strict
+win. stable_round is the first round after the last tie or loss. first_block
+compares only at multiples of 12 rounds. Blank crossover cells denote no
+finite persistent win. Paired rows remove one seed at a time and rescale
+the other two to 12 rounds while holding the deployment fixed.
+same_shape.csv sets savings on identical shape pairs to zero as a diagnostic.
+cache.csv simulates an isolated LRU after one warmup block. Admission
+includes process startup, recompilation and key load. Use each shape's
+median observed reload; missing samples cost zero only in this optimistic
+sensitivity, with the number of such events shown in unmeasured.
+The main thresholds table instead leaves an unmeasurable LRU saving blank.
