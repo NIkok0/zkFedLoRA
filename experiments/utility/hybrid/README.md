@@ -50,3 +50,16 @@ the saved logical and padded bindings. One writer only. Checkpoints are trusted
 measurement logs with consistency hashes, not standalone proofs. Keys and
 private witnesses are never exported. The host checks zero padding and active
 rank. The circuit proves both aggregation bounds on authorized encoded factors.
+
+## Completed run audit
+
+From the repository root with the PYTHONPATH above, copy the 24 JSON files from
+experiments/results/utility/hybrid to /tmp/p325-run and run results.py and then
+`python "$D/recovery_audit.py" /tmp/p325-run`. No model or Go build is needed for
+the statistics. recovery_audit.py uses the published session boundary after
+34107-dual-1, checks key continuity within each session and reports cold starts
+by session. Use this boundary only for the archived measurements. The deployment
+model charges the first acquisition per shape. The later restart costs remain in
+sessions.csv. setup_events counts the paired arm that triggered creation, not
+the number of keys an independent deployment requires. Empty threshold entries
+mean no finite crossover under the stated repeat model.
