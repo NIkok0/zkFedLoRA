@@ -1,0 +1,52 @@
+# P3.2.24 | Multi-rank reuse and amortization
+
+Base 01ed135c2a150ca5d8b7ac3f118f6473bbb344fc. From the repository root:
+
+```sh
+export GOMAXPROCS=4 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 HF_HUB_OFFLINE=1
+V=experiments/utility/variable
+D=experiments/utility/reuse
+export PYTHONPATH="$PWD:$PWD/experiments/utility:$PWD/$V"
+python "$D/test_reuse.py"
+python "$V/build.py" /tmp/p324-bin
+python -u "$D/paired.py" "$MODEL_DIR" /tmp/p324-bin /tmp/p324-run
+python "$D/analyze.py" /tmp/p324-run
+```
+
+Use the P3.2.21 local TinyStories model and dataset. Keep one writer.
+For recovery restore trusted round JSON files into the run directory.
+Rerunning paired.py replays local training, checks state, factor and
+calibration bindings, then skips completed rounds. Keys are local to
+one run. Never publish the binary directory, salts or raw witnesses.
+Checkpoint digests check file integrity, not cryptographic validity.
+Each record is released only after four successful verifications and
+four altered-state rejections. A JSON archive supports log checks,
+not offline re-verification of proof bytes.
+
+## Design fixed before comparison
+
+- Three failed seeds (34102, 34107, 34108) with the original windows,
+  4/11/4/11 clients and two layers. Use both P3.2.23 adaptive trajectories.
+  With dual choose capacity 9, with svd choose capacity 10. No retraining
+  at fixed capacity. Compare only within a trajectory.
+- One exact-shape and one capacity proof for each layer, using identical
+  Q16 products, sketch, commitment and limits (0.002 each). Reverse which
+  arm runs first across the two layers of every round. Hold the backend
+  fixed (shared Gram at 4, dense at 11). Reuse identical keys across arms.
+- The host appends zero rows to A and zero columns to B and authenticates
+  both active and encoded dimensions in the state. The circuit proves
+  the aggregation bounds on authorized capacity factors. It does not
+  independently enforce padding zeros or prove minimal rank.
+- Main cost model for each policy and arm: pay compile + Groth16 setup
+  once per unique circuit shape, then accumulate Prove + Verify over
+  identical 12-round workload repetitions. One repetition comprises
+  three independent four-round chains. Report first cheaper integer
+  repetition and prefix sensitivity. Projected repetitions are not
+  additional measured rounds. Treat an adverse or zero marginal saving
+  as no finite crossover when startup is higher.
+- Disk I/O, worker admission, host training and IPC are excluded from
+  this resident-key model. Report a separate sensitivity for a three-worker
+  LRU using measured admission latencies. The paired run shares a cache,
+  so raw paired cache misses do not represent isolated deployments.
+- Timings are descriptive for these three selected seeds and this host.
+  Test variation by seed before extrapolating. No confidence claim.
