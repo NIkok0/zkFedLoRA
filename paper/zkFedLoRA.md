@@ -80,3 +80,22 @@ A larger circuit can represent a smaller adapter by padding its factors with zer
 - [Matched numerical ablation protocol](../experiments/utility/ablation/README.md)
 
 Before submission, complete the related-work comparison, formal statement and range arguments, and external reproducibility review. No priority claim is made in this draft.
+
+## 4. Matched ablation on TinyStories-1M
+
+We fixed twelve initializations before evaluation and replaced none. Each ran four rounds with 4, 11, 4 and 11 clients. We used disjoint training stories across seeds, with 64 separate calibration windows and 64 shared test windows. Each window supplied eight next-token targets. Every fixed-rank candidate was evaluated, including those that failed a bound. Each round passed only if both projections met both tolerances.
+
+|Selection rule|Passing rounds|Seeds with a violation|Mean KL|Mean absolute NLL gap|
+|---|---:|---:|---:|---:|
+|Parameter, rank 8|42/48|5/12|0.00001572|0.0004081|
+|Activation, rank 8|43/48|4/12|0.00000287|0.0001099|
+|Joint, rank 8|47/48|1/12|0.00000572|0.0002472|
+|Joint, adaptive|48/48|0/12|0.00000560|0.0002496|
+
+The two single-objective rules exposed different violations. In five rounds the parameter optimum met its own bound while exceeding the activation tolerance. In five rounds the activation optimum met its own bound while exceeding the parameter tolerance. The fixed-rank joint candidate failed in one round. Increasing the value projection rank from eight to nine restored feasibility, and the next three rounds returned to rank eight.
+
+We averaged the four one-step effects within each seed and applied two-sided paired sign tests with Holm correction across four comparisons. Relative to the parameter rule, the fixed-rank joint rule had smaller KL for all twelve seeds and a smaller absolute NLL gap for ten (adjusted p = 0.00195 and 0.03857). The activation rule had smaller values than the fixed-rank joint rule for both metrics on all twelve seeds (both adjusted p = 0.00195). The strongest evidence for the joint criterion is therefore its compliance with both tolerances. The activation-only rule tracked the reference predictions most closely on this test set.
+
+These numerical outcomes concern immediate predictions on a shared adaptive trajectory. Each seed uses the same evaluation windows. The statistical comparisons are conditional on this evaluation set and do not test transfer to other corpora or model sizes. One observed rank increase provides limited evidence about the frequency of successful recovery. This ablation did not generate new proofs.
+
+[Results, checkpoints and reproducibility notes](../experiments/results/utility/ablation/README.md)
