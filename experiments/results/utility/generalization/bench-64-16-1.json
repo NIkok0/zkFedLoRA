@@ -1,0 +1,1 @@
+{"capacity":1,"clients":16,"compile":0.683167304,"constraints":138143,"domain":262144,"setup":28.197530933,"trials":[{"ok":true,"prove":2.327233114,"rank":1,"trial":-1,"verify":0.005284745},{"ok":true,"prove":3.433210281,"rank":1,"trial":0,"verify":0.002862219},{"ok":true,"prove":2.934171819,"rank":1,"trial":1,"verify":0.001909998}],"width":64}
