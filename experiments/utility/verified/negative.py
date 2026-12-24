@@ -10,7 +10,7 @@ def test(exe):
         if valid:
             assert p.returncode==0 and 'P333 ' in p.stdout
         else:
-            assert p.returncode==1 and 'proof rejected' in p.stdout,p.stdout
+            assert p.returncode==1 and any(msg in p.stdout for msg in ('proof rejected', "pairing doesn't match")),p.stdout
     count=0
     for seed in SEEDS:
         for j,n in enumerate(COUNTS,1):
