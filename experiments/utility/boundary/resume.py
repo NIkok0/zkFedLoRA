@@ -19,7 +19,9 @@ def sweep(dst,limit):
 
     def scheduling_key(shape):
         total, gap = cost(shape)
-        return priority.get(shape, 2), total > limit, gap, total
+        if total > limit:
+            return priority.get(shape, 2), 1, total, gap
+        return priority.get(shape, 2), 0, gap, total
 
     for s in sorted(set(GRID) - seen, key=scheduling_key):
         if cost(s)[0]<=limit:
