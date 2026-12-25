@@ -9,3 +9,37 @@
 ## 联邦超参数冻结
 
 在正式证明前用 b64 与 neo 的首个种子检查数值流程。按 token 均值更新时 b64 第二轮 out_proj 的量化残差为零。正式统一以窗口内 token 交叉熵之和做 SGD，梯度全局范数上限 0.25，步长 0.05，每步重新量化到 Q16。记录精确均值相对起始更新的范数和两个客户端的乘积差，报告零值。所有种子保留。该预检种子不视为独立盲测。每层在 17 次加权投影后选两项误差较大值最小的候选。字节模型使用 32 个预测位置，GPT-Neo 使用 8 个，按模型内配对。数据来自校验过的本地文件。
+
+## 复验与运行
+
+从仓库根目录启动。使用 Go 1.26.8 和 proof/go.mod 的依赖。build.py 复用 P3.3.3 工作进程，通过 Go overlay 选择宽度、秩 2、两个客户端和指定后端。两个后端绑定相同公开状态、候选及校准承诺，私有见证只走本地管道。验证密钥应由可信来源固定，不接受任意提交者提供的替代密钥。
+
+仅复验公开证明与重算表格需要 Go、Python 标准库及本分支已保存的 JSON。无需模型、证明密钥或重新 Setup。
+
+```bash
+set -e
+D=experiments/utility/transfer
+B=$(mktemp -d)
+export GOMAXPROCS=4
+python "$D/build.py" "$B"
+python "$D/paired.py" "$B" check
+python "$D/report.py"
+```
+
+完整复现请另用独立副本和空的 experiments/results/utility/transfer 目录。T 指向有 tiny-stories-1m 的本地资源目录，沿用 P3.3.2 模型与语料。Python 3.12.16、torch 2.10.0+cpu、NumPy 2.3.5、Transformers 4.57.6。基座训练使用两个 CPU 线程，后续训练使用一个。建议同型号机器复现，浮点计算跨平台可能不逐位相同。模型权重及优化器状态每 32 步写入本地 CACHE334，GitHub 保存训练代码、轨迹与权重摘要。请勿提交模型缓存、盐或客户端原始因子。
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
+export CACHE334="$B/base"
+python "$D/test_transfer.py"
+python "$D/models.py"
+python -u "$D/paired.py" "$B" train
+python "$D/paired.py" "$B" check
+python "$D/report.py"
+```
+
+中断续跑时复用原缓存和结果目录。训练入口重算先前轮次的候选与输入摘要，并用已归档密钥逐份复验已完成轮次。仅缺失轮次启动新的证明。脚本需要启用 Python 断言。只在两个后端的两层均通过后推进，失败候选单独留档。公开验证检查聚合关系与证明链接，不能独立认证本地训练、数据来源或算法最优性。
+
+## 数据划分与解释
+
+固定种子 33400 打乱长度足够且去重的故事，字节模型使用顺序位置 256–2303 训练，0–63 评估基座，0–15 评估适配器，64–79 校准。联邦客户端使用 128–151，三个种子互不重叠。预训练对照使用相同故事编号和自身分词器，不验证其原始预训练语料是否包含同一故事。三种字节模型使用相同基座数据，共 65,536 个预测位置。每种宽度只有一个基座初始化，三次 LoRA 初始化不能视作三次独立基座训练。生成时间按同一模型同一种子累计后，计算共享 Gram 与 Dense 比值的几何均值。证明、序列化、通信和宿主校验分别处理，生成和验证栏仅计对应函数调用。
