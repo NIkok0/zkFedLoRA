@@ -1,0 +1,27 @@
+"""Resume a width/rank/client sweep serially, prioritizing crossover measurements."""
+import sys,os
+from pathlib import Path
+from run import GRID,MODES,load,paired,run
+from report import evidence,report
+
+def sweep(dst,limit):
+    os.environ.update(GOMAXPROCS='4',GOMEMLIMIT='6000MiB')
+    run(dst,'scan',GRID)
+    report()
+    for n in (10,11):
+        paired(dst,(64,8,n))
+        report()
+    seen={(x['width'],x['rank'],x['clients']) for x in evidence()}
+    def cost(s):
+        a,b=[load(s,m)['constraints'] for m in MODES]
+        return a+b,abs(a-b)/max(a,b)
+    for s in sorted(set(GRID)-seen,key=lambda s: (cost(s)[0]>limit,cost(s)[1],cost(s)[0])):
+        if cost(s)[0]<=limit:
+            paired(dst,s)
+        else:
+            run(dst,'prove',[s])
+        report()
+
+if __name__=='__main__':
+    if not __debug__:raise RuntimeError('enable assertions')
+    sweep(Path(sys.argv[1]).resolve(),int(sys.argv[2]) if len(sys.argv)>2 else 3200000)
