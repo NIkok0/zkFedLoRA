@@ -15,7 +15,13 @@ def sweep(dst,limit):
     def cost(s):
         a,b=[load(s,m)['constraints'] for m in MODES]
         return a+b,abs(a-b)/max(a,b)
-    for s in sorted(set(GRID)-seen,key=lambda s: (cost(s)[0]>limit,cost(s)[1],cost(s)[0])):
+    priority = {(128, 8, 8): 0, (128, 8, 16): 1}
+
+    def scheduling_key(shape):
+        total, gap = cost(shape)
+        return priority.get(shape, 2), total > limit, gap, total
+
+    for s in sorted(set(GRID) - seen, key=scheduling_key):
         if cost(s)[0]<=limit:
             paired(dst,s)
         else:
