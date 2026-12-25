@@ -2,13 +2,13 @@ width,rank,clients,timing,dense_constraints,dense_domain,shared_constraints,shar
 64,2,2,trials.csv,107202,131072,51205,65536,shared,shared
 64,2,4,pending,142436,262144,76795,131072,shared,shared
 64,2,8,pending,212924,262144,134620,262144,shared,tie
-64,2,16,pending,353880,524288,276746,524288,shared,tie
+64,2,16,paired-64-2-16.csv,353880,524288,276746,524288,shared,tie
 64,4,2,joint_scale.csv,156096,262144,86461,131072,shared,shared
 64,4,4,pending,223926,262144,143836,262144,shared,tie
 64,4,8,holdout_raw.csv,359606,524288,285103,524288,shared,tie
 64,4,16,joint_scale.csv,630946,1048576,673606,1048576,dense,tie
 64,8,2,pending,255000,262144,172995,262144,shared,tie
-64,8,4,pending,388766,524288,321180,524288,shared,tie
+64,8,4,paired-64-8-4.csv,388766,524288,321180,524288,shared,tie
 64,8,8,joint_scale.csv,656318,1048576,723560,1048576,dense,tie
 64,8,16,paired-64-8-16.csv,1191402,2097152,1952257,2097152,dense,tie
 128,2,2,trials.csv,331893,524288,96782,131072,shared,shared
