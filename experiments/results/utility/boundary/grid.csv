@@ -22,7 +22,7 @@ width,rank,clients,timing,dense_constraints,dense_domain,shared_constraints,shar
 128,8,2,paired-128-8-2.csv,774945,1048576,337570,524288,shared,shared
 128,8,4,paired-128-8-4.csv,1170919,2097152,626107,1048576,shared,shared
 128,8,8,separate,1962863,2097152,1407471,2097152,shared,tie
-128,8,16,pending,3546747,4194304,3787368,4194304,dense,tie
+128,8,16,separate,3546747,4194304,3787368,4194304,dense,tie
 256,2,2,trials.csv,1151111,2097152,189047,262144,shared,shared
 256,2,4,pending,1481493,2097152,283226,524288,shared,shared
 256,2,8,paired-256-2-8.csv,2142253,4194304,496634,524288,shared,shared
