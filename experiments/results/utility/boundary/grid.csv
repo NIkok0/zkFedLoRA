@@ -33,5 +33,5 @@ width,rank,clients,timing,dense_constraints,dense_domain,shared_constraints,shar
 256,4,16,separate,6249525,8388608,2564870,4194304,shared,shared
 256,8,2,separate,2625923,4194304,666715,1048576,shared,shared
 256,8,4,separate,3939513,4194304,1235940,2097152,shared,shared
-256,8,8,pending,6566690,8388608,2775289,4194304,shared,shared
+256,8,8,separate,6566690,8388608,2775289,4194304,shared,shared
 256,8,16,pending,11821038,16777216,7457587,8388608,shared,shared
