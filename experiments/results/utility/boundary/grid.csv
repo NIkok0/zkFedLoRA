@@ -1,13 +1,13 @@
 width,rank,clients,timing,dense_constraints,dense_domain,shared_constraints,shared_domain,constraints_choice,domain_choice
 64,2,2,trials.csv,107202,131072,51205,65536,shared,shared
-64,2,4,pending,142436,262144,76795,131072,shared,shared
-64,2,8,pending,212924,262144,134620,262144,shared,tie
+64,2,4,paired-64-2-4.csv,142436,262144,76795,131072,shared,shared
+64,2,8,paired-64-2-8.csv,212924,262144,134620,262144,shared,tie
 64,2,16,paired-64-2-16.csv,353880,524288,276746,524288,shared,tie
 64,4,2,joint_scale.csv,156096,262144,86461,131072,shared,shared
-64,4,4,pending,223926,262144,143836,262144,shared,tie
+64,4,4,paired-64-4-4.csv,223926,262144,143836,262144,shared,tie
 64,4,8,holdout_raw.csv,359606,524288,285103,524288,shared,tie
 64,4,16,joint_scale.csv,630946,1048576,673606,1048576,dense,tie
-64,8,2,pending,255000,262144,172995,262144,shared,tie
+64,8,2,paired-64-8-2.csv,255000,262144,172995,262144,shared,tie
 64,8,4,paired-64-8-4.csv,388766,524288,321180,524288,shared,tie
 64,8,8,joint_scale.csv,656318,1048576,723560,1048576,dense,tie
 64,8,16,paired-64-8-16.csv,1191402,2097152,1952257,2097152,dense,tie
@@ -18,7 +18,7 @@ width,rank,clients,timing,dense_constraints,dense_domain,shared_constraints,shar
 128,4,2,joint_scale.csv,479949,524288,167840,262144,shared,shared
 128,4,4,pending,679259,1048576,279383,524288,shared,shared
 128,4,8,pending,1077875,2097152,553538,1048576,shared,shared
-128,4,16,pending,1875103,2097152,1306137,2097152,shared,tie
+128,4,16,paired-128-4-16.csv,1875103,2097152,1306137,2097152,shared,tie
 128,8,2,pending,774945,1048576,337570,524288,shared,shared
 128,8,4,pending,1170919,2097152,626107,1048576,shared,shared
 128,8,8,pending,1962863,2097152,1407471,2097152,shared,tie
