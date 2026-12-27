@@ -1,0 +1,114 @@
+# 实验依据与结论边界
+
+[写作梳理](README.md) · [章节大纲](outline.md) · [数据快照 4cfce52](https://github.com/NIkok0/zkFedLoRA/tree/4cfce52c83b0438c29e9132f9d91d6c1e06e67dc/experiments/results/utility)
+
+以下按论文要回答的问题整理。参数误差、激活误差上限均为 **1/500**。通过、验真、加速分别对应候选、证明和计时，三种计数分开报告。
+
+## 1. 双误差改变了什么选择？（P3.3.2）
+
+[逐轮原始表](../../experiments/results/utility/ablation/rounds.csv) · [汇总](../../experiments/results/utility/ablation/summary.csv) · [统计检验](../../experiments/results/utility/ablation/tests.csv) · [窗口](../../experiments/results/utility/ablation/windows.csv) · [搜索实现](../../experiments/utility/ablation/study.py)
+
+TinyStories-1M 的 12 个未筛选种子 33201–33212 各 4 轮，客户端数依次为 4、11、4、11。每轮核对最后一个注意力层的 `out_proj` 与 `v_proj`。两个投影各自的两项误差均达标才算通过一轮。下表中的单项达标按轮统计。
+
+| 选择规则 | 两项通过 | 仅参数达标 | 仅激活达标 | 两项均未达标 | 平均 KL | 平均绝对 NLL 差 |
+|---|---:|---:|---:|---:|---:|---:|
+| 参数优先，秩 8 | 42/48 | 5 | 0 | 1 | 1.572e-5 | 0.0004081 |
+| 激活优先，秩 8 | 43/48 | 0 | 5 | 0 | **2.875e-6** | **0.0001099** |
+| 联合选择，秩 8 | 47/48 | 0 | 0 | 1 | 5.720e-6 | 0.0002472 |
+| 联合选择，自适应 | **48/48** | 0 | 0 | 0 | 5.603e-6 | 0.0002496 |
+
+- **固定秩的贡献。** 相对参数优先和激活优先，秩 8 联合选择通过的轮数分别净增 5 和 4。只看自适应最终通过率，会混淆换候选和增加秩的作用。
+- **唯一升秩案例。** [33209 第一轮](../../experiments/results/utility/ablation/33209.json) 的 `v_proj` 在秩 8 时两项误差为 0.00204628、0.00204500，秩 9 时为 0.00102674、0.00080034。下一轮回到 8。一次恢复支持可行性示例，无法估计总体恢复率。
+- **模型效用。** KL 方向为精确参照分布到候选分布。失败候选也纳入评价。先按种子平均四轮，再做双侧配对符号检验并对四项预设比较做 Holm 校正。固定秩联合选择相对参数优先的 KL 和绝对 NLL 差分别在 12/12、10/12 个种子更低，校正后 $p$ 为 0.00195、0.03857。相对激活优先，两项均为 0/12 个种子更低。检验只针对效用。
+- **限制。** 只有自适应候选推进训练，其余结果是相同输入上的单步反事实。各种子共用 64 个校准窗口及另外 64 个测试窗口。不能据此比较四种策略各自训练到收敛的表现。
+
+## 2. 这些候选进入真实证明后能否验真？（P3.3.3）
+
+[逐证明索引](../../experiments/results/utility/verified/proofs.csv) · [逐链摘要](../../experiments/results/utility/verified/chains.csv) · [计时](../../experiments/results/utility/verified/summary.csv) · [公开复验方式](../../experiments/utility/verified/README.md) · [负例](../../experiments/utility/verified/negative.py)
+
+复用上一节的 12 条轨迹并重放训练。每轮生成两份 BN254 Groth16 证明，两个投影均验真才安装更新。归档记录为 **96/96** 份通过，并在独立进程中完成序列化后的复验。两个进程使用同一套 gnark 实现。
+
+| 客户端 | 电路，容量均为 9 | 份数 | 约束数 | FFT 域大小 | 平均生成 | 平均验证 |
+|---:|---|---:|---:|---:|---:|---:|
+| 4 | 共享 Gram | 48 | 373,689 | 524,288 | 5.001 s | 3.423 ms |
+| 11 | Dense | 48 | 954,769 | 1,048,576 | 11.436 s | 3.277 ms |
+
+两组共编译 6.785 秒、Setup 224.317 秒、生成 789.008 秒、首次正确验证 0.322 秒。平均验证 **3.350 ms/份**。单份序列化证明 196 B、公开输入 76 B，未计密钥、完整授权元数据和 JSON。生成与验证时间不含训练、进程通信、序列化、复验及负例。
+
+- 秩变化记录为 94 次 8→8、1 次 [8→9](../../experiments/results/utility/verified/33209-1.json)、1 次 [9→8](../../experiments/results/utility/verified/33209-2.json)。容量与实际秩分列。电路没有证明所选秩最小。
+- [归档报告](../../experiments/results/utility/verified/README.md)记录错误轮次状态、错误度量承诺、错误验证密钥和替换同轮另一投影的候选摘要各遭拒绝 96 次。
+- 这组实验的客户端数与后端同时变化。比较后端速度使用下一节相同输入的对照。数值消融与证明重放共享相同的 48 轮，不能合并成 96 个不同训练轮次。
+
+## 3. 宽度增大后，保留低秩结构能省多少？（P3.3.4）
+
+[模型与数据说明](../../experiments/results/utility/transfer/README.md) · [输入配对](../../experiments/results/utility/transfer/pairs.csv) · [计时](../../experiments/results/utility/transfer/timing.csv) · [汇总](../../experiments/results/utility/transfer/summary.csv)
+
+固定两个等权客户端、秩 2。每个模型 3 个 LoRA 种子，每种子 2 轮、每轮 2 个投影。每个投影对同一输入各跑一次 Dense 和共享 Gram，共 48 对、96 份证明。下表先在每个种子内累计 4 份证明的生成时间，秒数取三个种子的算术均值，加速倍数取三个种子各自 **Dense 总时间 / Gram 总时间** 的几何均值。
+
+| 基座 | 宽度 | Dense 秒/种子 | 共享 Gram 秒/种子 | 生成加速 | Gram 更快 |
+|---|---:|---:|---:|---:|---:|
+| GPT-Neo TinyStories-1M | 64 | 11.68 | 6.04 | 1.96× | 12/12 |
+| 字节模型 b64 | 64 | 12.93 | 8.48 | 1.54× | 12/12 |
+| 字节模型 b128 | 128 | 29.69 | 12.76 | 2.33× | 12/12 |
+| 字节模型 b256 | 256 | 95.59 | 22.21 | 4.27× | 12/12 |
+
+宽度趋势只比较同架构的三个字节模型。每个宽度只训练一个基座，各自从头训练 256 步。最大的 b256 约 1,276 万参数。三次 LoRA 初始化不能替代多次独立预训练。该组误差远低于阈值，不能推算边界附近的升秩需求。b256 的单份平均验证时间为 Dense 4.90 ms、Gram 5.43 ms，生成加速不能直接当作验证加速。
+
+## 4. 共享 Gram 在哪里失去优势？（P3.3.5，阶段性）
+
+[网格](../../experiments/results/utility/boundary/grid.csv) · [分批实测](../../experiments/results/utility/boundary/measured.csv) · [来源与中断记录](../../experiments/results/utility/boundary/README.md) · [汇总程序](../../experiments/utility/boundary/report.py)
+
+三种宽度 × 三种秩 × 四种客户端数。36 组均有结构扫描，35 组有双路径真实计时，其中 27 组新增、8 组历史复用。排除 1 组跨环境数据后有 **34 组**可报告时间比。新增合成输入与历史训练输入分批保留。宽度 64、128、256 中秩 2 且客户端数为 2 的三个历史点来自上一节的字节模型，不能重复计为新增实验。
+
+为便于看出交叉，表中使用 $\rho=\operatorname{median}(t_{\mathrm{Gram}})/\operatorname{median}(t_{\mathrm{Dense}})$。**越小越有利于 Gram**。与上一节的加速倍数方向、归并方式均不同。H 代表历史复用，S 代表分臂串行计时，其他数值来自新增交替计时。
+
+| 宽度 | 秩 | 2 客户端 | 4 客户端 | 8 客户端 | 16 客户端 |
+|---:|---:|---:|---:|---:|---:|
+| 64 | 2 | 0.645 H | 0.722 | 0.817 | 0.856 |
+| 64 | 4 | 0.605 H | 0.813 | 0.838 H | 0.990 H |
+| 64 | 8 | 0.791 | 0.895 | 0.990 H | **1.128** |
+| 128 | 2 | 0.457 H | 0.453 | 0.457 | 0.575 |
+| 128 | 4 | 0.510 H | 0.627 | 0.558 | 0.816 |
+| 128 | 8 | 0.534 | 0.683 | 0.670 S | 跨机 |
+| 256 | 2 | 0.201 H | 0.333 | 0.260 | 0.394 S |
+| 256 | 4 | 0.288 | 0.301 | 0.514 S | 0.337 S |
+| 256 | 8 | 0.343 S | 0.390 S | 0.392 S | 缺 Dense |
+
+按 0.95 至 1.05 的描述性区间，有 31 组 Gram 领先、2 组接近、1 组 Dense 领先。不同形状不构成按真实工作负载采样的分布。分臂计时可能受先后顺序和负载影响。
+
+### 图 1b 取数与解读
+
+只取宽度 64、秩 8、同一形状内两路径交替测量的 `paired-*.csv`。去掉每条路径第 0 次预热，保留四对正式计时。同一形状的其他历史批次不混入。
+
+| 客户端（链接到原始记录） | Dense 中位数 s | Gram 中位数 s | 时间比 | Gram 更快的次数 |
+|---|---:|---:|---:|---:|
+| [2](../../experiments/results/utility/boundary/paired-64-8-2.csv) | 3.155 | 2.496 | 0.7909 | 4/4 |
+| [4](../../experiments/results/utility/boundary/paired-64-8-4.csv) | 5.175 | 4.632 | 0.8951 | 4/4 |
+| [10，补测](../../experiments/results/utility/boundary/paired-64-8-10.csv) | 8.865 | 8.855 | 0.9989 | 1/4 |
+| [11，补测](../../experiments/results/utility/boundary/paired-64-8-11.csv) | 10.235 | 13.077 | 1.2777 | 0/4 |
+| [16](../../experiments/results/utility/boundary/paired-64-8-16.csv) | 13.322 | 15.024 | 1.1278 | 0/4 |
+
+10 客户端时两组中位数只差约 10 ms，逐对比较却只有一次 Gram 更快。11 客户端时，Gram 域由 $2^{20}$ 升至 $2^{21}$，Dense 仍为 $2^{20}$。16 客户端时二者同为 $2^{21}$，Dense 仍更快。可将 10 到 11 描述为这组补测从近似持平到 Dense 领先的变化，不能推断普适的整数切换点或单一成因。
+
+### 待补齐的两处
+
+- [128 × 8 × 16](../../experiments/results/utility/boundary/README.md) 已有双路径计时，来自不同执行环境，仅作覆盖记录。
+- 256 × 8 × 16 只有[共享 Gram 记录](../../experiments/results/utility/boundary/prove-256-8-16-shared.json)。Dense 遭 SIGKILL，不能用约束数估算替代实测或将缺测记为落败。
+- 按[同机串行复测说明](../../experiments/utility/boundary/README.md)另存新批次，复测后再更新本表及图 6。网格外补测不增加主网格分母。
+
+## 5. 哪些实验适合附录？
+
+| 材料 | 可写入的结果 | 不能省略的限制 |
+|---|---|---|
+| [P3.3.1 历史选路复核](../../experiments/results/utility/paper/contrasts.csv) | FFT 选路相对固定 Gram 的生成节省 22.61%，校正后 $p=0.03125$。相对 Dense 为 7.98%，校正后 $p=0.28906$。 | [8 条轨迹中更换过 3 个初始化](../../experiments/results/utility/paper/README.md)，与未筛选样本隔离。整链耗时另报。 |
+| [容量摊销复核](../../experiments/results/utility/paper/README.md) | SVD 轨迹部署容量 9/10，在重复负载的 240 轮估算中节省 5.22%。双误差重构轨迹的 8/9 方案反而增加 7.51% 成本。 | 12 轮负载复制 20 次的推算，未实跑 240 轮。两种轨迹不能直接作算法优劣对照。 |
+| [P3.2.28 负载漂移](../../experiments/results/utility/tail/README.md) | 稳健策略平均 Regret 0.61%、最大 7.16%。 | 合成工作负载。5,000 次重采样中联合达标率 82.12%，低于预设 95%，联合验收未通过。 |
+
+## 6. 交稿前的核对项
+
+- [ ] 为相关工作表逐格补论文出处，标明每个系统证明的对象及假设。
+- [ ] 对照[授权](../../proof/aggregation_error.go)、[校准承诺](../../proof/activation_commit.go)与[双误差电路](../../proof/activation.go)，完成位宽、溢出排除与条件性安全论证。
+- [ ] 对照[闭环代码](../../experiments/utility/verified/loop.py)说明宿主与电路各自检查的字段，在独立环境完成公开复验和复现记录。
+- [ ] 取得两组同机数据后重算覆盖数、分批比值及图 6。逐项确认摘要、正文、图注使用的是同一数据版本。
+
+图 1 草案可从仓库根目录运行 `python paper/writing/figures/motivation.py` 重建，依赖 Matplotlib。制图只读上述 CSV，不触发训练或证明生成。
