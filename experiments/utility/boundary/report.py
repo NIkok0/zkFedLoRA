@@ -1,75 +1,148 @@
-"""Within-batch pair medians. No timing inference from domain or solver."""
-from run import GRID,MODES,R,load,path
+"""Recompute P3.3.5 from validated trials. Keep execution batches independent."""
+from collections import defaultdict
+import csv
+import json
+from pathlib import Path
 from statistics import median
-import csv,collections,json
-def read(f):
-    with f.open() as h:return list(csv.DictReader(h))
-def save(f,rows):
-    if not rows:return
-    with (R/f).open('w') as h:
-        w=csv.DictWriter(h,fieldnames=list(rows[0]),lineterminator='\n')
-        w.writeheader()
-        w.writerows(rows)
+from tempfile import NamedTemporaryFile
+
+from run import GRID, MODES, R, exclusive, load, path, validate_paired, validate_trial
+
+HISTORY = ('joint_scale.csv', 'holdout_raw.csv', 'cost_raw.csv',
+           'relative_raw.csv', 'disagreement_raw.csv', 'transfer/trials.csv')
+# These arms were completed across environment restarts. Preserve the medians.
+CROSS_HOST = {(128, 8, 16), (256, 8, 16)}
+
+
+def save(name, rows):
+    if not rows:
+        raise ValueError(f'No rows for {name}')
+    with NamedTemporaryFile('w', dir=R, delete=False) as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]), lineterminator='\n')
+        writer.writeheader()
+        writer.writerows(rows)
+    Path(handle.name).replace(R / name)
+
+
+def add(data, shape, source, trial, mode, record):
+    validate_trial(record)
+    group = data[shape, source]
+    if (mode, trial) in group:
+        raise ValueError(f'Duplicate trial in {source}: {shape}, {mode}, {trial}')
+    group[mode, trial] = record
+
+
+def history(data):
+    for name in HISTORY:
+        file = R.parent / name
+        with file.open() as handle:
+            for row in csv.DictReader(handle):
+                width, mode = int(row['width']), row['mode']
+                if mode not in MODES:
+                    continue
+                if file.name == 'trials.csv':
+                    if row['model'] != f'b{width}':
+                        continue
+                    shape = width, 2, 2
+                    trial = row['seed'], row['round'], row['layer']
+                    row['prove_ms'] = row['gen_ms']
+                else:
+                    shape = width, int(row['rank']), int(row['clients'])
+                    trial = int(row['trial'])
+                    if trial == 0 or shape[1] not in (2, 4, 8):
+                        continue
+                add(data, shape, file.name, trial, mode, row)
+
+
+def separate(data, folder, source, expected=None):
+    groups = defaultdict(dict)
+    for file in sorted(folder.glob('prove-*.json')):
+        _, width, rank, clients, mode = file.stem.split('-')
+        shape = int(width), int(rank), int(clients)
+        if mode not in MODES or (expected is not None and expected != shape):
+            raise ValueError(f'{file}: unexpected shape or mode')
+        groups[shape][mode] = load(shape, mode, 'prove', folder)
+    for shape, arms in groups.items():
+        if len(arms) < 2:
+            continue
+        for mode, arm in arms.items():
+            for trial in arm['trials'][1:]:
+                add(data, shape, source, trial['trial'], mode, {**arm, **trial})
+
+
+def summarize(shape, source, items):
+    trials = {trial for _, trial in items}
+    if len(items) != 2 * len(trials) or len(trials) < 4:
+        raise ValueError(f'{source}: incomplete pairs for {shape}')
+    row = dict(width=shape[0], rank=shape[1], clients=shape[2], grid=int(shape in GRID),
+               source=source, pairs=len(trials))
+    for mode in MODES:
+        arm = [items[mode, j] for j in trials]
+        if path(shape, mode).exists():
+            scan = load(shape, mode)
+            if any(int(x[k]) != scan[k] for x in arm for k in ('constraints', 'domain')):
+                raise ValueError(f'{source}: circuit differs from scan for {shape}, {mode}')
+        for metric in ('prove_ms', 'verify_ms'):
+            row[f'{mode}_{metric}'] = median(float(x[metric]) for x in arm)
+    if source == 'separate' and shape in CROSS_HOST:
+        row.update(shared_wins='', ratio='', winner='', band='cross_host')
+    else:
+        ratio = row['shared_prove_ms'] / row['dense_prove_ms']
+        wins = sum(float(items['shared', j]['prove_ms']) < float(items['dense', j]['prove_ms'])
+                   for j in trials)
+        row.update(shared_wins=wins, ratio=ratio,
+                   winner='shared' if ratio < 1 else 'dense' if ratio > 1 else 'tie',
+                   band='shared' if ratio < .95 else 'dense' if ratio > 1.05 else 'close')
+    return row
+
+
 def evidence():
-    data=collections.defaultdict(dict)
-    files=[R.parent/f for f in ['joint_scale.csv','holdout_raw.csv','cost_raw.csv','relative_raw.csv','disagreement_raw.csv','transfer/trials.csv']]
-    files+=sorted(R.glob('paired-*.csv'))
-    def add(s,src,j,m,x):
-        assert (m,j) not in data[s,src]
-        assert min(float(x[k]) for k in ['prove_ms','verify_ms','proof_bytes'])>0
-        data[s,src][m,j]=x
-    for f in files:
-        for x in read(f):
-            w=int(x['width']);m=x['mode']
-            if m not in MODES:continue
-            if f.name=='trials.csv':
-                if x['model']!='b'+str(w):continue
-                s=w,2,2
-                j=x['seed'],x['round'],x['layer']
-                x['prove_ms']=x['gen_ms']
-            else:
-                s=w,int(x['rank']),int(x['clients'])
-                j=int(x['trial'])
-                if j==0 or s[1] not in (2,4,8):continue
-            add(s,f.name,j,m,x)
-    for f in sorted(R.glob('prove-*-dense.json')):
-        s=tuple(map(int,f.stem.split('-')[1:4]))
-        if not path(s,'shared','prove').exists():continue
-        for m in MODES:
-            d=load(s,m,'prove')
-            for x in d['trials'][1:]:add(s,'separate',x['trial'],m,{**d,**x})
-    out=[]
-    for (s,src),items in sorted(data.items()):
-        js={j for m,j in items}
-        assert len(items)==2*len(js) and len(js)>=4
-        row=dict(width=s[0],rank=s[1],clients=s[2],grid=int(s in GRID),source=src,pairs=len(js))
-        for m in MODES:
-            a=[items[m,j] for j in js]
-            if path(s,m).exists():
-                scan=load(s,m)
-                assert all(int(x[k])==scan[k] for x in a for k in ('constraints','domain'))
-            for k in ('prove_ms','verify_ms'):
-                row[m+'_'+k]=median(float(x[k]) for x in a)
-        ratio=row['shared_prove_ms']/row['dense_prove_ms']
-        row.update(shared_wins=sum(float(items['shared',j]['prove_ms'])<float(items['dense',j]['prove_ms']) for j in js),
-                   ratio=ratio,winner='shared' if ratio<1 else 'dense' if ratio>1 else 'tie',
-                   band='shared' if ratio<.95 else 'dense' if ratio>1.05 else 'close')
-        out.append(row)
-    return out
+    data = defaultdict(dict)
+    history(data)
+    for file in sorted(R.glob('paired-*.csv')):
+        shape = tuple(map(int, file.stem.split('-')[1:]))
+        for row in validate_paired(file):
+            trial = int(row['trial'])
+            if trial:
+                add(data, shape, file.name, trial, row['mode'], row)
+    separate(data, R, 'separate')
+    for folder in sorted((R / 'repeats').glob('*')):
+        if folder.is_dir():
+            meta = json.loads((folder / 'manifest.json').read_text())
+            shape = tuple(meta['shape'])
+            if (shape not in GRID or not meta['host'] or not meta['binary_sha256']
+                    or meta['limits'] != ['1/500', '1/500'] or meta['order'] != list(MODES)):
+                raise ValueError(f'{folder}: invalid manifest')
+            separate(data, folder, f'repeats/{folder.name}', shape)
+    return [summarize(shape, source, items)
+            for (shape, source), items in sorted(data.items())]
+
+
 def report():
-    measured=evidence()
-    save('measured.csv',measured)
-    grid=[]
-    for s in GRID:
-        a=[x for x in measured if (x['width'],x['rank'],x['clients'])==s]
-        row=dict(width=s[0],rank=s[1],clients=s[2],timing=';'.join(x['source'] for x in a) or 'pending')
-        for m in MODES:
-            y=load(s,m) if path(s,m).exists() else {}
-            for k in ('constraints','domain'):row[m+'_'+k]=y.get(k,'')
-        for k in ('constraints','domain'):
-            d,g=[row[m+'_'+k] for m in MODES]
-            row[k+'_choice']=('tie' if d==g else 'dense' if d<g else 'shared') if d and g else 'pending'
+    measured = evidence()
+    grid = []
+    for shape in GRID:
+        sources = [x['source'] for x in measured
+                   if (x['width'], x['rank'], x['clients']) == shape]
+        row = dict(width=shape[0], rank=shape[1], clients=shape[2],
+                   timing=';'.join(sources) or 'pending')
+        for mode in MODES:
+            scan = load(shape, mode) if path(shape, mode).exists() else {}
+            for key in ('constraints', 'domain'):
+                row[f'{mode}_{key}'] = scan.get(key, '')
+        for key in ('constraints', 'domain'):
+            dense, shared = [row[f'{mode}_{key}'] for mode in MODES]
+            choice = 'pending'
+            if dense and shared:
+                choice = 'tie' if dense == shared else 'dense' if dense < shared else 'shared'
+            row[f'{key}_choice'] = choice
         grid.append(row)
-    save('grid.csv',grid)
-    print('paired shapes',len(measured),'grid measured',sum(x['timing']!='pending' for x in grid),'solved pairs',sum(x['constraints_choice']!='pending' for x in grid))
-if __name__=='__main__':report()
+    save('measured.csv', measured)
+    save('grid.csv', grid)
+    print('timing batches', len(measured), 'grid measured', sum(x['timing'] != 'pending' for x in grid),
+          'solved pairs', sum(x['constraints_choice'] != 'pending' for x in grid))
+
+
+if __name__ == '__main__':
+    with exclusive():
+        report()

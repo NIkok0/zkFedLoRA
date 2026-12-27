@@ -6,6 +6,7 @@ export PYTHONPATH="$PWD" PYTHONDONTWRITEBYTECODE=1
 case ${1:-tests} in
   tests)
     python -m unittest discover -s tests
+    python -m unittest discover -s experiments/utility/boundary
     # Several experiments have identically named analyze/collect modules.
     for dir in experiments/*/; do
       if compgen -G "${dir}test_*.py" >/dev/null; then

@@ -79,7 +79,7 @@ func TestGrid335(t *testing.T) {
 		scaleMust(t, e)
 		start = time.Now()
 		scaleMust(t, groth16.Verify(got, vk, pub))
-		trials = append(trials, map[string]any{"trial": j, "prove_ms": gen, "verify_ms": time.Since(start).Seconds() * 1000, "proof_bytes": size})
+		trials = append(trials, map[string]any{"verified": true, "trial": j, "prove_ms": gen, "verify_ms": time.Since(start).Seconds() * 1000, "proof_bytes": size})
 	}
 	row["trials"] = trials
 	flush()

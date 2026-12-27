@@ -1,24 +1,51 @@
-# P3.3.5 Width × Rank × Clients
+# P3.3.5 · Dense 与共享 Gram 的性能交叉边界
 
-固定 64/128/256 × 2/4/8 × 2/4/8/16，配对比较 BN254 Groth16 Dense 和共享 Gram。两项绝对误差上限保持 1/500。结构扫描使用现有 TestJointScale 的 scaleSample 合成等权 Q16 因子和 low8 度量，逐臂编译、执行 R1CS Solve。主端点为同一配置同一批次两臂正式生成耗时中位数之比，单列验证时间。排除预热，禁止将 Solve、约束数或 FFT 域作为实际证明耗时。按客户端数升序报告实测变号区间，±5% 作为敏感性带。不同形状的绝对计时可能受机器批次影响。
+[主网格](../../results/utility/boundary/grid.csv) · [分批计时](../../results/utility/boundary/measured.csv) · [数据来源与断点](../../results/utility/boundary/README.md)
 
-复用历史双误差联合证明的同形状配对记录，P334 采用同架构字节模型，其他历史数据采用合成测试。以已有的 64/8 同域分歧为起点，优先实测 16 客户端，并加入 9、10、11 等网格外历史邻点。后续按资源分批追加。每种形状每个后端保存独立断点，大形状分开进程以控制内存。结构边界只用于筛选待测位置。无论文改动。
+以宽度 64、128、256，秩 2、4、8 和客户端数 2、4、8、16 组成 36 个配置。两条路径均用 BN254 Groth16，参数和激活误差上限各为 1/500。新增测量使用等权、Q16 的可复现合成因子和 low8 度量。只需 CPU、Linux、Python 3.10+ 和 [Go 工具链](../../../proof/go.mod)，首次构建需下载 Go 模块。以下命令均从仓库根目录执行。
 
-从仓库根目录运行（Go 环境与 proof/go.mod 一致，Python 3）。确保未设置其他 SCALE_* 测试开关。
+## 服务器同机复测
 
-```sh
+当前优先测量 256 × 8 × 16。128 × 8 × 16 之前跨环境续跑，也需要同机复测才能判断交叉点。每个命令自动编译对应的宽度和秩，按 Dense、共享 Gram 的顺序串行启动独立进程。前一进程退出后再开始下一条路径。每条路径预热一次，然后执行四轮生成、序列化、反序列化与验证。验证通过后写入 JSON。脚本在同一检出目录内加互斥锁。
+
+```bash
+set -e
 D=experiments/utility/boundary
-python3 "$D/run.py" /tmp/grid335 build
-python3 "$D/resume.py" /tmp/grid335
+export GOMAXPROCS=4
+python3 -u "$D/server.py" server256-01 256,8,16
+python3 -u "$D/server.py" server128-01 128,8,16
+```
+
+- 先检查主机和容器的内存限制、当前可用内存及其他负载。256 × 8 × 16 的 Dense 进程在旧环境已达到 13,202 MiB 存活堆并遭终止。建议预留 32 GiB 主机内存，实际峰值待测。脚本会拦截可见内存容量低于已观测堆大小的该项任务。GOMEMLIMIT 是 Go 的软目标，服务器入口沿用环境设置，缺省为 off。
+- 同一命令可断点续跑。程序按批次保存配置、主机标识摘要、CPU、二进制摘要、Go 版本与线程设置。环境或程序发生变化时请使用新批次名。完成的路径会校验并跳过，中途退出的路径从 Setup 重新开始。
+- 上传范围为 `experiments/results/utility/boundary/repeats/<批次名>/` 下的 manifest.json 与两份通过验证的 JSON，以及同级结果根目录中的 grid.csv 和 measured.csv。历史原始记录保留。程序只保存计时与验证状态，未归档密钥和证明二进制。
+- 新环境可以先在临时检出目录执行 `python3 -u "$D/server.py" smoke 64,2,2` 检查完整流程。该目录仅供测试。
+
+## 复算与判读
+
+```bash
+D=experiments/utility/boundary
+python3 -m unittest discover -s "$D"
 python3 "$D/report.py"
 ```
 
-resume 先补全扫描，再对 64/8 的 10、11 客户端做同机交叉复测，随后优先补齐宽度 128、秩 8 的 8 和 16 客户端配置，再运行其他缺失的主网格配置。合计约束不超过 320 万时交替顺序，较大形状逐臂独立运行以降低内存峰值（separate，不控制顺序效应）。可通过 resume 第二个参数调整切分点。大域需要充足内存，Go 软限制不保证可运行。paired 每组全部通过后原子移动 CSV，分臂模式每臂通过后写入 JSON。重启时跳过已完成单元，正在运行的单元重做。请勿并发运行。只保留计时和验证通过的记录，未归档证明二进制。
+每个批次单独计算共享 Gram 和 Dense 的生成时间中位数之比。小于 0.95 记为共享 Gram 领先，大于 1.05 记为 Dense 领先，其余为接近。该区间是描述性敏感性带。验证耗时另列，初始化和编译时间只进入原始记录。含多批次的形状在主网格只计一次。已知跨环境批次标为 `cross_host`，保留两侧中位数，留空胜负、比值和胜出次数。分臂串行测量仍可能受顺序和负载变化影响。
 
-单独执行示例
+历史记录来自 P3.3.4 字节模型的同形状真实训练计时和早期合成测试。64 × 8 在 10 与 11 个客户端的补测属于网格外复测。结构扫描只执行 R1CS 编译和求解，单臂完成或仅有扫描记录的配置计为 pending。复算程序检查计时、形状、轮次、约束与 FFT 域，原始记录的密码学验证在测量时进行。
 
-```sh
-python3 "$D/run.py" /tmp/grid335 scan
-python3 "$D/run.py" /tmp/grid335 paired 64,8,10 64,8,11
-python3 "$D/run.py" /tmp/grid335 prove 128,8,16
+## 批量续跑与单项测试
+
+```bash
+D=experiments/utility/boundary
+BINS=$(mktemp -d)
+python3 "$D/run.py" "$BINS" build
+python3 -u "$D/resume.py" "$BINS"
+```
+
+批量入口复用已存在的每臂断点，优先 128 × 8 的 8 和 16 客户端配置。总约束数不超过 320 万时交替运行两路径，超过时按独立进程执行。第二个参数可调整划分点。需要在同机重测已有路径时，使用上面的 server.py。清除 SCALE_SCREEN、SCALE_ABLATE 和 SCALE_HOLDOUT 后再启动。
+
+```bash
+python3 "$D/run.py" "$BINS" scan
+python3 "$D/run.py" "$BINS" paired 64,8,10 64,8,11
+python3 "$D/run.py" "$BINS" prove 128,8,16
 ```

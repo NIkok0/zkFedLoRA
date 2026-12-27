@@ -4,6 +4,15 @@ zkFedLoRA 研究联邦 LoRA 微调的零知识验证，涵盖 Q16 训练、Dense
 
 **[实验导航与复现指南](experiments/README.md)** · [分层联邦证明](experiments/hierarchical_proofs/panels/) · [在线调度](experiments/scheduler/ONLINE.md) · [递归验证](experiments/recursive_tree/)
 
+## 联邦 LoRA 聚合验证
+
+| 研究问题 | 实验与复现 | 结果 |
+|---|---|---|
+| 候选升秩能否满足双误差约束 | [变秩证明](experiments/utility/variable/) · [效用消融](experiments/utility/ablation/) | [未筛选种子](experiments/results/utility/ablation/) |
+| 怎样摊销电路初始化开销 | [多秩复用](experiments/utility/reuse/) · [混合容量](experiments/utility/hybrid/) · [稳健泛化](experiments/utility/robust/) | [尾部风险](experiments/results/utility/tail/) |
+| 真实训练结果能否进入证明闭环 | [多种子闭环](experiments/utility/verified/) · [跨模型与宽度](experiments/utility/transfer/) | [闭环](experiments/results/utility/verified/) · [跨模型](experiments/results/utility/transfer/) |
+| Dense 和共享 Gram 在何处交叉 | [P3.3.5 串行复测与断点续跑](experiments/utility/boundary/) | [主网格](experiments/results/utility/boundary/grid.csv) · [分批计时](experiments/results/utility/boundary/measured.csv) |
+
 ## 复现递归实验
 
 从仓库根目录运行以下命令。默认使用仓库内 7 份公开归档，需要 Linux、Bash、Python 3.12 和 [Go](proof/go.mod)。首次编译需要下载模块。输出目录须在仓库外且尚不存在。
