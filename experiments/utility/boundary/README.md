@@ -42,7 +42,9 @@ python3 "$D/run.py" "$BINS" build
 python3 -u "$D/resume.py" "$BINS"
 ```
 
-批量入口复用已存在的每臂断点，优先 128 × 8 的 8 和 16 客户端配置。总约束数不超过 320 万时交替运行两路径，超过时按独立进程执行。第二个参数可调整划分点。需要在同机重测已有路径时，使用上面的 server.py。清除 SCALE_SCREEN、SCALE_ABLATE 和 SCALE_HOLDOUT 后再启动。
+批量入口只跳过已有可比较批次的配置。`grid measured` 统计双路径计时覆盖，`grid comparable` 按形状去重并排除只有跨机计时的配置。历史记录保留。优先 128 × 8 的 8 和 16 客户端配置，再测其余缺项。
+
+总约束数不超过 320 万时交替运行两条路径，第二个参数可调整划分点。大形状和跨机补测均按 Dense、共享 Gram 顺序分进程执行。`resume.py` 和 `run.py … prove` 将分臂记录保存到 `repeats/auto-<宽度>-<秩>-<客户端数>-<环境摘要>/`。相同配置、机器、二进制和运行参数可复用该目录已验证的一臂，条件变化则新建批次。手动指定过批次名时用 `server.py` 和原名续跑。运行前清除 SCALE_SCREEN、SCALE_ABLATE 和 SCALE_HOLDOUT。
 
 ```bash
 python3 "$D/run.py" "$BINS" scan

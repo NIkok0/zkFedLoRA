@@ -8,9 +8,10 @@
 |---|---|---|
 | 轻量参考层 | `python -m zkfedlora` | Python 3.10+，合成数据 |
 | P3.1 模型效用 | [实验配置与复验命令](utility/README.md) | 复算统计只需 NumPy，重跑需要 TinyStories-1M、PyTorch 和 Transformers |
+| P3.3.2–4 双误差与证明 | [消融](utility/ablation/) · [闭环](utility/verified/) · [跨宽度](utility/transfer/) | 公开复验无需模型。核对训练因子需要本地重放 |
 | P3.3.5 性能交叉点 | [同机串行复测](utility/boundary/) | Linux、Go 和 Python 标准库。查看[计时来源](results/utility/boundary/) |
-| 单元测试与历史表格检查 | `bash experiments/check.sh tests` | Python、NumPy、Bash。按目录隔离同名测试模块 |
-| 复验仓库内的聚合证明 | `bash experiments/check.sh proofs` | Python 标准库、Bash、Go，首次构建需要下载模块。包括 P2.7.6 的单组与六组实验、P2.8.1 配对与同机对照、P2.8.2 并行结果 |
+| 单元测试与历史表格检查 | `bash experiments/check.sh tests` | Python、NumPy、Bash。按目录隔离同名模块，包含 utility 子目录的数值、路由与断点测试 |
+| 复验仓库内的聚合证明 | `bash experiments/check.sh proofs` | Python 标准库、Bash、Go，首次构建需要下载模块。包括 P2.7.6 的单组与六组实验、P2.8.1 配对与同机对照、P2.8.2 并行结果及 P3.3.3–4 的公开证明 |
 | 检查调度策略 | `python experiments/scheduler/schedule.py --memory-mib 4096 --rounds 8` | 输出可选方案与代价估计 |
 | 复验递归证明 | [P2.9.1 独立验证说明](recursive_tree/README.md) | 另需外层证明、验证密钥和从可信渠道取得的密钥指纹 |
 

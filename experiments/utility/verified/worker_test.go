@@ -1,4 +1,4 @@
-//go:build zkfed_rank9 && zkfed_width64 && zkfed_packed_statement
+//go:build zkfed_packed_statement && ((zkfed_rank9 && zkfed_width64) || (zkfed_rank2 && (zkfed_width64 || zkfed_width128 || zkfed_width256)))
 
 package main
 
@@ -27,23 +27,60 @@ type request333 struct {
 	Proof, Key            []byte
 }
 
+func validReplayShape(n int) bool {
+	return (rank == 9 && (n == 4 || n == 11)) || (rank == 2 && n == 2)
+}
+
+// Use the circuit's native encoding for every ordered, capacity-padded factor.
+// The local replay process never receives a proof or a stored plan.
+func factorPlan333(t *testing.T, state string, w aggregationErrorWitness) aggregationErrorPlan {
+	t.Helper()
+	n := len(w.Clients)
+	if !validReplayShape(n) || !w.Candidate.validAtRank(rank) {
+		t.Fatal("invalid factor shape or candidate")
+	}
+	plan := aggregationErrorPlan{Version: aggregationErrorVersion, RoundState: state,
+		MaxSquaredResidual: activationLimit(n).String(), CandidateDigest: hexDigest(w.Candidate.digest())}
+	for i, x := range w.Clients {
+		if !x.validAtRank(rank) {
+			t.Fatal("invalid client factors")
+		}
+		plan.Clients = append(plan.Clients, aggregationErrorClient{uint64(7 + 2*i), hexDigest(x.digest()), 1})
+	}
+	return plan
+}
+
 func TestLoop333(t *testing.T) {
 	if os.Getenv("LOOP333") == "" {
 		t.Skip()
 	}
 	send := func(row any) { b, e := json.Marshal(row); scaleMust(t, e); fmt.Println("P333", string(b)) }
+	dec := json.NewDecoder(os.Stdin)
+	dec.DisallowUnknownFields()
+	if os.Getenv("LOOP333") == "replay" {
+		for {
+			var q request333
+			err := dec.Decode(&q)
+			if err == io.EOF {
+				return
+			}
+			scaleMust(t, err)
+			send(factorPlan333(t, q.State, q.Witness))
+		}
+	}
 	n, e := strconv.Atoi(os.Getenv("LOOP333"))
 	scaleMust(t, e)
 	var vk groth16.VerifyingKey
 	var p groth16Prover
 	if n != 0 {
-		if n != 4 && n != 11 {
+		if !validReplayShape(n) {
 			t.Fatal("clients")
 		}
+		dense := n == 11 || (rank == 2 && os.Getenv("DENSE334") == "1")
 		b, e := newAggregationErrorCircuit(n, rank)
 		scaleMust(t, e)
 		start := time.Now()
-		p.cs, e = frontend.Compile(curve.ScalarField(), r1cs.NewBuilder, &committedActivation{Base: b, Dense: n == 11, BatchFactors: true})
+		p.cs, e = frontend.Compile(curve.ScalarField(), r1cs.NewBuilder, &committedActivation{Base: b, Dense: dense, BatchFactors: true})
 		scaleMust(t, e)
 		compile := time.Since(start).Seconds()
 		start = time.Now()
@@ -53,10 +90,8 @@ func TestLoop333(t *testing.T) {
 		var key bytes.Buffer
 		_, e = vk.WriteTo(&key)
 		scaleMust(t, e)
-		send(map[string]any{"clients": n, "capacity": rank, "dense": n == 11, "constraints": p.cs.GetNbConstraints(), "domain": p.pk.(*bn.ProvingKey).Domain.Cardinality, "compile": compile, "setup": setup, "key": key.Bytes()})
+		send(map[string]any{"clients": n, "capacity": rank, "dense": dense, "constraints": p.cs.GetNbConstraints(), "domain": p.pk.(*bn.ProvingKey).Domain.Cardinality, "compile": compile, "setup": setup, "key": key.Bytes()})
 	}
-	dec := json.NewDecoder(os.Stdin)
-	dec.DisallowUnknownFields()
 	for {
 		var q request333
 		e = dec.Decode(&q)
@@ -92,16 +127,10 @@ func TestLoop333(t *testing.T) {
 				t.Fatal("unexpected commitment")
 			}
 			w := q.Witness
-			if len(w.Clients) != n || !w.Candidate.validAtRank(rank) {
+			if len(w.Clients) != n {
 				t.Fatal("shape")
 			}
-			plan = aggregationErrorPlan{Version: aggregationErrorVersion, RoundState: q.State, MaxSquaredResidual: activationLimit(n).String(), CandidateDigest: hexDigest(w.Candidate.digest())}
-			for i, x := range w.Clients {
-				if !x.validAtRank(rank) {
-					t.Fatal("rank")
-				}
-				plan.Clients = append(plan.Clients, aggregationErrorClient{uint64(7 + 2*i), hexDigest(x.digest()), 1})
-			}
+			plan = factorPlan333(t, q.State, w)
 			base, e := plan.assignment()
 			scaleMust(t, e)
 			for i, x := range w.Clients {

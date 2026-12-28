@@ -1,4 +1,5 @@
 from models import *
+from bounds import check
 import numpy as np
 
 K=('out_proj','v_proj')
@@ -90,19 +91,6 @@ def project(target,t,x):
         score=max((err**2).sum(),(err*(g@err)).sum())
         if best is None or score<best[0]:best=score,pair
     return best[1]
-
-def check(target,pair,t,x):
-    # Products of Q16 factors are exact binary fractions for this bounded run.
-    d=len(target)
-    e=(mul(pair).numpy()-target)*(2<<32)
-    assert np.array_equal(e,np.rint(e)) and np.max(np.abs(e))<2**52
-    e=e.astype(np.int64).astype(object)
-    p=int((e*e).sum())
-    z=x.astype(object)@e
-    q=d*(t*p+int((z*z).sum()))
-    trace=d*t+int((x.astype(object)**2).sum())
-    den=(2<<32)**2
-    return dict(param=(p/den)**.5,act=(q/(trace*den))**.5,ok=(250000*p<=den and 250000*q<=den*trace))
 
 def trajectory(base,d,seed):
     logits,layers,data,info=base

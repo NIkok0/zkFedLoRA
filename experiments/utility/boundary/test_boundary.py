@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import report
+import resume
 import run
 import server
 
@@ -77,3 +78,41 @@ class BoundaryChecks(unittest.TestCase):
         file.write_text(json.dumps(record))
         with self.assertRaises(ValueError):
             run.load(self.shape, 'shared', 'prove', self.folder)
+
+    def test_cross_host_is_requeued_until_a_comparable_repeat_exists(self):
+        shape = (128, 8, 16)
+        cross = dict(width=128, rank=8, clients=16, grid=1, band='cross_host', ratio='')
+        rows = [cross]
+        with (patch.object(resume, 'GRID', [shape]), patch.object(resume, 'report'),
+              patch.object(resume, 'evidence', return_value=rows),
+              patch.object(resume, 'run'), patch.object(resume, 'paired'),
+              patch.object(resume, 'run_batch') as batch):
+            resume.sweep(self.folder, 3200000)
+            batch.assert_called_once_with(self.folder, shape)
+            rows.append(dict(cross, band='close', ratio=1.0))
+            resume.sweep(self.folder, 3200000)
+            batch.assert_called_once()
+
+    def test_auto_batch_never_combines_hosts(self):
+        meta = dict(host='A', binary_sha256='code', shape=self.shape)
+        with (patch.object(server, 'R', self.folder),
+              patch.object(server, 'manifest', return_value=meta),
+              patch.object(server, 'run') as invoke):
+            server.run_batch(self.folder, self.shape)
+            first = invoke.call_args.args[-1]
+            self.assertEqual(first.parent, self.folder / 'repeats')
+            server.run_batch(self.folder, self.shape)
+            self.assertEqual(invoke.call_args.args[-1], first)
+            meta['host'] = 'B'
+            server.run_batch(self.folder, self.shape)
+            self.assertNotEqual(invoke.call_args.args[-1], first)
+            self.assertEqual(json.loads((first / 'manifest.json').read_text())['host'], 'A')
+
+    def test_sweep_respects_large_shape_memory_guard(self):
+        with (patch.object(server, 'R', self.folder),
+              patch.object(server, 'manifest', return_value={'host': 'A'}),
+              patch.object(server, 'memory_capacity_mib', return_value=9000),
+              patch.object(server, 'run') as invoke):
+            with self.assertRaisesRegex(SystemExit, 'larger host'):
+                server.run_batch(self.folder, (256, 8, 16))
+            invoke.assert_not_called()

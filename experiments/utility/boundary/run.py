@@ -105,13 +105,15 @@ def build(dst, variants=None):
         variants = itertools.product([64, 128, 256], [8, 4, 2])
     for width, rank in variants:
         tags = f'zkfed_width{width} zkfed_rank{rank} zkfed_packed_statement'
-        subprocess.run(['go', 'test', '-vet=off', '-overlay', overlay, '-tags', tags,
+        subprocess.run(['go', 'test', '-buildvcs=false', '-vet=off', '-overlay', overlay, '-tags', tags,
                         '-c', '-o', dst / f'w{width}r{rank}'], cwd=ROOT / 'proof', check=True)
 
 
 def run(dst, kind, shapes, folder=R):
     for shape in shapes:
         width, rank, clients = shape
+        if kind == 'prove' and folder == R:
+            raise ValueError('Use a host-bound batch for separate proof timings')
         for mode in MODES:
             file = path(shape, mode, kind, folder)
             if not file.exists():
@@ -152,6 +154,12 @@ if __name__ == '__main__':
     with exclusive():
         if args.action == 'build':
             build(dst)
+        elif args.action == 'prove':
+            from server import run_batch
+            for shape in shapes:
+                if shape not in GRID:
+                    parser.error('shape outside the P3.3.5 grid')
+                run_batch(dst, shape)
         elif args.action == 'paired':
             for shape in shapes:
                 paired(dst, shape)

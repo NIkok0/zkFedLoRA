@@ -32,7 +32,7 @@ class Worker:
     def __init__(self,exe,n):
         self.p=subprocess.Popen([exe,'-test.run=^TestLoop333$','-test.timeout=3h'],
             env=dict(os.environ,LOOP333=str(n),GOMAXPROCS='4'),text=True,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
-        if n:
+        if n and n != "replay":
             self.info=self.recv()
             assert self.info['clients']==n and self.info['dense']==(n==11) and self.info['capacity']==9
             self.vk=fingerprint(self.info['key'])
@@ -49,6 +49,13 @@ class Worker:
     def close(self):
         self.p.stdin.close()
         if self.p.wait():raise RuntimeError('worker failed')
+def check_factors(worker, witness, *rows):
+    """Recompute from training factors locally. Only public data goes to Verify."""
+    expected = worker.call(state=rows[0]['state'], witness=witness)
+    for row in rows:
+        if expected != row['plan']:
+            raise ValueError("replayed client or candidate factors differ from proof plan")
+
 def pad(a):
     rank=len(a.a.rows)
     assert 8<=rank<=9 and all(len(b)==rank for b in a.b.rows)
@@ -147,6 +154,8 @@ def main(exe,root=None):
                         reply=w.call(state=st,expected=commit,witness=witness,**opening)
                         rows.append(dict(**reply,meta=meta,vk=w.vk,commit=commit))
                     row=rows[i]
+                    if ctx:
+                        check_factors(get('replay'), cases[k][1], row)
                     prev=validate(row,meta,prev,verifier)
                     assert row['digest'] not in seen
                     seen.add(row['digest'])

@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from study import errors,sketch,candidates,passes
+from numerics import errors,sketch,candidates,passes
 
 class Checks(unittest.TestCase):
     def test_limits(self):

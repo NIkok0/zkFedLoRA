@@ -1,12 +1,13 @@
 import unittest
-from federate import *
-from paired import order
+import numpy as np
+from bounds import check
+from paired import LAYERS as K, order
 
 class Boundaries(unittest.TestCase):
     def test_both_limits(self):
         for d in (64,128,256):
             target=np.zeros((d,d))
-            pair=(torch.zeros(d,2,dtype=torch.double),torch.zeros(2,d,dtype=torch.double))
+            pair=(np.zeros((d,2)),np.zeros((2,d)))
             x=np.zeros((8,d),np.int64)
             for magnitude in ((2<<32)//500,(2<<32)//500+1):
                 target[0,0]=magnitude/(2<<32)

@@ -5,7 +5,7 @@ from amortize import audit, shape, runtime
 from paired import CAP, read, SEEDS
 from report import save
 
-BASE=Path('experiments/results/utility/reuse')
+BASE=Path(__file__).resolve().parents[2]/'results/utility/reuse'
 HORIZON=20
 
 

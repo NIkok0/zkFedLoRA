@@ -2,7 +2,8 @@
 import argparse
 from pathlib import Path
 
-from report import evidence, report
+from report import CROSS_HOST, comparable, evidence, report
+from server import run_batch
 from run import GRID, MODES, configure, exclusive, load, paired, run
 
 
@@ -12,7 +13,7 @@ def sweep(dst, limit):
     for clients in (10, 11):
         paired(dst, (64, 8, clients))
     report()
-    seen = {(x['width'], x['rank'], x['clients']) for x in evidence()}
+    seen = comparable(evidence())
     priority = {(128, 8, 8): 0, (128, 8, 16): 1}
 
     def scheduling_key(shape):
@@ -24,10 +25,10 @@ def sweep(dst, limit):
         return priority.get(shape, 2), 0, gap, total
 
     for shape in sorted(set(GRID) - seen, key=scheduling_key):
-        if sum(load(shape, m)['constraints'] for m in MODES) <= limit:
+        if shape not in CROSS_HOST and sum(load(shape, m)['constraints'] for m in MODES) <= limit:
             paired(dst, shape)
         else:
-            run(dst, 'prove', [shape])
+            run_batch(dst, shape)
         report()
 
 

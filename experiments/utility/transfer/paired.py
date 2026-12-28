@@ -5,7 +5,7 @@ from contextlib import ExitStack
 from functools import lru_cache
 HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent/'verified'))
-from loop import Worker as Prior,read,save,sha,fingerprint
+from loop import Worker as Prior,read,save,sha,fingerprint,check_factors
 R=HERE.parents[1]/'results/utility/transfer'
 R.mkdir(exist_ok=True,parents=True)
 MODELS={64:['neo','b64'],128:['b128'],256:['b256']}
@@ -85,6 +85,8 @@ def chain(name,d,seed,base,get):
                     w=get(mode)
                     result=w.call(state=st,expected=commit,witness=witness,**q)
                     rows.append(dict(**result,vk=w.vk,commit=commit,mode=mode))
+            if base:
+                check_factors(get('replay'), cases[k]['witness'], *rows)
             prev=checkpair(get(None),rows,m,prev,k)
             pairs[k]=rows
         if existing:assert prev==record['head']
@@ -101,7 +103,8 @@ def main(bins,train):
             @lru_cache(None)
             def get(mode):
                 print('worker',d,mode,flush=True)
-                w=Worker(Path(bins)/f'w{d}',d,mode)
+                exe=Path(bins)/f'w{d}'
+                w=Prior(exe, 'replay') if mode=='replay' else Worker(exe,d,mode)
                 stack.callback(w.close)
                 return w
             for name in names:

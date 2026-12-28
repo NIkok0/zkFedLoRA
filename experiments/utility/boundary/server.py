@@ -58,6 +58,29 @@ def memory_capacity_mib():
     return total
 
 
+def run_batch(dst, shape, batch=None):
+    """Caller holds exclusive(). Never join standalone arms from different runs."""
+    for mode in MODES:
+        load(shape, mode)
+    binary = dst / f'w{shape[0]}r{shape[1]}'
+    meta = manifest(binary, shape)
+    if batch is None:
+        # Same host, toolchain, binary, shape and runtime settings resume the same directory.
+        key = hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()[:20]
+        batch = 'auto-%d-%d-%d-' % shape + key
+    folder = R / 'repeats' / batch
+    capacity = memory_capacity_mib()
+    print(f'Visible memory limit: {capacity} MiB')
+    if (shape == (256, 8, 16) and capacity < 13202
+            and not path(shape, 'dense', 'prove', folder).exists()):
+        raise SystemExit('Dense previously reached 13202 MiB live heap. Use a larger host.')
+    with open('/proc/meminfo') as info:
+        print(next(line.strip() for line in info if line.startswith('MemAvailable:')))
+    bind(folder, meta)
+    print('batch', folder, flush=True)
+    run(dst, 'prove', [shape], folder)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('batch', help='new ID, or existing ID to resume on the same host')
@@ -69,25 +92,12 @@ def main():
     if shape not in GRID:
         parser.error('shape outside the P3.3.5 grid')
     width, rank, _ = shape
-    folder = R / 'repeats' / args.batch
     os.environ.setdefault('GOMEMLIMIT', 'off')
     configure()
     with exclusive(), tempfile.TemporaryDirectory(prefix='p335-') as work:
-        for mode in MODES:
-            load(shape, mode)
-        capacity = memory_capacity_mib()
-        print(f'Visible memory limit: {capacity} MiB')
-        if (shape == (256, 8, 16) and capacity < 13202
-                and not path(shape, 'dense', 'prove', folder).exists()):
-            raise SystemExit('Dense previously reached 13202 MiB live heap. Use a larger host.')
-        with open('/proc/meminfo') as info:
-            print(next(line.strip() for line in info if line.startswith('MemAvailable:')))
         dst = Path(work)
         build(dst, [(width, rank)])
-        binary = dst / f'w{width}r{rank}'
-        bind(folder, manifest(binary, shape))
-        print('batch', folder, flush=True)
-        run(dst, 'prove', [shape], folder)
+        run_batch(dst, shape, args.batch)
         report()
 
 

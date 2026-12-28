@@ -108,6 +108,8 @@ def evidence():
     separate(data, R, 'separate')
     for folder in sorted((R / 'repeats').glob('*')):
         if folder.is_dir():
+            if not (folder / 'manifest.json').exists() and not list(folder.glob('prove-*.json')):
+                continue
             meta = json.loads((folder / 'manifest.json').read_text())
             shape = tuple(meta['shape'])
             if (shape not in GRID or not meta['host'] or not meta['binary_sha256']
@@ -116,6 +118,12 @@ def evidence():
             separate(data, folder, f'repeats/{folder.name}', shape)
     return [summarize(shape, source, items)
             for (shape, source), items in sorted(data.items())]
+
+
+def comparable(measured):
+    """Count a grid shape once, even if repeated or previously split across hosts."""
+    return {(r['width'], r['rank'], r['clients']) for r in measured
+            if r['grid'] and r['band'] != 'cross_host' and r['ratio'] != ''}
 
 
 def report():
@@ -140,7 +148,7 @@ def report():
     save('measured.csv', measured)
     save('grid.csv', grid)
     print('timing batches', len(measured), 'grid measured', sum(x['timing'] != 'pending' for x in grid),
-          'solved pairs', sum(x['constraints_choice'] != 'pending' for x in grid))
+          'grid comparable', len(comparable(measured)), 'solved pairs', sum(x['constraints_choice'] != 'pending' for x in grid))
 
 
 if __name__ == '__main__':
