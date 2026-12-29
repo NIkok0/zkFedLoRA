@@ -4,23 +4,23 @@
 
 ## Abstract
 
-A server that averages low-rank client updates can obtain a matrix whose rank exceeds the adapter budget. How can a recipient check what was lost when the server compressed that matrix? We present zkFedLoRA, a protocol for verifying two properties of a released adapter. Its product must approximate the mean of the committed client products in Frobenius norm and under a calibrated input metric. We express both tests as integer inequalities and implement two equivalent Groth16 circuits. One forms the residual explicitly. The other shares a Gram matrix between the tests. On 12 TinyStories-1M trajectories, a joint rank-eight search met both bounds of 1/500 in 47 of 48 rounds. Increasing the rank of one projection to nine resolved the remaining round. All 96 projection proofs verified during replay, with a mean first verification time of 3.35 ms. With two clients and rank two, the shared circuit sped up proof generation by 1.54× to 4.27× across three widths of a byte-level Transformer. At width 64 and rank eight, the direct circuit was faster with 11 and 16 clients. The proofs certify layerwise approximation under an authorized metric. We evaluate prediction quality separately.
+Even when a server correctly aggregates low-rank client updates, the rank of their mean may exceed the adapter budget. How can a recipient check what was lost when the server compressed that matrix? We present zkFedLoRA, a protocol for verifying two properties of a released adapter. Its product must approximate the mean of the committed client products in Frobenius norm and under a calibrated input metric. We characterize rank feasibility in real arithmetic, then check the quantized release with two integer inequalities. We implement two equivalent Groth16 circuits. One forms the residual explicitly. The other shares a Gram matrix between the tests. On 12 TinyStories-1M trajectories, a joint rank-eight search met both bounds of 1/500 in 47 of 48 rounds. Increasing the rank of one projection to nine resolved the remaining round. All 96 projection proofs verified during replay, with a mean first verification time of 3.35 ms. With two clients and rank two, the shared circuit sped up proof generation by 1.54× to 4.27× across three widths of a byte-level Transformer. At width 64 and rank eight, the direct circuit was faster with 11 and 16 clients. The proofs certify layerwise approximation under an authorized metric. We evaluate prediction quality separately.
 
 ## 1. Introduction
 
-Two clients can propose the same update to a model layer and receive a zero update in return. In low-rank adaptation (LoRA) [1], each client represents its update as a product of two factors. Suppose the clients submit $(b,a^\top)$ and $(-b,-a^\top)$ for unit vectors $a$ and $b$. Both products equal $ba^\top$, yet the average of each factor is zero. A server that averages the factors separately can execute every step correctly and still discard the entire update.
+An adapter can pass every check on how a server aggregated client updates and still discard the entire update. Consider two clients fine-tuning the same frozen layer with low-rank adaptation (LoRA) [1]. One submits factors $(b,a^\top)$ and the other $(-b,-a^\top)$, where $a$ and $b$ are coordinate vectors. Both request the same change $ba^\top$. A server that faithfully averages each factor returns zero. The discrepancy is a property of the aggregation rule [2, 3]. It arises even with honest participants, exact arithmetic, and enough rank to represent the desired update.
 
-Taking the mean of the products preserves agreement in this example. In general, however, even two rank-one updates can have a rank-two mean, as when each changes a different diagonal entry. FLoRA [2] represents the aggregate exactly by stacking factors. FedEx-LoRA [3] carries a residual correction in the base weights. Consider a deployment in which the base model must remain fixed and the recipient can install only a single adapter of limited rank. Compressing the aggregate to that rank, for example by truncated SVD [4], can introduce error even when the server starts from the exact mean.
+Averaging the products fixes this example. It creates a second problem when clients agree on the layer but update different directions. Two rank-one changes to distinct diagonal entries can have a rank-two mean. Stacking the factors represents that mean exactly [2], and a correction to the base weights can carry the residual [3]. We consider a recipient who must keep the base weights fixed and install a single adapter within a rank budget. Even a correctly computed mean can lose information when the server converts it to the allowed rank [4].
 
-A recipient deciding whether to install the adapter needs a guarantee about the resulting approximation. VeriLoRA [5] verifies computations during fine-tuning. FLAGuard [6] verifies the aggregated LoRA factors and then their product. As the two examples illustrate, the size of the residual can remain an open question even after the prescribed operations have been verified. In our setting, the server sees the individual client factors, while the recipient has only their authenticated digests. **How can the recipient verify that the downloaded adapter approximates the mean of the client products within agreed error bounds?**
+What evidence should accompany that adapter? VeriLoRA [5] verifies the steps of fine-tuning. The closest protocol to our setting, FLAGuard [6], lets clients check the aggregation of each masked factor and the multiplication of the two aggregates. Suppose those checks establish the prescribed result exactly. The opening example still applies. Conversely, a server could return either client's factors in that example and reproduce the desired matrix exactly without returning the average factors. **Given only authenticated digests of the client factors, how can a recipient check that the downloaded adapter approximates the mean of the client products within agreed error bounds?**
 
-Even at a fixed Frobenius norm, a residual aligned with a high-energy input direction can produce a much larger change in layer outputs than one aligned with a rarely used direction. Weighting the residual by a calibrated input second moment captures this dependence [7]. Yet a calibration sample can underrepresent directions that matter on later inputs. We therefore bound both the Frobenius norm of the matrix residual and the root-mean-square output error under the agreed metric.
+Closeness has two practical meanings. A small matrix residual limits the change on any unit input, but concentrating that residual in a frequently excited direction can make the mean squared change large under the layer's input distribution. A calibration metric accounts for that direction [7], yet it can assign little weight to directions that later become important. We bound both the Frobenius norm of the residual and the root-mean-square output change under an approved, trace-normalized input second moment. Together the bounds also control every mixture of the calibrated and isotropic second moments (§3.2).
 
-In one federated round on TinyStories-1M [8], minimizing matrix error at rank eight gave an activation error of 0.002287. Minimizing activation error gave a matrix error of 0.002130. Both exceeded the corresponding limit of 0.002. A third choice from the same candidate pool satisfied both bounds at the same rank (Figure 1a). Across all 48 rounds, activation-only selection yielded the lowest mean prediction divergence on held-out text, yet violated the matrix bound in five rounds. Close agreement on the evaluation text alone gives the recipient no assurance that the matrix bound holds.
+These requirements can change which adapter a server should release. In one federated round on TinyStories-1M [8], selecting for matrix error alone gave an activation error of 0.002287. Selecting for activation error alone gave a matrix error of 0.002130. A third choice from the same rank-eight pool met both limits of 0.002 (Figure 1a). Across 48 rounds, activation-only selection gave the lowest mean prediction divergence on held-out text, yet exceeded the matrix limit in five rounds. We therefore measure prediction quality separately from compliance with the release policy.
 
-We propose **zkFedLoRA**. The server searches for an adapter outside the circuit and proves both bounds in zero knowledge for each projection. The error tests compare products, so the two factorizations in our opening example give identical errors. The proof also binds the particular quantized factors chosen for release. After authenticating the round record, metric commitment, and verification key, the recipient checks the downloaded factors against the candidate digest and verifies the proof.
+We introduce **zkFedLoRA**, a zero-knowledge proof of both bounds for the quantized factors that the recipient downloads. The aggregation server sees the client factors. It can change its search procedure, including the rank it tries within a circuit's capacity, without changing the acceptance rule. The recipient authenticates the round record, metric commitment and verification key, checks the downloaded factors against the release digest and verifies a proof for each projection. This design leaves training, calibration and the choice of a search algorithm outside the proof.
 
-A direct circuit forms every entry of the residual matrix. Both tests admit a cheaper computation when the combined rank is small. Concatenating the factors gives a residual $UV$, while applying a calibration sketch $X$ gives $(XU)V$. Both squared norms can reuse the same right Gram matrix $VV^\top$. Its side length is the sum of the client and candidate factor widths. As more clients participate, the cost of forming this matrix can outweigh the savings from avoiding the full residual (Figure 1b).
+The cost of proving both bounds depends on how the circuit represents the residual. Write it as $UV$ by concatenating the signed factors. A calibration sketch $X$ gives a second product $(XU)V$. Both squared norms use the same right Gram matrix $VV^\top$, so the prover can avoid forming a dense residual. The side length of that Gram matrix grows with the sum of the padded factor widths. We derive the arithmetic crossover and compare both implementations on matched inputs to see where the cost of building the Gram matrix outweighs its reuse (Figure 1b).
 
 ![A joint candidate satisfies both limits. Shared Gram is faster at two and four clients, close at ten, and slower at eleven and sixteen.](writing/figures/motivation.svg)
 
@@ -28,28 +28,33 @@ A direct circuit forms every entry of the residual matrix. Both tests admit a ch
 
 ### Contributions
 
-1. **A verifiable acceptance rule (§§3–4).** We reduce the two bounds to exact integer comparisons on one residual between the released product and the equal-weight mean of committed client products. A recipient can check the result without learning the individual factors from the proof or replaying the candidate search.
-2. **Two equivalent proof circuits (§4, §§6.3–6.4).** We show how to reuse one Gram matrix across both error tests and implement that computation alongside an equivalent Dense circuit using Groth16 [9]. At rank two with two clients, shared Gram sped up proof generation by 1.54× to 4.27× across three byte-model widths. At width 64 and rank eight, Dense was faster in all eight paired trials on synthetic inputs with 11 or 16 clients.
-3. **Separating candidate choice from rank increases (§§6.1–6.2).** A post hoc comparison of 48 rounds across 12 unscreened initializations identified four rounds in which neither single-objective choice passed. Joint selection resolved three at rank eight. In the fourth, we raised one projection to rank nine. All 96 projection proofs verified on replay, with a mean first verification time of 3.35 ms.
+1. **A release guarantee for federated LoRA (§§3–4).** We bind a proposed adapter to an authorized round. Two integer comparisons bound its error against the mean of the updates encoded by the committed Q16 client factors. The verifier checks both bounds without receiving the client factors or replaying the search.
+2. **Rank feasibility and candidate selection (§4.1, §§6.1–6.2).** We characterize the smallest attainable worst error at a given rank in real arithmetic and separate it from what a finite quantized search can establish. In four of 48 rounds neither single-objective choice passed. Joint selection recovered three at rank eight. In the remaining round our search raised one projection to rank nine. Across all 48 rounds, the 96 projection proofs verified on replay, with a mean first verification time of 3.35 ms.
+3. **Two circuits and their cost boundary (§4.3, §§6.3–6.4).** We implement the same Groth16 [9] statement with Dense and shared Gram arithmetic. Reusing a Gram matrix sped up proving by 1.54× to 4.27× across three byte-model widths with two clients and rank two. At width 64 and rank eight, Dense won all eight paired synthetic trials with 11 or 16 clients.
 
 ## 2. Background and related work
 
-LoRA parameterizes a change to a frozen weight matrix with two smaller factors [1]. We write inputs as row vectors and absorb any fixed scaling into the represented update. For equal ranks, multiplying the average factors gives $n^{-2}\sum_{i,j} B_i A_j$. This includes cross-client products and generally differs from $n^{-1}\sum_i B_i A_i$. Concatenating the left factors and stacking the right factors preserves the latter expression exactly, at the price of a larger inner dimension [2].
+**Constructing a global adapter.** We use row inputs, absorb fixed scaling into the factors and write the update as $B_i A_i$. FLoRA [2] identifies the cross-client terms in separate factor averages and stacks factors to avoid them. FedEx-LoRA [3] puts the correction into the base model. FlexLoRA [4] redistributes a full aggregate via SVD. FedPA-LoRA [10] reconstructs a rank-constrained adapter in product space without materializing the dense mean. These are choices about how to construct or represent an update. A recipient with only input digests cannot evaluate the residual of a particular download by inspecting its factors alone.
 
-**Table 1. Which object does the method construct or verify?**
+**Verifying training, inference and aggregation.** Secure aggregation can address provenance and accountability for a sum [11]. SecLoRA [12] uses functional encryption to aggregate low-rank products exactly. VeriLoRA [5] covers forward and backward computation and updates during fine-tuning. ZKLoRA [13] checks a private adapter's computation with a base model through multi-party inference. These guarantees concern different points in the life of an adapter.
 
-| Work | Object of interest | Connection to a compressed release |
+**The closest comparison.** FLAGuard [6, Fig. 2, Algorithms 3–4] targets a malicious server and semi-honest clients. A trusted authority supplies masking material. Clients exchange homomorphic hashes of sampled, convolved submatrices (IGSCC). The server receives the full expanded and permuted factors, aggregates the two sides separately and multiplies the results. Clients check hashes for the aggregate factors and embedded diagonal values for the multiplication. The sampling reduces the data used in verification. The update path still uses the full masked factors.
+
+FLAGuard's Algorithm 3 and Theorem 1 write a product of sums, Figure 2 depicts averages and §V reports sample-count weighting. We retain the common operation order and use equal weights solely to isolate its numerical effect under our reference. Section 3.1 gives the resulting discrepancy. The discrepancy can occur when all parties follow the prescribed rule. Our setting trades away confidentiality from the server, which needs the factors as its private witness. A recipient can check the release using authenticated public information without participating in a peer hash exchange.
+
+**Table 1. Evidence available to the recipient and the role of low rank.**
+
+| Work | Computation or guarantee | Implication for a rank-limited release |
 |---|---|---|
-| FLoRA [2] and FedEx-LoRA [3] | Stacked updates and residual correction, respectively | Both motivate using the mean of products as the reference. FedEx-LoRA carries a correction in the base weights. |
-| FlexLoRA [4] | A full aggregate redistributed by SVD at client-specific ranks | A rank budget creates an approximation whose residual a recipient may want to bound. |
-| SVD-LLM [7] | Low-rank weight compression informed by calibration data | Input weighting connects a matrix approximation to layer outputs. |
-| Yang et al. [10] | Accountable, verifiable secure aggregation of client updates | Verifying a sum leaves the error of any subsequent lossy release to be specified. |
-| SecLoRA [11] | Secure computation of an exact aggregate of low-rank products | A server can still face a rank budget after computing the aggregate. Our prover has access to the factors. |
-| FLAGuard [6] | Verification of the aggregated factors and their subsequent multiplication | The discrepancy between the resulting product and the mean of individual products depends on the aggregation rule. |
-| VeriLoRA [5] | Forward computation, backpropagation, and updates during LoRA fine-tuning | A proof of local computation and a proof about a server's compressed aggregate address different stages. |
-| zkFedLoRA | Two residual bounds on a proposed adapter | A server can supply any candidate that opens to the release digest and satisfies both bounds. |
+| FLoRA [2], FedEx-LoRA [3] | Exact representation through stacking or a base-weight correction | The recipient needs capacity for the stack or permission to update the base. |
+| FlexLoRA [4], FedPA-LoRA [10] | Reconstruction at a target rank | The resulting factors are candidates whose error can be evaluated against a product mean. |
+| SVD-LLM [7] | Input-aware weight compression | Calibration motivates an output-sensitive error measure. |
+| Yang et al. [11], SecLoRA [12] | Verifiable aggregation of updates and secure exact aggregation of products, respectively | A subsequent lossy release requires its own error criterion. |
+| VeriLoRA [5], ZKLoRA [13] | Fine-tuning computation and private adapter inference, respectively | The reference computation concerns training or inference. |
+| FLAGuard [6] | Participating clients check the aggregated factors and their product. Masking aims to hide individual factors from the server. | The prescribed product can differ from the mean of individual products even when computed exactly. |
+| zkFedLoRA | The server sees individual factors. A recipient checks two bounds on a digest-bound adapter. | Any candidate satisfying the same authorized inequalities is admissible. |
 
-These systems vary in what they reveal, which parties they trust, and how much computation they cover. We use a direct circuit with the same authorized inputs, error tests, curve, and proof system as the performance baseline. This comparison isolates the arithmetic representation of the residual.
+**Calibration and evaluation.** SVD-LLM [7] uses whitening to connect truncation to output error. Our real-valued rank analysis specializes two-criterion dimensionality reduction [14] to two views of one reference. The proof checks the final quantized candidate. To isolate its cost, we compare circuits for the same inputs, predicates, curve and proof system. Timings for training verification, masked aggregation and release verification cover different operations and trust assumptions.
 
 ## 3. What the recipient accepts
 
@@ -61,7 +66,27 @@ $$
 T=\frac{1}{n}\sum_{i=1}^{n} B_i A_i,\qquad E=BA-T.
 $$
 
-The reference uses the products of the clients' quantized factors before any rank truncation by the server. It need not fit the release budget. Given a sketch $X\in\mathbb R^{s\times d}$ with $s=8$ and an isotropic tail $t\geq 0$, define
+The reference uses the products of the clients' quantized factors before any rank truncation by the server. It need not fit the release budget.
+
+**Factor averaging and rounding.** For a common inner dimension, let $\bar B,\bar A$ be the arithmetic means. Expanding around them gives the identity
+
+$$
+T-\bar B\bar A
+=\frac{1}{n}\sum_i (B_i-\bar B)(A_i-\bar A)
+=\frac{1}{n^2}\sum_{i<j}(B_i-B_j)(A_i-A_j).
+$$
+
+Indeed, expanding the pairwise sum gives $n\sum_i B_i A_i-(\sum_i B_i)(\sum_i A_i)$. The discrepancy vanishes if either factor is shared, and it can also vanish by cancellation. For two opposite signed factorizations in §1 it equals the entire reference. Changing coordinates independently via $B_i S_i,S_i^{-1}A_i$ preserves $T$ for invertible $S_i$ in exact arithmetic. Separate means generally change. In the circuit, product invariance applies only if the decoded products remain equal. Factor digests bind the actual encodings.
+
+Rounding the two means to Q16 adds a separate effect. Write $\delta_B,\delta_A$ for the rounding increments. The baseline's residual is
+
+$$
+E_{\mathrm{factor}}=-(T-\bar B\bar A)+\delta_B\bar A+\bar B\delta_A+\delta_B\delta_A.
+$$
+
+The [matched numerical baseline](../experiments/utility/factor_mean/) scores the rounded product directly and records the pre-rounding discrepancy separately. It uses the equal-weight convention above. We make no inference about FLAGuard's end-to-end cost or accuracy from this control.
+
+**Acceptance.** Given a sketch $X\in\mathbb R^{s\times d}$ with $s=8$ and an isotropic tail $t\geq 0$, define
 
 $$
 G=\frac{d(tI+X^\top X)}{dt+\lVert X\rVert_F^2},
@@ -84,11 +109,17 @@ In the training study we run the uncompressed reference on calibration windows, 
 
 The metric is positive semidefinite with trace $d$. For $G=I$ the two tests coincide. Otherwise some eigenvalue exceeds one and another is below one. For a residual $E=a q v^\top$ with unit eigenvector $q$ and unit $v$, the two errors are $|a|$ and $|a|\sqrt{\lambda_q}$. Along the first direction, choosing $|a|=\epsilon$ passes the parameter test and fails the activation test. Along the second, choosing $|a|$ just above $\epsilon$ reverses the outcome. This establishes non-implication in the real residual space. Figure 1a gives an instance among quantized candidates.
 
+**Proposition 1 (input second moments).** Write $\ell_H(E)=\operatorname{tr}(E^\top H E)$ and $M_w=(1-w)I+wG$. A release passes exactly when $\ell_{M_w}(E)\leq\epsilon^2$ for every $w\in[0,1]$. If a deployment second moment $H$ satisfies $\lVert H-M_w\rVert_2\leq\eta$ for some such $w$ (spectral norm), the same release obeys $\ell_H(E)\leq(1+\eta)\epsilon^2$.
+
+*Proof.* The squared error on the segment is $(1-w)e_p^2+w e_a^2$. Its maximum is at an endpoint. For the perturbation, sum $u^\top(H-M_w)u\leq\eta\lVert u\rVert_2^2$ over columns $u$ of $E$. The extra term is at most $\eta e_p^2$. $\square$
+
+This is a conditional bound on one layer at a common input scale. The proof supplies no estimate of $\eta$ for future data.
+
 ### 3.3 Statement, witness, and trust
 
 An untrusted aggregation server sees the client factors and may choose any release. A recipient trusts the circuit specification and its verification key. It also obtains an authenticated round record and an approved metric commitment independently of the server's proof. The record identifies the round state, ordered client identifiers, unit weights, client factor digests, candidate digest, and residual threshold. A recipient recomputes the candidate digest from the delivered factors using the agreed capacity encoding. Without that check, the proof concerns a digest with no established connection to the downloaded adapter.
 
-The two public field elements are the authorization digest and the metric commitment. The witness contains the client and candidate factors, the authorization fields, the sketch, its tail, and a nonzero salt. The circuit recomputes the factor digests, the authorization digest, and the salted metric commitment using domain-separated Poseidon2 hashing [12]. It checks the unit weights, the fixed threshold, the encoding ranges, the positive normalizer, and both inequalities. The verification key determines the circuit dimensions and implementation.
+The two public field elements are the authorization digest and the metric commitment. The witness contains the client and candidate factors, the authorization fields, the sketch, its tail, and a nonzero salt. The circuit recomputes the factor digests, the authorization digest, and the salted metric commitment using domain-separated Poseidon2 hashing [15]. It checks the unit weights, the fixed threshold, the encoding ranges, the positive normalizer, and both inequalities. The verification key determines the circuit dimensions and implementation.
 
 Our single-machine experiments simulate authorization and run circuit-specific setup locally. A deployment needs a trusted key distribution and setup process, a policy for participation, and a way to approve the metric. The proof leaves client training, the origin of calibration examples, and the server's access to individual updates outside its scope. Public digests and metadata can reveal repeated values and participation. The protocol provides no secure aggregation service for hiding factors from the server.
 
@@ -96,22 +127,27 @@ Our single-machine experiments simulate authorization and run circuit-specific s
 
 ### 4.1 Search outside the circuit
 
-We search independently for the two projections. At rank $r$, let $M_w=(1-w)I+wG$ for $0\leq w\leq 1$. For each weight, form $L_w^\top L_w=M_w$ and take the leading $r$ right singular vectors of $L_w T$ as the columns of $V_r$. The corresponding approximation is $Y_w=T V_r V_r^\top$. Indeed, multiplying by $L_w$ gives the rank-$r$ truncated SVD of $L_w T$. In the experiments we use a Cholesky factor, which requires a positive definite $M_w$. The acceptance relation also permits singular metrics.
+We search independently for the two projections. A failed search at a given rank can reflect the rank budget, the choice of candidates or their encoding. To distinguish these possibilities, we first ask what could be attained over all real matrices. Write $a(Y)=\ell_I(Y-T)$ and $b(Y)=\ell_G(Y-T)$. For $0\leq w\leq1$, take $L_w^\top L_w=M_w$ and let $\sigma_j$ denote descending singular values.
 
-The reason to search over $w$ follows from the continuous objective. Write $a(Y)$ and $b(Y)$ for the squared parameter and activation errors of $Y-T$, and let $\Delta(Y)=b(Y)-a(Y)$. The truncated SVD minimizes $a(Y)+w\Delta(Y)$ over matrices of rank at most $r$. For $w_1<w_2$, apply optimality at each weight using the other solution as a competitor. Adding the two inequalities gives
-
-$$
-(w_2-w_1)\big[\Delta(Y_{w_2})-\Delta(Y_{w_1})\big]\leq0.
-$$
-
-The gap therefore decreases or stays constant as $w$ increases. If $a(Y_w)=b(Y_w)$, then for every feasible $Y$ we have
+**Proposition 2 (continuous rank feasibility).** For integer $1\leq r\leq\min(d,m)$, the smallest attainable maximum squared error is
 
 $$
-\max\{a(Y_w),b(Y_w)\}=a(Y_w)+w\Delta(Y_w)
-\leq a(Y)+w\Delta(Y)\leq\max\{a(Y),b(Y)\}.
+\min_{\operatorname{rank}(Y)\leq r}\max\{a(Y),b(Y)\}
+=\max_{0\leq w\leq1}\phi_r(w),\qquad
+\phi_r(w)=\sum_{j>r}\sigma_j(L_w T)^2.
 $$
 
-Such a solution minimizes the larger continuous error. The gap can jump, and rounding can change the ordering.
+*Proof.* Let $\Pi$ project orthogonally onto an $r$-dimensional subspace containing the rows of $Y$. In $Y-T=(Y-T\Pi)-T(I-\Pi)$ the two terms have orthogonal row spaces, even after any common left multiplication. Replacing $Y$ by $T\Pi$ can only decrease both errors. For each $w$, minimizing the weighted sum $(1-w)a+w b$ over these projectors retains the top $r$ right singular directions of $L_wT$ and gives $\phi_r(w)$. This proves the lower bound.
+
+For equality, take a maximizer $w_*$ of the continuous concave lower envelope $\phi_r$. Each projector contributes an affine function of slope $\Delta=b(T\Pi)-a(T\Pi)$. Among minimizing projectors at $w_*$ the smallest slope gives the right derivative and the largest gives the left derivative, wherever defined. To see the first statement, an active line bounds the right difference quotient from above. A minimizer at $w_*+h$ bounds it from below by its slope. Compactness gives an active limit point as $h$ tends to zero. Reversing the direction gives the other statement.
+
+At an interior maximum the active slopes therefore bracket zero. All minimizing projectors include the eigenspaces of $T^\top M_{w_*}T$ above the cutoff and choose the remaining directions within the tied eigenspace. One choice of a fixed-dimensional subspace there can be rotated continuously into any other. Continuity of the slope gives a minimizer with $a=b$. At $w_*=0$ choose a nonpositive slope, so $a\geq b$. At $w_*=1$ choose a nonnegative slope, so $b\geq a$. In each case the larger error equals $\phi_r(w_*)$. $\square$
+
+This two-criterion projection argument is related to [14]. Any exact value $\phi_r(w)>\epsilon^2$ rules out rank $r$ even before quantization. Conversely, a feasible real solution need not survive Q16 rounding. At a singular-value tie, an arbitrary choice of singular vectors can also miss a balanced solution. Our implementation certifies only the candidate it finds. We have no rank-eight infeasibility certificate for the round that used rank nine.
+
+For example, take $T=\operatorname{diag}(3,2)$, $G=\operatorname{diag}(1/2,3/2)$ and $r=1$. The tail energy is $\min\{9-9w/2,4+2w\}$, maximized at the tie $w=10/13$. Retaining a coordinate axis gives a worst squared error of either 6 or 9. Discarding the direction $u=(2,3)^\top/\sqrt{13}$ instead gives $Y=T(I-uu^\top)$ with $a(Y)=b(Y)=72/13$. A search that always picks a coordinate axis in a tie misses this optimum.
+
+**Search used in the experiments.** For each weight we choose the leading $r$ right singular vectors $V_r$ of $L_wT$ and set $Y_w=T V_r V_r^\top$. The implementation uses Cholesky for positive definite metrics. The proposition also covers singular metrics via a square root. Slopes of active lines of the concave envelope are nonincreasing with $w$, which motivates bisection on $\Delta(Y_w)=b(Y_w)-a(Y_w)$.
 
 We evaluate the two endpoints and 15 midpoints by bisection. When $\Delta(Y_w)>0$, the search increases the lower weight bound. Otherwise it decreases the upper bound. We split each $Y_w$ into two factors using the square roots of its singular values, round to Q16, discard duplicate encodings, and recompute the errors. The search can return fewer than 17 distinct candidates.
 
@@ -174,7 +210,15 @@ C_{\mathrm{Dense}}=dmk+sdm+dm+sm,\qquad
 C_{\mathrm{Gram}}=sdk+(d+m+s+2)\frac{k(k+1)}{2}.
 $$
 
-The first term of $C_{\mathrm{Gram}}$ forms $Z$. Each triangular position then needs dot products of lengths $d,m,s$ and two products with the shared entry. These counts exclude constant multipliers, factor preparation, commitments, and comparisons. For square layers, increasing width at fixed $k$ makes the dense product grow quadratically in width. At fixed width, the triangular work grows quadratically in $k$. The trade-off motivates measuring both circuits. The counts alone do not predict elapsed time.
+The first term of $C_{\mathrm{Gram}}$ forms $Z$. Each triangular position then needs dot products of lengths $d,m,s$ and two products with the shared entry. These counts exclude constant multipliers, factor preparation, commitments and comparisons.
+
+**Arithmetic crossover.** Put $\alpha=(d+m+s+2)/2$, $\beta=\alpha+sd-dm$ and $\gamma=(s+1)dm+sm$. The difference $C_{\mathrm{Gram}}-C_{\mathrm{Dense}}=\alpha k^2+\beta k-\gamma$ has exactly one positive root because $\alpha,\gamma>0$. Shared Gram uses fewer multiplications exactly when
+
+$$
+0<k<k_*=\frac{-\beta+\sqrt{\beta^2+4\alpha\gamma}}{2\alpha}.
+$$
+
+For square width $d$ and fixed sketch height, $k_*/d\to1$ as $d$ grows, by dividing the quadratic at $k=xd$ by $d^3$. With $s=8$ and $d=m=64$, $k_*\approx59.97$. At capacity eight the arithmetic count thus favors Gram through six clients and Dense from seven. The observed medians are still close at ten clients (§6.4). The formula predicts a change in scalar work. R1CS overhead, FFT domain sizes and execution costs determine where elapsed times cross.
 
 ### 4.4 From a proof to a round update
 
@@ -290,7 +334,7 @@ At ten clients, $k=88$. The formulas in Section 4.3 give 397,824 multiplications
 
 ## 8. Conclusion
 
-A recipient can verify the approximation made by a federated LoRA server while leaving the server free to search for a suitable adapter. In the observed training rounds, changing the candidate at fixed rank accounted for most of the additional acceptances, and one projection needed a higher rank. Sharing a Gram matrix reduced generation cost most clearly for wide layers with small concatenated rank. As the number of contributing factors grew, the direct circuit became competitive and sometimes faster. Both paths enforce the same decision about the released update.
+A recipient can verify the approximation made by a federated LoRA server while leaving the server free to search for a suitable adapter. In the observed training rounds, changing the candidate at fixed rank accounted for most of the additional acceptances, and our search raised the rank of one projection. Sharing a Gram matrix reduced generation cost most clearly for wide layers with small concatenated rank. As the number of contributing factors grew, the direct circuit became competitive and sometimes faster. Both paths enforce the same decision about the released update.
 
 ## Appendix A. Arithmetic ranges for the evaluated shapes
 
@@ -343,6 +387,9 @@ The [timing grid](../experiments/results/utility/boundary/measured.csv) contains
 7. Xin Wang, Yu Zheng, Zhongwei Wan, and Mi Zhang. [SVD-LLM: Truncation-aware Singular Value Decomposition for Large Language Model Compression](https://arxiv.org/abs/2403.07378). arXiv:2403.07378, 2024.
 8. Ronen Eldan and Yuanzhi Li. [TinyStories: How Small Can Language Models Be and Still Speak Coherent English?](https://arxiv.org/abs/2305.07759). arXiv:2305.07759, 2023.
 9. Jens Groth. [On the Size of Pairing-Based Non-interactive Arguments](https://doi.org/10.1007/978-3-662-49896-5_11). EUROCRYPT, 2016.
-10. Xiaoyi Yang et al. [Accountable and Verifiable Secure Aggregation for Federated Learning in IoT Networks](https://ieeexplore.ieee.org/document/9964025/). IEEE Network 36(5), 173–179, 2022.
-11. Jiangtao Li, Wei Zhang, Chen Gong, Jason (Minhui) Xue, and Junqing Gong. [SecLoRA: Secure Aggregation of Low-Rank Matrix Products via Functional Encryption](https://eprint.iacr.org/2026/1212). Cryptology ePrint Archive, 2026/1212, 2026.
-12. Lorenzo Grassi, Dmitry Khovratovich, and Markus Schofnegger. [Poseidon2: A Faster Version of the Poseidon Hash Function](https://eprint.iacr.org/2023/323). Cryptology ePrint Archive, 2023/323, 2023.
+10. Juseok Jeon et al. [FedPA-LoRA: Product-Aligned Framework for Mitigating Aggregation and Initialization Errors in Heterogeneous Federated LoRA](https://arxiv.org/abs/2608.15381). arXiv:2608.15381, 2026.
+11. Xiaoyi Yang et al. [Accountable and Verifiable Secure Aggregation for Federated Learning in IoT Networks](https://ieeexplore.ieee.org/document/9964025/). IEEE Network 36(5), 173–179, 2022.
+12. Jiangtao Li, Wei Zhang, Chen Gong, Jason (Minhui) Xue, and Junqing Gong. [SecLoRA: Secure Aggregation of Low-Rank Matrix Products via Functional Encryption](https://eprint.iacr.org/2026/1212). Cryptology ePrint Archive, 2026/1212, 2026.
+13. Bidhan Roy, Peter Potash, and Marcos Villagra. [ZKLoRA: Efficient Zero-Knowledge Proofs for LoRA Verification](https://arxiv.org/abs/2501.13965). arXiv:2501.13965, 2025.
+14. Uthaipon Tantipongpipat et al. [Multi-Criteria Dimensionality Reduction with Applications to Fairness](https://papers.neurips.cc/paper_files/paper/2019/hash/2201611d7a08ffda97e3e8c6b667a1bc-Abstract.html). NeurIPS, 2019.
+15. Lorenzo Grassi, Dmitry Khovratovich, and Markus Schofnegger. [Poseidon2: A Faster Version of the Poseidon Hash Function](https://eprint.iacr.org/2023/323). Cryptology ePrint Archive, 2023/323, 2023.

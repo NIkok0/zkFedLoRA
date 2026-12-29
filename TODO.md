@@ -2,7 +2,7 @@
 
 分支 `p335-boundary` · [换机日志](experiments/results/utility/boundary/LOG.md) · [论文](paper/zkFedLoRA.md) · [实验依据](paper/writing/evidence.md)
 
-**交接状态**　实验已暂停。以 [7903964](https://github.com/NIkok0/zkFedLoRA/tree/7903964e47659a762cd856a5e7d42b4a9d14ab11) 为基线，P3.3.5 已求解 36/36 组，35 组有双路径计时，34 组可同机比较。参数误差和激活误差上限始终各为 **1/500**。所有实验串行执行，保留失败和超限记录。
+**归档快照**　以下计数来自已提交的记录，换机复测由实验端继续。以 [7903964](https://github.com/NIkok0/zkFedLoRA/tree/7903964e47659a762cd856a5e7d42b4a9d14ab11) 为基线，P3.3.5 已求解 36/36 组，35 组有双路径计时，34 组可同机比较。参数误差和激活误差上限始终各为 **1/500**。所有实验串行执行，保留失败和超限记录。
 
 ## P0　换机补齐 P3.3.5
 
@@ -29,8 +29,8 @@ python3 "$D/report.py"
 分别平均因子后得到的适配器，有多少轮超出相对乘积均值的双误差上限？
 
 - [ ] 按[训练重放流程](experiments/utility/verified/loop.py)恢复种子 33201–33212 的 48 轮更新。核对客户端因子、窗口和度量摘要。原始因子需本地重算，公开摘要不能还原因子。
-- [ ] 参照 [factor_average](zkfedlora/aggregation/tinystories_aggregation_loop.py) 新增等权因子平均基线。记录 Q16 舍入、每层实际输入秩与输出秩，单列秩 9 的情况。对照 [P3.3.2](experiments/utility/ablation/README.md) 的参数优先、激活优先、联合选择和自适应选择，保持原轨迹不变。
-- [ ] 以客户端量化因子乘积的均值为参照。逐投影保存两项误差，逐轮统计双通过、单项超限、两项超限。失败候选也计算留出集 KL 与绝对 NLL 差。输出逐轮 CSV、按种子配对汇总和可复算脚本，另存目录。
+- [x] 参照 [factor_average](zkfedlora/aggregation/tinystories_aggregation_loop.py) 新增等权因子平均基线。记录 Q16 舍入、每层实际输入秩与输出秩，单列秩 9 的情况。对照 [P3.3.2](experiments/utility/ablation/README.md) 的参数优先、激活优先、联合选择和自适应选择，保持原轨迹不变。见[独立入口与运行说明](experiments/utility/factor_mean/README.md)。代码与单元测试已完成，真实重放见上一项。
+- [ ] 完成 48 轮重放并核对[五份汇总表](experiments/utility/factor_mean/README.md#完整输出)。以客户端量化因子乘积的均值为参照。逐投影保存两项误差，逐轮统计双通过、单项超限、两项超限。失败候选也计算留出集 KL 与绝对 NLL 差。输出逐轮 CSV、按种子配对汇总和可复算脚本，另存目录。
 - [ ] 在表注标明这是 [FLAGuard](https://doi.org/10.1109/TMC.2025.3641570) 聚合规则的数值对照。
 - [ ] **可选**　若要比较协议开销，单独复现 FLAGuard，涵盖 IGSCC、同态哈希、矩阵掩蔽和两阶段检查，按各自的信任假设报告开销。
 
@@ -42,6 +42,7 @@ python3 "$D/report.py"
 
 ## P2　论文与复现
 
-- [ ] 对照 FLAGuard 图 2、算法 3–4、定理 1 和 §V，更新引言与相关工作表。区分因子聚合完整性、验证数据压缩、发布适配器的近似误差，以及服务器能否看到客户端因子。核实基线与计时范围后再引用加速数字。
+- [x] 对照 FLAGuard 图 2、算法 3–4、定理 1 和 §V，更新引言与相关工作表。区分因子聚合完整性、验证数据压缩、发布适配器的近似误差，以及服务器能否看到客户端因子。见[中英文稿对照](paper/writing/README.md#三相关工作与-flaguard-对照)。不引用跨协议加速数字。
+- [x] 在[论文 §3–4](paper/zkFedLoRA.md#3-what-the-recipient-accepts)推导因子平均与舍入偏差、输入二阶矩偏移界、实数域秩可行性和乘法数交叉点，区分量化搜索结果与最小秩证明。
 - [ ] 在干净环境复验[多轮证明](experiments/utility/verified/README.md)与[宽度实验](experiments/utility/transfer/README.md)各 96 份公开证明。记录软件版本、硬件、密钥指纹、负例与复验日志。
 - [ ] 补测后重建[图 2](paper/writing/figures/boundary.py)，同步[证据表](paper/writing/evidence.md)、[中文稿](paper/writing/README.md)及英文摘要和 §6–7。保留单次升秩、激活优先的效用优势、Dense 领先配置及所有缺测说明。
