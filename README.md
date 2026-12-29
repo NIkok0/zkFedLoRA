@@ -2,7 +2,7 @@
 
 zkFedLoRA 研究联邦 LoRA 微调的零知识验证，涵盖 Q16 训练、Dense 与 Gram 聚合误差证明、分层预算、资源调度，以及五合一 Groth16 递归验证。
 
-**[实验导航与复现指南](experiments/README.md)** · [分层联邦证明](experiments/hierarchical_proofs/panels/) · [在线调度](experiments/scheduler/ONLINE.md) · [递归验证](experiments/recursive_tree/)
+**[后续工作与换机续跑](TODO.md)** · [实验导航与复现指南](experiments/README.md) · [分层联邦证明](experiments/hierarchical_proofs/panels/) · [在线调度](experiments/scheduler/ONLINE.md) · [递归验证](experiments/recursive_tree/)
 
 ## 联邦 LoRA 聚合验证
 
