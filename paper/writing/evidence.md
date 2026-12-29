@@ -1,6 +1,6 @@
 # 实验依据与结论边界
 
-[写作梳理](README.md) · [章节大纲](outline.md) · [数据快照 4cfce52](https://github.com/NIkok0/zkFedLoRA/tree/4cfce52c83b0438c29e9132f9d91d6c1e06e67dc/experiments/results/utility)
+[写作梳理](README.md) · [章节大纲](outline.md) · [数据快照 b98637e](https://github.com/NIkok0/zkFedLoRA/tree/b98637e45e898f3e86e6c4a7eb44ab8785259f6b/experiments/results/utility)
 
 以下按论文要回答的问题整理。参数误差、激活误差上限均为 **1/500**。通过、验真、加速分别对应候选、证明和计时，三种计数分开报告。
 
@@ -21,6 +21,17 @@ TinyStories-1M 的 12 个未筛选种子 33201–33212 各 4 轮，客户端数�
 - **唯一升秩案例。** [33209 第一轮](../../experiments/results/utility/ablation/33209.json) 的 `v_proj` 在秩 8 时两项误差为 0.00204628、0.00204500，秩 9 时为 0.00102674、0.00080034。下一轮回到 8。一次恢复支持可行性示例，无法估计总体恢复率。
 - **模型效用。** KL 方向为精确参照分布到候选分布。失败候选也纳入评价。先按种子平均四轮，再做双侧配对符号检验并对四项预设比较做 Holm 校正。固定秩联合选择相对参数优先的 KL 和绝对 NLL 差分别在 12/12、10/12 个种子更低，校正后 $p$ 为 0.00195、0.03857。相对激活优先，两项均为 0/12 个种子更低。检验只针对效用。
 - **限制。** 只有自适应候选推进训练，其余结果是相同输入上的单步反事实。各种子共用 64 个校准窗口及另外 64 个测试窗口。不能据此比较四种策略各自训练到收敛的表现。
+
+### 同轮交叉核对
+
+将 [rounds.csv](../../experiments/results/utility/ablation/rounds.csv) 按种子和轮次配对。两种固定秩单项规则均通过 41 轮，仅参数优先通过 1 轮，仅激活优先通过 2 轮，均未通过 4 轮。这里的“通过”始终要求两项同时达标。下表在逐投影 JSON 中定位最后这 4 轮，属于事后描述性分析。
+
+| 种子 | 轮次 | 两种规则均未通过的投影 | 联合选择通过时的秩 |
+|---|---:|---|---:|
+| [33201](../../experiments/results/utility/ablation/33201.json) | 1 | out_proj | 8 |
+| [33203](../../experiments/results/utility/ablation/33203.json) | 1 | v_proj | 8 |
+| [33209](../../experiments/results/utility/ablation/33209.json) | 1 | v_proj | 9 |
+| [33209](../../experiments/results/utility/ablation/33209.json) | 2 | v_proj | 8 |
 
 ## 2. 这些候选进入真实证明后能否验真？（P3.3.3）
 
@@ -94,7 +105,7 @@ TinyStories-1M 的 12 个未筛选种子 33201–33212 各 4 轮，客户端数�
 
 - [128 × 8 × 16](../../experiments/results/utility/boundary/README.md) 已有双路径计时，来自不同执行环境，仅作覆盖记录。
 - 256 × 8 × 16 只有[共享 Gram 记录](../../experiments/results/utility/boundary/prove-256-8-16-shared.json)。Dense 遭 SIGKILL，不能用约束数估算替代实测或将缺测记为落败。
-- 按[同机串行复测说明](../../experiments/utility/boundary/README.md)另存新批次，复测后再更新本表及图 6。网格外补测不增加主网格分母。
+- 按[同机串行复测说明](../../experiments/utility/boundary/README.md)另存新批次，复测后再更新本表及图 2。网格外补测不增加主网格分母。
 
 ## 5. 哪些实验适合附录？
 
@@ -106,9 +117,9 @@ TinyStories-1M 的 12 个未筛选种子 33201–33212 各 4 轮，客户端数�
 
 ## 6. 交稿前的核对项
 
-- [ ] 为相关工作表逐格补论文出处，标明每个系统证明的对象及假设。
-- [ ] 对照[授权](../../proof/aggregation_error.go)、[校准承诺](../../proof/activation_commit.go)与[双误差电路](../../proof/activation.go)，完成位宽、溢出排除与条件性安全论证。
-- [ ] 对照[闭环代码](../../experiments/utility/verified/loop.py)说明宿主与电路各自检查的字段，在独立环境完成公开复验和复现记录。
-- [ ] 取得两组同机数据后重算覆盖数、分批比值及图 6。逐项确认摘要、正文、图注使用的是同一数据版本。
+- [x] [英文正文](../zkFedLoRA.md)表 1 引用聚合、压缩与验证论文，按研究对象区分比较范围。
+- [x] §3–4 和附录 A 对照[授权](../../proof/aggregation_error.go)、[校准承诺](../../proof/activation_commit.go)与[双误差电路](../../proof/activation.go)给出已测形状的整数范围和条件性正确性论证。
+- [ ] 对照[闭环代码](../../experiments/utility/verified/loop.py)，在独立环境复建训练与证明依赖，记录机器、执行顺序、峰值内存和复验过程。
+- [ ] 补齐两组同机数据后，检查新的批次来源与排除条件，更新图 2、正文 §6.4 和写作梳理。当前[实验日志](../../experiments/results/utility/boundary/LOG.md)保留中断记录。
 
-图 1 草案可从仓库根目录运行 `python paper/writing/figures/motivation.py` 重建，依赖 Matplotlib。制图只读上述 CSV，不触发训练或证明生成。
+[图 1](figures/motivation.py) 和 [图 2](figures/boundary.py) 可从仓库根目录分别执行 `python paper/writing/figures/motivation.py` 和 `python paper/writing/figures/boundary.py` 重建。两者依赖 Matplotlib，只读取已有 CSV。
