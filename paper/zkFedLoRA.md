@@ -20,11 +20,11 @@ These requirements can change which adapter a server should release. In one fede
 
 We introduce **zkFedLoRA**, a zero-knowledge proof of both bounds for the quantized factors that the recipient downloads. The aggregation server sees the client factors. It can change its search procedure, including the rank it tries within a circuit's capacity, without changing the acceptance rule. The recipient authenticates the round record, metric commitment and verification key, checks the downloaded factors against the release digest and verifies a proof for each projection. This design leaves training, calibration and the choice of a search algorithm outside the proof.
 
-The cost of proving both bounds depends on how the circuit represents the residual. Write it as $UV$ by concatenating the signed factors. A calibration sketch $X$ gives a second product $(XU)V$. Both squared norms use the same right Gram matrix $VV^\top$, so the prover can avoid forming a dense residual. The side length of that Gram matrix grows with the sum of the padded factor widths. We derive the arithmetic crossover and compare both implementations on matched inputs to see where the cost of building the Gram matrix outweighs its reuse (Figure 1b).
+The cost of proving both bounds depends on how the circuit represents the residual. Write it as $UV$ by concatenating the signed factors. A calibration sketch $X$ gives a second product $(XU)V$. Both squared norms use the same right Gram matrix $VV^\top$, so the prover can avoid forming a dense residual. The side length of that Gram matrix grows with the sum of the padded factor widths. We derive the arithmetic crossover and compare both implementations on matched inputs to see where the cost of building the Gram matrix outweighs its reuse (Figure 2b).
 
-![A joint candidate satisfies both limits. Shared Gram is faster at two and four clients, close at ten, and slower at eleven and sixteen.](writing/figures/motivation.svg)
+![Rank-eight joint selection and the single retry at rank nine in 48 matched rounds.](writing/figures/motivation.svg)
 
-**Figure 1. Candidate choice and proof cost.** (a) Each point represents one rule applied to both projections. Each axis reports the maximum over the projections. The shaded region satisfies both limits. (b) On separate synthetic inputs, circles show paired proving-time ratios and diamonds show ratios of medians over four trials after warm-up. Values below one favor shared Gram. The gray band spans 0.95–1.05.
+**Figure 1. Candidate selection under two fixed error limits.** (a) Each error is the maximum across projections divided by 1/500. Shading marks the acceptance region for seed 33201, round 1. (b) The score is the maximum of the two errors. Each of 48 points compares joint selection with the better single-objective rule chosen post hoc on the same input. The arrow marks the only higher-rank retry.
 
 ### Contributions
 
@@ -306,13 +306,13 @@ At width 256 the R1CS constraint count fell from 1,151,111 to 189,047, and the F
 
 The grid covers widths 64, 128, and 256, ranks 2, 4, and 8, and client counts 2, 4, 8, and 16. Both circuits compiled and solved for all 36 configurations. We have two-sided timings for 35, comprising 27 new measurements and 8 reused configurations. The latter include three byte-model configurations from Section 6.3. One pair of timings spans hosts and is excluded. The other incomplete configuration has only a shared-Gram timing.
 
-![Three width panels show the ratio of median Gram to Dense generation time for each rank and client count. Two cells have no comparable ratio.](writing/figures/boundary.svg)
+![A grid of time ratios and paired trials at width 64 and rank eight. Two cells have no comparable ratio.](writing/figures/boundary.svg)
 
-**Figure 2. Relative proving time by shape.** Here $\rho=\operatorname{median}(t_{\mathrm{Gram}})/\operatorname{median}(t_{\mathrm{Dense}})$, so lower is better for shared Gram. The interval 0.95–1.05 is descriptive. The two unscored cells correspond to split hosts at 128 × 8 × 16 and a missing Dense result at 256 × 8 × 16. The latter process exceeded the available memory in earlier attempts. Neither outcome counts as a win.
+**Figure 2. Relative proving time by shape.** Here $\rho=\operatorname{median}(t_{\mathrm{Gram}})/\operatorname{median}(t_{\mathrm{Dense}})$, so lower is better for shared Gram. The interval 0.95–1.05 is descriptive. The two unscored cells correspond to split hosts at 128 × 8 × 16 and a missing Dense result at 256 × 8 × 16. The latter process exceeded the available memory in earlier attempts. Neither outcome counts as a win. In panel (b) the lines span the four individual ratios (circles) and diamonds give ratios of medians.
 
 Among 34 comparable configurations, 31 fell below 0.95, two lay within the 5% band, and one exceeded 1.05. The [synthetic generator](../proof/activation_scale_test.go) draws small signed Q16 integers between −32 and 32 so that both paths see feasible inputs. Small configurations alternate execution order. Larger ones run the circuits in separate processes, which can introduce order effects. Historical records retain their original repetitions. Counting cells describes the grid and gives no workload-weighted probability of a speedup.
 
-**Table 6. Local comparison at width 64 and rank eight.** We isolate the alternating runs in Figure 1b, discarding one warm-up per circuit. Ten and eleven clients are additional probes outside the main grid. Times are medians in seconds. The two domain columns give base-two exponents.
+**Table 6. Local comparison at width 64 and rank eight.** We isolate the alternating runs in Figure 2b, discarding one warm-up per circuit. Ten and eleven clients are additional probes outside the main grid. Times are medians in seconds. The two domain columns give base-two exponents.
 
 | Clients | Dense (s) | Gram (s) | Gram / Dense | Gram faster | Dense domain | Gram domain |
 |---:|---:|---:|---:|---:|---:|---:|

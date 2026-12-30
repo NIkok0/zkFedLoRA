@@ -12,6 +12,17 @@
 \usepackage{array}
 \usepackage{booktabs}
 \usepackage{stfloats}
+
+% Keep IEEE captions and numbering. Use tabular figures at the printed column width.
+\newcommand{\paperTable}{%
+  \fontfamily{phv}\fontsize{7.5}{9}\selectfont
+  \setlength{\tabcolsep}{2.2pt}%
+  \setlength{\heavyrulewidth}{0.7pt}%
+  \setlength{\lightrulewidth}{0.4pt}%
+  \renewcommand{\arraystretch}{1.19}}
+\newcommand{\tableNote}[1]{\par\smallskip
+  \parbox{\columnwidth}{\raggedright\fontsize{7}{8.5}\selectfont #1}}
+
 \setcounter{secnumdepth}{4}
 \setcounter{tocdepth}{4}
 \newtheorem{myDef}{Definition}
@@ -126,17 +137,21 @@ a second product $(XU)V$. Both squared norms use the same right Gram matrix
 $VV^\top$, so the prover can avoid forming a dense residual. The side length of that
 Gram matrix grows with the sum of the padded factor widths. We derive the arithmetic
 crossover and compare both implementations on matched inputs to see where the cost of
-building the Gram matrix outweighs its reuse (Fig.~\ref{fig:motivation}(b)).
+building the Gram matrix outweighs its reuse (Fig.~\ref{fig:boundary}(b)).
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/motivation.pdf}
-\caption{Candidate choice and proof cost. (a) Each point represents one
-selection rule applied to both projections. The axes show the maximum error over
-the two projections. Shading marks the feasible region. (b) On synthetic inputs,
-circles show paired ratios of proof generation times and diamonds show ratios of
-medians over four trials following warm-up. Ratios below one favor shared Gram.
-The gray band spans 0.95--1.05.}
+\caption{\textbf{Candidate selection under two fixed error limits.}
+\textbf{a}, TinyStories-1M, seed 33201, round 1. Each axis shows the maximum
+error over two projections divided by $1/500$. Only the joint choice lies in the
+shaded acceptance region at rank eight.
+\textbf{b}, Each point pairs rank-eight selections on the same input
+(12 seeds, four rounds each). A rule's score is the larger of the two errors in
+\textbf{a} before normalization. The horizontal axis uses the lower score of the
+two single-objective rules, chosen after evaluation. The diagonal marks equality
+and dashed lines mark the limits. The arrow tracks the only retry, at rank nine
+for the value projection of seed 33209, round 1.}
 \label{fig:motivation}
 \end{figure*}
 
@@ -204,30 +219,37 @@ participating in a peer hash exchange.
 
 Table~\ref{tab:related} summarizes the guarantee associated with each stage.
 \begin{table*}[t]
-\caption{What a recipient can infer about a rank-limited release}
-\label{tab:related}
 \centering
-\footnotesize
-\renewcommand{\arraystretch}{1.14}
-\begin{tabularx}{\textwidth}{@{}P{.205\textwidth}YY@{}}
+\caption{What each method establishes about a released adapter}
+\label{tab:related}
+\paperTable
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}P{.215\textwidth}YY@{}}
 \toprule
-\textbf{Work} & \textbf{Computation or guarantee} & \textbf{Implication for the released adapter}\\
+\textbf{Method} & \textbf{Operation or guarantee} & \textbf{Implication for the recipient}\\
 \midrule
-
-FLoRA~\cite{flora}, FedEx-LoRA~\cite{fedex} & Exact representation through stacking or a base-weight correction & The recipient needs capacity for the stack or permission to update the base.\\
-FlexLoRA~\cite{flex}, FedPA-LoRA~\cite{fedpa} & Reconstruction at a target rank & The resulting factors are candidates whose error can be evaluated against a product
-mean.\\
-SVD-LLM~\cite{svdllm} & Input-aware weight compression & Calibration motivates an output-sensitive error measure.\\
-Yang et al.~\cite{yang}, SecLoRA~\cite{seclora} & Verifiable aggregation of updates and secure exact aggregation of products,
-respectively & A subsequent lossy release requires its own error criterion.\\
-VeriLoRA~\cite{verilora}, ZKLoRA~\cite{zklora} & Fine-tuning computation and private adapter inference, respectively & The reference computation concerns training or inference.\\
-FLAGuard~\cite{flaguard} & Participating clients check the aggregated factors and their product. Masking aims to
-hide individual factors from the server. & The prescribed product can differ from the mean of individual products even when
-computed exactly.\\
+FLoRA~\cite{flora}, FedEx-LoRA~\cite{fedex} &
+Stack factors or correct the base weights to preserve the exact update. &
+The recipient must accept the stack or change the base weights.\\
+FlexLoRA~\cite{flex}, FedPA-LoRA~\cite{fedpa} &
+Reconstruct an adapter at a target rank. &
+The recipient still needs evidence of the approximation error.\\
+SVD-LLM~\cite{svdllm} & Compress weights using calibration inputs. &
+Calibration motivates an output-sensitive error measure.\\
+\addlinespace[3pt]
+Yang et al.~\cite{yang}, SecLoRA~\cite{seclora} &
+Verify aggregation of updates or securely aggregate exact products, respectively. &
+A later compression step requires a separate error check.\\
+VeriLoRA~\cite{verilora}, ZKLoRA~\cite{zklora} &
+Verify fine-tuning or private adapter inference, respectively. &
+The checked computation concerns training or inference.\\
+FLAGuard~\cite{flaguard} &
+Clients check the aggregated factors and their product. Masking aims to hide factors from the server. &
+The product of the aggregated factors can differ from the mean of the individual products.\\
 \midrule
-
-zkFedLoRA & The server sees individual factors. A recipient checks two bounds on a digest-bound
-adapter. & Any candidate satisfying the same authorized inequalities is admissible.\\
+\textbf{zkFedLoRA} &
+The server sees the factors and proves two error bounds on the adapter bound to the release digest. &
+The recipient can check the downloaded adapter against the authorized limits without replaying the search.\\
 \bottomrule
 \end{tabularx}
 \end{table*}
@@ -644,20 +666,20 @@ observation. Table~\ref{tab:design} links each question to its records. The firs
 studies share all training rounds.
 
 \begin{table*}[t]
+\centering
 \caption{Experimental design with both error limits fixed at $1/500$}
 \label{tab:design}
-\centering
-\footnotesize
-\renewcommand{\arraystretch}{1.16}
+\paperTable
+\setlength{\tabcolsep}{5pt}
 \begin{tabularx}{\textwidth}{@{}lYYY@{}}
 \toprule
-\textbf{Study} & \textbf{Inputs} & \textbf{Unit of comparison} & \textbf{Recorded evidence}\\
+\textbf{Study} & \textbf{Inputs} & \textbf{Matched observations} & \textbf{Recorded evidence}\\
 \midrule
-Matched choices & TinyStories-1M, width 64, with 4, 11, 4 and 11 clients in successive rounds
-& 12 seeds $\times$ 4 rounds, four rules per round & Rounded errors and held-out effects\\
-Proof replay & Same rounds, capacity nine & 48 rounds $\times$ 2 projections & Public proofs, keys, states and timings\\
-Width study & Four models, two clients, rank two & 4 models $\times$ 3 seeds $\times$ 2 rounds $\times$ 2 projections & 48 matched pairs of public proofs\\
-Shape grid & Three widths, three ranks and four client counts & 36 configurations plus supplemental probes & Circuit scans and timing records, with historical sources marked\\
+Selection & TinyStories-1M, width 64. Successive rounds use 4, 11, 4 and 11 clients. &
+12 seeds $\times$ 4 rounds, with four rules on each input & Errors after quantization and held-out metrics\\
+Proof replay & Same inputs, capacity nine & 48 rounds $\times$ 2 projections & Proofs, keys, states and timings\\
+Width study & Four models, two clients, rank two & 3 seeds $\times$ 2 rounds $\times$ 2 projections per model & 48 pairs of public proofs and timings\\
+Shape grid & 3 widths $\times$ 3 ranks $\times$ 4 client counts & 36 shapes plus off-grid probes & Circuit sizes, timings and run provenance\\
 \bottomrule
 \end{tabularx}
 \end{table*}
@@ -700,30 +722,28 @@ still exceed its own limit.
 
 \begin{table}[t]
 \centering
-\caption{Matched decisions and held-out effects over 48 rounds}
+\caption{Release decisions and predictive agreement over 48 rounds}
 \label{tab:decisions}
-\footnotesize
-\setlength{\tabcolsep}{2pt}
-\renewcommand{\arraystretch}{1.14}
+\paperTable
 \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
 \toprule
-& \multicolumn{4}{c}{Rounds passing} & \multicolumn{2}{c}{Mean effect}\\
+& \multicolumn{4}{c}{\textbf{Rounds by outcome}} & \multicolumn{2}{c}{\textbf{Held-out means}}\\
 \cmidrule(lr){2-5}\cmidrule(l){6-7}
-Selection & Both & P only & A only & Neither & KL & $|\Delta\mathrm{NLL}|$\\
+Rule & Both & P only & A only & Neither & \makecell[r]{KL\\($10^{-6}$)} &
+\makecell[r]{$|\Delta\mathrm{NLL}|$\\($10^{-4}$)}\\
 \midrule
-Parameter, 8 & 42 & 5 & 0 & 1 & $1.572\cdot10^{-5}$ & 0.0004081\\
-Activation, 8 & 43 & 0 & 5 & 0 & $\mathbf{2.875\cdot10^{-6}}$ & \textbf{0.0001099}\\
-Joint, 8 & 47 & 0 & 0 & 1 & $5.720\cdot10^{-6}$ & 0.0002472\\
-Joint, adaptive & \textbf{48} & 0 & 0 & 0 & $5.603\cdot10^{-6}$ & 0.0002496\\
+Parameter & 42 & 5 & 0 & 1 & 15.716 & 4.081\\
+Activation & 43 & 0 & 5 & 0 & \textbf{2.875} & \textbf{1.099}\\
+Joint & 47 & 0 & 0 & 1 & 5.720 & 2.472\\
+\addlinespace[2pt]
+Joint, adaptive & \textbf{48} & 0 & 0 & 0 & 5.603 & 2.496\\
 \bottomrule
 \end{tabular*}
-\par\smallskip
-\parbox{\columnwidth}{P and A denote the parameter and activation limits.
-Each must hold for both projections. The first three rows use rank eight.
-Smaller effects indicate closer agreement with the uncompressed reference.}
+\tableNote{P and A denote the parameter and activation limits across both projections.
+The first three rules use rank eight. Bold marks the most passes and smallest gaps.}
 \end{table}
 
-A post hoc match by seed and round shows what the aggregate counts conceal. At least
+A post hoc comparison pairs the rules by seed and round (Fig.~\ref{fig:motivation}(b)). At least
 one single-objective rule passed in 44 rounds. In the other four, both rules failed
 on the same projection. The joint rule found a passing rank-eight candidate in three
 of those four cases. These were the output projection in seed 33201, round 1, and the
@@ -755,25 +775,25 @@ Both circuits used capacity nine throughout.
 
 \begin{table}[t]
 \centering
-\caption{Replay cost per projection, with mean times}
+\caption{Deployed circuits and mean time per projection}
 \label{tab:replay}
-\footnotesize
-\setlength{\tabcolsep}{2pt}
-\renewcommand{\arraystretch}{1.13}
+\paperTable
 \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}rlrrrrr@{}}
 \toprule
-$n$ & Circuit & Proofs & \makecell[r]{R1CS\\constraints} & \makecell[r]{FFT\\domain} &
-\makecell[r]{Prove\\(s)} & \makecell[r]{Verify\\(ms)}\\
+& & & \multicolumn{2}{c}{\textbf{Circuit size}} &
+\multicolumn{2}{c}{\textbf{Mean time}}\\
+\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Clients & Circuit & Proofs & R1CS & FFT & Prove (s) & Verify (ms)\\
 \midrule
 4 & Shared Gram & 48 & 373,689 & $2^{19}$ & 5.001 & 3.423\\
 11 & Dense & 48 & 954,769 & $2^{20}$ & 11.436 & 3.277\\
 \bottomrule
 \end{tabular*}
+\tableNote{R1CS counts constraints. FFT gives the domain size. Client count and
+circuit vary together, so the rows describe different workloads.}
 \end{table}
 
 Table~\ref{tab:replay} describes the deployed schedule.
-The client count $n$ and circuit change together, so these rows cannot
-isolate a backend effect.
 
 Compilation and setup of the two resident circuits cost 6.785 and 224.317 seconds,
 respectively. Generation took 789.008 seconds in total. The first successful
@@ -800,25 +820,24 @@ the 48 pairs.
 
 \begin{table}[t]
 \centering
-\caption{Matched proof generation at rank two}
+\caption{Matched proof generation at rank two and two clients}
 \label{tab:width}
-\footnotesize
-\setlength{\tabcolsep}{2pt}
-\renewcommand{\arraystretch}{1.15}
+\paperTable
 \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrr@{}}
 \toprule
-Base model & Width & Parameters & \makecell[r]{Dense\\(s/seed)} &
-\makecell[r]{Gram\\(s/seed)} & Speedup\\
+& \multicolumn{2}{c}{\textbf{Model size}} & \multicolumn{2}{c}{\textbf{Time (s/seed)}} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Base model & Width & Parameters & Dense & Gram & Speedup\\
 \midrule
 TinyStories-1M & 64 & 3,745,984 & 11.68 & 6.04 & $1.96\times$\\
+\addlinespace[2pt]
 Byte Transformer & 64 & 830,592 & 12.93 & 8.48 & $1.54\times$\\
-Byte Transformer & 128 & 3,234,048 & 29.69 & 12.76 & $2.33\times$\\
-Byte Transformer & 256 & 12,759,552 & 95.59 & 22.21 & $4.27\times$\\
+& 128 & 3,234,048 & 29.69 & 12.76 & $2.33\times$\\
+& 256 & 12,759,552 & 95.59 & 22.21 & $4.27\times$\\
 \bottomrule
 \end{tabular*}
-\par\smallskip
-\parbox{\columnwidth}{Times average three seed totals, four proofs each.
-Speedup is the geometric mean of the three within-seed Dense-to-Gram time ratios.}
+\tableNote{Times average three seed totals of four proofs each. Speedup is the
+geometric mean of the three within-seed Dense-to-Gram time ratios.}
 \end{table}
 
 The width comparison in Table~\ref{tab:width} uses only the three 16-layer byte
@@ -849,32 +868,34 @@ incomplete configuration has only a shared-Gram timing.
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/boundary.pdf}
-\caption{Relative proof generation time by shape.
-Each entry is $\rho=\operatorname{median}(t_{\mathrm{Gram}})/
-\operatorname{median}(t_{\mathrm{Dense}})$, so lower values favor shared Gram.
-The 0.95--1.05 band is descriptive. Timings at $128\times8\times16$ span hosts.
-At $256\times8\times16$, the Dense run exceeded available memory. We leave both cells unscored.}
+\caption{\textbf{Where shared Gram reduces proof generation time.}
+\textbf{a}, Each cell reports $\rho=\operatorname{median}(t_{\mathrm{Gram}})/
+\operatorname{median}(t_{\mathrm{Dense}})$ for alternating runs (A), separate
+processes (S) or historical results (H). Ratios below one favor shared Gram.
+Each comparison uses four pairs except the three rank-two, two-client cells
+(12 each) and $64\times4\times8$ (six). Cross-host timings and a missing Dense
+run remain unscored.
+\textbf{b}, Circles show the four paired ratios after one warm-up per circuit.
+Lines span their observed range. Diamonds show $\rho$, with blue for $\rho<0.95$,
+orange for $\rho>1.05$ and black inside the descriptive 5\% band. The 10- and
+11-client probes supplement the grid.}
 \label{fig:boundary}
 \end{figure*}
 
-Among 34 comparable configurations, 31 fell below 0.95, two lay within the 5\% band,
-and one exceeded 1.05. The synthetic generator draws small signed Q16 integers
-between -32 and 32 so that both paths see feasible inputs. Small configurations
-alternate execution order. Larger ones run the circuits in separate processes, which
-can introduce order effects. Historical records retain their original repetitions.
-Counting cells describes the grid and gives no workload-weighted probability of a
-speedup.
+Of 34 comparable shapes, 31 had $\rho<0.95$, two fell within the 5\% band and
+one had $\rho>1.05$. These counts give each shape equal weight regardless of
+workload frequency. Synthetic inputs use Q16 integers from $-32$ to $32$ for
+feasibility. Small runs alternate circuit order. Separate processes for larger
+shapes may introduce order effects.
 
 \begin{table}[t]
 \centering
-\caption{Local crossover at width 64 and rank eight}
+\caption{Paired proof generation at width 64 and rank eight}
 \label{tab:local}
-\footnotesize
-\setlength{\tabcolsep}{2.5pt}
-\renewcommand{\arraystretch}{1.14}
+\paperTable
 \begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}rrrrrrr@{}}
 \toprule
-& \multicolumn{2}{c}{Median (s)} & & & \multicolumn{2}{c}{$\log_2$ FFT size}\\
+& \multicolumn{2}{c}{\textbf{Median time (s)}} & & & \multicolumn{2}{c}{\textbf{FFT size} ($\log_2$)}\\
 \cmidrule(lr){2-3}\cmidrule(l){6-7}
 Clients & Dense & Gram & $\rho$ & Gram wins & Dense & Gram\\
 \midrule
@@ -885,20 +906,17 @@ Clients & Dense & Gram & $\rho$ & Gram wins & Dense & Gram\\
 16 & 13.322 & 15.024 & 1.128 & 0/4 & 21 & 21\\
 \bottomrule
 \end{tabular*}
+\tableNote{Wins count faster Gram proofs within pairs. $\rho$ compares the medians.}
 \end{table}
 
-Table~\ref{tab:local} isolates the alternating runs in Fig.~\ref{fig:motivation}(b)
-after one warm-up per circuit. The probes with ten and eleven clients supplement
-the main grid.
-
-At ten clients, $k=88$. The formulas in Section~\ref{sec:circuits} give 397,824
-multiplications for Dense and 585,464 for shared Gram. Despite this difference the
-median generation times were about 10 ms apart, and shared Gram won just one of four
-pairs. Increasing the client count to eleven raised the shared circuit from 977,743
-to 1,118,081 constraints, crossing a power-of-two domain boundary. Dense stayed in
-the smaller domain. At sixteen clients both domains were equal and Dense still won
-every pair. The domain change helps locate a useful region to benchmark. It cannot
-explain the entire timing difference or establish a universal client-count threshold.
+Table~\ref{tab:local} details the alternating runs in Fig.~\ref{fig:boundary}(b).
+At ten clients ($k=88$), Dense uses 397,824 multiplications and shared Gram
+585,464 (Section~\ref{sec:circuits}). The median times differ by only 10~ms,
+yet Gram won just one of four pairs. At eleven clients, Gram grew from 977,743
+to 1,118,081 constraints, doubling its FFT domain while Dense stayed at $2^{20}$.
+At sixteen clients the domains were equal and Dense still won every pair.
+The domain change suggests where to benchmark but cannot explain the full
+difference or establish a universal threshold.
 
 \section{Discussion and Limitations}
 \label{sec:discussion}
@@ -950,12 +968,10 @@ and~\ref{sec:results} was nine.
 \centering
 \caption{Integer encodings for the evaluated shapes}
 \label{tab:ranges}
-\footnotesize
-\renewcommand{\arraystretch}{1.18}
-\setlength{\tabcolsep}{3pt}
-\begin{tabularx}{\columnwidth}{@{}llY@{}}
+\paperTable
+\begin{tabularx}{\columnwidth}{@{}lP{.285\columnwidth}Y@{}}
 \toprule
-Input & Range & Digest encoding\\
+\textbf{Input} & \textbf{Allowed range} & \textbf{Digest encoding}\\
 \midrule
 Factor & $[-2^{31},2^{31})$ & Bias $2^{31}$, at most seven 32-bit digits per field element\\
 Sketch & $[-2^{28},2^{28})$ & Bias $2^{28}$, eight 29-bit digits per field element\\

@@ -24,6 +24,8 @@ TinyStories-1M 的 12 个未筛选种子 33201–33212 各 4 轮，客户端数�
 
 ### 同轮交叉核对
 
+图 1a 固定种子 33201 的第一轮。图 1b 使用全部 192 行记录，每轮保留 4 条规则。对每条规则定义 $s=\max(\text{max\_p},\text{max\_a})$，其中两列已经分别对两个投影取最大值。每轮绘制一个点，横轴取 $\min(s_{\mathrm{param}},s_{\mathrm{act}})$，纵轴取 $s_{\mathrm{dual}}$，两轴都除以 1/500。此处取较小值只用于事后比较，不在两个投影上拼接不同的单项规则。自适应结果有 47 轮与联合选择重合，剩余一轮用箭头和方块标出。判定仍以逐投影整数检查为准。
+
 将 [rounds.csv](../../experiments/results/utility/ablation/rounds.csv) 按种子和轮次配对。两种固定秩单项规则均通过 41 轮，仅参数优先通过 1 轮，仅激活优先通过 2 轮，均未通过 4 轮。这里的“通过”始终要求两项同时达标。下表在逐投影 JSON 中定位最后这 4 轮，属于事后描述性分析。
 
 | 种子 | 轮次 | 两种规则均未通过的投影 | 联合选择通过时的秩 |
@@ -87,7 +89,7 @@ TinyStories-1M 的 12 个未筛选种子 33201–33212 各 4 轮，客户端数�
 
 按 0.95 至 1.05 的描述性区间，有 31 组 Gram 领先、2 组接近、1 组 Dense 领先。不同形状不构成按真实工作负载采样的分布。分臂计时可能受先后顺序和负载影响。
 
-### 图 1b 取数与解读
+### 图 2b 取数与解读
 
 只取宽度 64、秩 8、同一形状内两路径交替测量的 `paired-*.csv`。去掉每条路径第 0 次预热，保留四对正式计时。同一形状的其他历史批次不混入。
 
@@ -122,4 +124,4 @@ TinyStories-1M 的 12 个未筛选种子 33201–33212 各 4 轮，客户端数�
 - [ ] 对照[闭环代码](../../experiments/utility/verified/loop.py)，在独立环境复建训练与证明依赖，记录机器、执行顺序、峰值内存和复验过程。
 - [ ] 补齐两组同机数据后，检查新的批次来源与排除条件，更新图 2、正文 §6.4 和写作梳理。当前[实验日志](../../experiments/results/utility/boundary/LOG.md)保留中断记录。
 
-[图 1](figures/motivation.py) 和 [图 2](figures/boundary.py) 可从仓库根目录分别执行 `python paper/writing/figures/motivation.py` 和 `python paper/writing/figures/boundary.py` 重建。两者依赖 Matplotlib，只读取已有 CSV。
+[图 1](figures/motivation.py) 和 [图 2](figures/boundary.py) 可从仓库根目录分别执行 `python paper/writing/figures/motivation.py` 和 `python paper/writing/figures/boundary.py` 重建。两者通过 Matplotlib 直接导出 SVG、PDF，只读取已有 CSV。详见[编译和制图说明](../README.md)。

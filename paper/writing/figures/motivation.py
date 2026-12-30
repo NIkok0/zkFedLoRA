@@ -1,93 +1,110 @@
-"""Rebuild the two-panel writing sketch from archived measurements only."""
-import csv
-from pathlib import Path
-from statistics import median
+"""Figure 1. Same candidate pool, paired selection rules, unchanged thresholds."""
+from collections import Counter
+from math import isfinite
 
 import matplotlib as mpl
-import matplotlib.pyplot as plt
 
-HERE = Path(__file__).resolve().parent
-DATA = HERE.parents[2] / "experiments/results/utility"
-INK, MUTED, GRID = "#152d43", "#4c6479", "#d9e1ea"
-TEAL, ORANGE, BLUE = "#006f64", "#ae450f", "#34589f"
+from journal import BLUE, MUTED, ORANGE, PALE, STYLE, export, panels, records
 
-
-def records(name):
-    with (DATA / name).open(encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f))
+LIMIT = 1 / 500
+EXAMPLE = (33201, 1)
+ARMS = ("param", "act", "dual", "adaptive")
 
 
-def draw_errors(ax):
-    # Maximum over the two projections for each error, before display scaling.
-    sample = {r["arm"]: r for r in records("ablation/rounds.csv")
-              if r["seed"] == "33201" and r["round"] == "1"}
-    limit = 1_000 / 500
-    ax.set(xlim=(1.1, 2.5), ylim=(1.1, 2.5),
-           xticks=[1.2, 1.6, 2, 2.4], yticks=[1.2, 1.6, 2, 2.4],
-           xlabel="Max. parameter error  (×10⁻³)", ylabel="Max. activation error  (×10⁻³)")
-    ax.fill_between([1.1, limit], 1.1, limit, color="#dcf1ea", zorder=-2)
-    ax.text(1.16, 1.19, "Both bounds met", color=TEAL, weight="bold", fontsize=9)
-    ax.axvline(limit, color=MUTED, ls="--", lw=1)
-    ax.axhline(limit, color=MUTED, ls="--", lw=1)
-    for arm, label, xy, color, marker in [
-        ("param", "Parameter-first", (1.34, 2.28), ORANGE, "^"),
-        ("act", "Activation-first", (2.04, 1.47), BLUE, "s"),
-        ("dual", "Joint", (1.63, 1.83), TEAL, "o"),
+def selections():
+    """Group by training input before comparing rules. Integer verdicts are authoritative."""
+    rounds = {}
+    for row in records("ablation/rounds.csv"):
+        key = int(row["seed"]), int(row["round"])
+        arm = row["arm"]
+        group = rounds.setdefault(key, {})
+        if arm in group or arm not in ARMS:
+            raise ValueError(f"Unexpected or repeated selection at {key}, {arm}")
+        errors = tuple(float(row["max_" + m]) / LIMIT for m in ("p", "a"))
+        if not all(isfinite(v) and v >= 0 for v in errors):
+            raise ValueError(f"Invalid errors at {key}, {arm}")
+        if (max(errors) <= 1) != bool(int(row["both"])):
+            raise ValueError(f"Displayed errors disagree with integer verdict at {key}, {arm}")
+        if arm != "adaptive" and int(row["max_rank"]) != 8:
+            raise ValueError(f"Unexpected rank at {key}, {arm}")
+        group[arm] = errors
+        if arm == "adaptive":
+            group["rank"] = int(row["max_rank"])
+    expected = {(s, r) for s in range(33201, 33213) for r in range(1, 5)}
+    if rounds.keys() != expected or any(set(g) != {*ARMS, "rank"} for g in rounds.values()):
+        raise ValueError("Expected 12 seeds, four rounds and four rules per input")
+    return rounds
+
+
+def guides(ax, ticks, lo, hi):
+    ax.set(xlim=(lo, hi), ylim=(lo, hi), xticks=ticks, yticks=ticks)
+    for line in (ax.axvline, ax.axhline):
+        line(1, color=MUTED, lw=.65, ls=(0, (3, 2)), zorder=1)
+
+
+def example(ax, group):
+    guides(ax, [.6, .8, 1, 1.2], .52, 1.26)
+    ax.set(xlabel="Parameter error / limit", ylabel="Activation error / limit")
+    ax.fill_between([.52, 1], .52, 1, color=PALE, zorder=0)
+    ax.text(.55, .56, "Both limits met", color=BLUE, size=6.5)
+    for arm, label, marker, color, offset, align in [
+        ("param", "Parameter-first", "^", MUTED, (-7, 0), "right"),
+        ("act", "Activation-first", "s", MUTED, (7, 0), "left"),
+        ("dual", "Joint selection", "D", BLUE, (-7, 0), "right"),
     ]:
-        x, y = (float(sample[arm]["max_" + k]) * 1_000 for k in ("p", "a"))
-        ax.scatter(x, y, color=color, marker=marker, s=70, zorder=3)
-        ax.text(*xy, label, va="center", color=color, fontsize=9.2, weight="bold")
+        x, y = group[arm]
+        ax.scatter(x, y, marker=marker, s=24, c=color, lw=0, zorder=3)
+        ax.annotate(label, (x, y), xytext=offset, textcoords="offset points",
+                    color=color, ha=align, va="center", weight="bold" if arm == "dual" else "normal")
 
 
-def draw_times(ax):
-    ns = (2, 4, 10, 11, 16)
-    ax.set(xlim=(-.5, 4.5), ylim=(.6, 1.51), xticks=range(len(ns)), xticklabels=ns,
-           yticks=[.6, .8, 1, 1.2, 1.4], xlabel="Clients", ylabel="Proving time  (Gram / Dense)")
-    ax.axhspan(.95, 1.05, color="#eef0f3", zorder=-2)
-    ax.axhline(1, color=MUTED, ls="--", lw=1)
-    for i, n in enumerate(ns):
-        rows = records(f"boundary/paired-64-8-{n}.csv")
-        times = {(r["mode"], int(r["trial"])): float(r["prove_ms"])
-                 for r in rows if int(r["trial"]) != 0}
-        if len(rows) != 10 or len(times) != 8:
-            raise ValueError(f"Expected one warm-up and four paired trials for n={n}")
-        d, g = ([times[m, t] for t in range(1, 5)] for m in ("dense", "shared"))
-        rho = median(g) / median(d)
-        color = TEAL if rho < .95 else ORANGE if rho > 1.05 else INK
-        ax.scatter([i - .19] * 4, [b / a for a, b in zip(d, g)],
-                   edgecolors=MUTED, facecolors="none", s=30, lw=1.2, zorder=3,
-                   label="Individual pairs" if i == 0 else None)
-        ax.scatter(i + .15, rho, color=color, marker="D", s=42, zorder=4,
-                   label="Ratio of medians" if i == 0 else None)
-        ax.text(i + .15, rho + (-.10 if n == 4 else .06), f"{rho:.3f}", color=color,
-                ha="center", va="bottom", weight="bold", fontsize=9)
-    ax.legend(loc="upper left", fontsize=9, frameon=False, handletextpad=.3)
+def matched(ax, rounds):
+    guides(ax, [.25, .5, .75, 1, 1.25], .10, 1.35)
+    ax.set(xlabel="Better single-objective score / limit", ylabel="Joint score / limit")
+    ax.plot([.1, 1.35], [.1, 1.35], lw=.6, color="#9BA9B2", zorder=0)
+    categories = Counter()
+    for key, group in sorted(rounds.items()):
+        # Compare the better whole rule post hoc, never mix projections across rules.
+        x = min(max(group["param"]), max(group["act"]))
+        y, retry = max(group["dual"]), max(group["adaptive"])
+        if y > x or (y <= 1 and (group["adaptive"] != group["dual"] or group["rank"] != 8)):
+            raise ValueError(f"Check common candidate pool and rank rule at {key}")
+        if x <= 1:
+            ax.scatter(x, y, s=10, ec=MUTED, fc="none", lw=.65, zorder=2)
+            categories["single"] += 1
+        elif y <= 1:
+            ax.scatter(x, y, marker="D", s=18, color=BLUE, lw=0, zorder=4)
+            categories["joint"] += 1
+        else:
+            if key != (33209, 1) or group["rank"] != 9 or retry > 1:
+                raise ValueError(f"Revisit the higher-rank case at {key}")
+            ax.scatter(x, y, marker="^", s=16, color=ORANGE, lw=0, zorder=4)
+            ax.annotate("", xy=(x, retry), xytext=(x, y),
+                        arrowprops=dict(arrowstyle="->", color=ORANGE, lw=.9,
+                                        shrinkA=4, shrinkB=4))
+            ax.scatter(x, retry, marker="s", s=19, color=ORANGE, lw=0, zorder=4)
+            ax.annotate("Rank 9", (x, retry), xytext=(-6, 0), textcoords="offset points",
+                        ha="right", va="center", color=ORANGE, weight="bold")
+            categories["retry"] += 1
+    if categories != {"single": 44, "joint": 3, "retry": 1}:
+        raise ValueError("Update the matched counts and caption before publication")
+    for y, label, m, color in [
+        (1.27, "One or both single rules passed (44)", "o", MUTED),
+        (1.17, "Only joint selection passed at rank 8 (3)", "D", BLUE),
+        (1.07, "All three rules failed at rank 8 (1)", "^", ORANGE),
+    ]:
+        ax.scatter(.16, y, marker=m, s=13, ec=color, fc="none" if m == "o" else color, lw=.65)
+        ax.text(.215, y, label, va="center", size=6.5, color=color)
 
 
 def main():
-    with mpl.rc_context({"font.family": "DejaVu Sans", "font.size": 10, "text.color": INK,
-                         "axes.labelcolor": INK, "axes.edgecolor": GRID,
-                         "xtick.color": MUTED, "ytick.color": MUTED,
-                         "svg.fonttype": "none", "svg.hashsalt": "zkFedLoRA-writing"}):
-        fig, (left, right) = plt.subplots(1, 2, figsize=(10.8, 4.25))
-        fig.subplots_adjust(left=.078, right=.977, bottom=.17, top=.79, wspace=.25)
-        for ax, title, subtitle in [
-            (left, "(a)  Which adapter passes?", "TinyStories-1M  /  seed 33201  /  round 1  /  rank 8"),
-            (right, "(b)  Which proof costs less?", "Synthetic inputs  /  width 64  /  rank 8  /  4 pairs each"),
-        ]:
-            ax.spines[["right", "top"]].set_visible(False)
-            ax.tick_params(length=0, pad=6)
-            ax.set_axisbelow(True)
-            ax.grid(axis="y", color=GRID, lw=.6)
-            ax.text(0, 1.18, title, transform=ax.transAxes, weight="bold", fontsize=13)
-            ax.text(0, 1.07, subtitle, transform=ax.transAxes, color=MUTED, fontsize=9.5)
-        draw_errors(left)
-        draw_times(right)
-        svg = HERE / "motivation.svg"
-        fig.savefig(svg, metadata={"Date": None})
-        lines = svg.read_text(encoding="utf-8").splitlines()
-        svg.write_text("".join(line.rstrip() + "\n" for line in lines), encoding="utf-8")
-        plt.close(fig)
+    rounds = selections()
+    with mpl.rc_context(STYLE):
+        fig, (left, right) = panels(62, ("Candidate choice at rank 8", "Matched outcomes across 48 rounds"),
+                                    margins=(32, 8, 26, 17, 43), heading=30)
+        example(left, rounds[EXAMPLE])
+        matched(right, rounds)
+        export(fig, "motivation")
 
 
 if __name__ == "__main__":
