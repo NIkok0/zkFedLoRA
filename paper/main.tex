@@ -1,0 +1,1039 @@
+\documentclass[letterpaper,journal]{IEEEtran}
+\usepackage{amsmath,amsfonts,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{placeins}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{threeparttable}
+\usepackage{makecell}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{stfloats}
+\setcounter{secnumdepth}{4}
+\setcounter{tocdepth}{4}
+\newtheorem{myDef}{Definition}
+\newtheorem{mypro}{Proposition}
+\usepackage[linesnumbered,ruled,commentsnumbered]{algorithm2e}
+\SetKwInOut{Input}{Input}
+\SetKwInOut{Output}{Output}
+
+\newtheorem{mylem}{Lemma}
+\newtheorem{mythm}{Theorem}
+\DeclareMathOperator{\diag}{diag}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\hyphenation{ag-gre-ga-tion ver-i-fi-ca-tion pa-ram-e-ter pa-ram-e-ters}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={zkFedLoRA: Verifiable Federated LoRA Aggregation with Dual Error Bounds},
+            pdfauthor={Anonymous Authors}}
+\begin{document}
+
+\title{zkFedLoRA: Verifiable Federated LoRA Aggregation with Dual Error Bounds}
+
+% Replace the anonymous byline and draft header after authorship and venue are confirmed.
+\author{Anonymous Authors}
+\markboth{Research Manuscript, Draft}%
+{zkFedLoRA: Verifiable Federated LoRA Aggregation with Dual Error Bounds}
+\maketitle
+
+\begin{abstract}
+Even when a server correctly aggregates low-rank client updates, the rank of their
+mean may exceed the adapter budget. How can a recipient check what was lost when the
+server compressed that matrix? We present zkFedLoRA, a protocol for verifying two
+properties of a released adapter. Its product must approximate the mean of the
+committed client products in Frobenius norm and under a calibrated input metric. We
+characterize rank feasibility in real arithmetic, then check the quantized release
+with two integer inequalities. We implement two equivalent Groth16 circuits. One
+forms the residual explicitly. The other shares a Gram matrix between the tests. On
+12 TinyStories-1M trajectories, a joint rank-eight search met both bounds of 1/500 in
+47 of 48 rounds. Increasing the rank of one projection to nine resolved the remaining
+round. All 96 projection proofs verified during replay, with a mean first
+verification time of 3.35 ms. With two clients and rank two, the shared circuit sped
+up proof generation by $1.54\times$ to $4.27\times$ across three widths of a
+byte-level Transformer. At width 64 and rank eight, the direct circuit was faster
+with 11 and 16 clients. The proofs certify layerwise approximation under an
+authorized metric. We evaluate prediction quality separately.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Federated learning, low-rank adaptation, verifiable aggregation,
+zero-knowledge proofs, matrix approximation.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+\IEEEPARstart{A}{n} adapter can pass every check on how a server aggregated client
+updates and still discard the entire update. Consider two clients fine-tuning the
+same frozen layer with low-rank adaptation (LoRA)~\cite{lora}. One submits factors
+$(b,a^\top)$ and the other $(-b,-a^\top)$, where $a$ and $b$ are coordinate vectors.
+Both request the same change $ba^\top$. A server that faithfully averages each factor
+returns zero. The discrepancy is a property of the aggregation
+rule~\cite{flora,fedex}. It arises even with honest participants, exact arithmetic,
+and enough rank to represent the desired update.
+
+Averaging the products fixes this example. It creates a second problem when clients
+agree on the layer but update different directions. Two rank-one changes to distinct
+diagonal entries can have a rank-two mean. Stacking the factors represents that mean
+exactly~\cite{flora}, and a correction to the base weights can carry the
+residual~\cite{fedex}. We consider a recipient who must keep the base weights fixed
+and install a single adapter within a rank budget. Even a correctly computed mean can
+lose information when the server converts it to the allowed rank~\cite{flex}.
+
+What evidence should accompany that adapter? VeriLoRA~\cite{verilora} verifies the
+steps of fine-tuning. The closest protocol to our setting, FLAGuard~\cite{flaguard},
+lets clients check the aggregation of each masked factor and the multiplication of
+the two aggregates. Suppose those checks establish the prescribed result exactly. The
+opening example still applies. Conversely, a server could return either client's
+factors in that example and reproduce the desired matrix exactly without returning
+the average factors. \textbf{Given only authenticated digests of the client factors,
+how can a recipient check that the downloaded adapter approximates the mean of the
+client products within agreed error bounds?}
+
+Closeness has two practical meanings. A small matrix residual limits the change on
+any unit input, but concentrating that residual in a frequently excited direction can
+make the mean squared change large under the layer's input distribution. A
+calibration metric accounts for that direction~\cite{svdllm}, yet it can assign
+little weight to directions that later become important. We bound both the Frobenius
+norm of the residual and the root-mean-square output change under an approved,
+trace-normalized input second moment. Together the bounds also control every mixture
+of the calibrated and isotropic second moments (Section~\ref{sec:shift}).
+
+These requirements can change which adapter a server should release. In one federated
+round on TinyStories-1M~\cite{tiny}, selecting for matrix error alone gave an
+activation error of 0.002287. Selecting for activation error alone gave a matrix
+error of 0.002130. A third choice from the same rank-eight pool met both limits of
+0.002 (Fig.~\ref{fig:motivation}(a)). Across 48 rounds, activation-only selection
+gave the lowest mean prediction divergence on held-out text, yet exceeded the matrix
+limit in five rounds. We therefore measure prediction quality separately from
+compliance with the release policy.
+
+We introduce \textbf{zkFedLoRA}, a zero-knowledge proof of both bounds for the
+quantized factors that the recipient downloads. The aggregation server sees the
+client factors. It can change its search procedure, including the rank it tries
+within a circuit's capacity, without changing the acceptance rule. The recipient
+authenticates the round record, metric commitment and verification key, checks the
+downloaded factors against the release digest and verifies a proof for each
+projection. This design leaves training, calibration and the choice of a search
+algorithm outside the proof.
+
+The cost of proving both bounds depends on how the circuit represents the residual.
+Write it as $UV$ by concatenating the signed factors. A calibration sketch $X$ gives
+a second product $(XU)V$. Both squared norms use the same right Gram matrix
+$VV^\top$, so the prover can avoid forming a dense residual. The side length of that
+Gram matrix grows with the sum of the padded factor widths. We derive the arithmetic
+crossover and compare both implementations on matched inputs to see where the cost of
+building the Gram matrix outweighs its reuse (Fig.~\ref{fig:motivation}(b)).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/motivation.pdf}
+\caption{Candidate choice and proof cost. (a) Each point represents one
+selection rule applied to both projections. The axes show the maximum error over
+the two projections. Shading marks the feasible region. (b) On synthetic inputs,
+circles show paired ratios of proof generation times and diamonds show ratios of
+medians over four trials following warm-up. Ratios below one favor shared Gram.
+The gray band spans 0.95--1.05.}
+\label{fig:motivation}
+\end{figure*}
+
+\subsection*{Contributions}
+\begin{enumerate}
+
+\item \textbf{A release guarantee for federated LoRA.} We bind a proposed adapter to an
+authorized round. Two integer comparisons bound its error against the mean of the
+updates encoded by the committed Q16 client factors. The verifier checks both bounds
+without receiving the client factors or replaying the search.
+
+\item \textbf{Rank feasibility and candidate selection.} We characterize the smallest
+attainable worst error at a given rank in real arithmetic and separate it from what a
+finite quantized search can establish. In four of 48 rounds neither single-objective
+choice passed. Joint selection recovered three at rank eight. In the remaining round
+our search raised one projection to rank nine. Across all 48 rounds, the 96
+projection proofs verified on replay, with a mean first verification time of 3.35 ms.
+
+\item \textbf{Two circuits and their cost boundary.} We implement the same
+Groth16~\cite{groth} statement with Dense and shared Gram arithmetic. Reusing a Gram
+matrix sped up proving by $1.54\times$ to $4.27\times$ across three byte-model widths
+with two clients and rank two. At width 64 and rank eight, Dense won all eight paired
+synthetic trials with 11 or 16 clients.
+
+\end{enumerate}
+
+\section{Background and Related Work}
+\label{sec:related}
+
+\textbf{Constructing a global adapter.} We use row inputs, absorb fixed scaling into
+the factors and write the update as $B_i A_i$. FLoRA~\cite{flora} identifies the
+cross-client terms in separate factor averages and stacks factors to avoid them.
+FedEx-LoRA~\cite{fedex} puts the correction into the base model. FlexLoRA~\cite{flex}
+redistributes a full aggregate via SVD. FedPA-LoRA~\cite{fedpa} reconstructs a
+rank-constrained adapter in product space without materializing the dense mean. These
+are choices about how to construct or represent an update. A recipient with only
+input digests cannot evaluate the residual of a particular download by inspecting its
+factors alone.
+
+\textbf{Verifying training, inference and aggregation.} Secure aggregation can
+address provenance and accountability for a sum~\cite{yang}. SecLoRA~\cite{seclora}
+uses functional encryption to aggregate low-rank products exactly.
+VeriLoRA~\cite{verilora} covers forward and backward computation and updates during
+fine-tuning. ZKLoRA~\cite{zklora} checks a private adapter's computation with a base
+model through multi-party inference. These guarantees concern different points in the
+life of an adapter.
+
+\textbf{The closest comparison.} FLAGuard~\cite[Fig.~2, Algorithms~3--4]{flaguard}
+targets a malicious server and semi-honest clients. A trusted authority supplies
+masking material. Clients exchange homomorphic hashes of sampled, convolved
+submatrices (IGSCC). The server receives the full expanded and permuted factors,
+aggregates the two sides separately and multiplies the results. Clients check hashes
+for the aggregate factors and embedded diagonal values for the multiplication. The
+sampling reduces the data used in verification. The update path still uses the full
+masked factors.
+
+FLAGuard writes a product of sums in Algorithm~3 and Theorem~1, depicts averages in
+its Fig.~2 and reports sample-count weighting in its Section~V. We retain the common
+operation order and use equal weights solely to isolate its numerical effect under
+our reference. Section~\ref{sec:target} gives the resulting discrepancy. The
+discrepancy can occur when all parties follow the prescribed rule. Our setting trades
+away confidentiality from the server, which needs the factors as its private witness.
+A recipient can check the release using authenticated public information without
+participating in a peer hash exchange.
+
+Table~\ref{tab:related} summarizes the guarantee associated with each stage.
+\begin{table*}[t]
+\caption{What a recipient can infer about a rank-limited release}
+\label{tab:related}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.14}
+\begin{tabularx}{\textwidth}{@{}P{.205\textwidth}YY@{}}
+\toprule
+\textbf{Work} & \textbf{Computation or guarantee} & \textbf{Implication for the released adapter}\\
+\midrule
+
+FLoRA~\cite{flora}, FedEx-LoRA~\cite{fedex} & Exact representation through stacking or a base-weight correction & The recipient needs capacity for the stack or permission to update the base.\\
+FlexLoRA~\cite{flex}, FedPA-LoRA~\cite{fedpa} & Reconstruction at a target rank & The resulting factors are candidates whose error can be evaluated against a product
+mean.\\
+SVD-LLM~\cite{svdllm} & Input-aware weight compression & Calibration motivates an output-sensitive error measure.\\
+Yang et al.~\cite{yang}, SecLoRA~\cite{seclora} & Verifiable aggregation of updates and secure exact aggregation of products,
+respectively & A subsequent lossy release requires its own error criterion.\\
+VeriLoRA~\cite{verilora}, ZKLoRA~\cite{zklora} & Fine-tuning computation and private adapter inference, respectively & The reference computation concerns training or inference.\\
+FLAGuard~\cite{flaguard} & Participating clients check the aggregated factors and their product. Masking aims to
+hide individual factors from the server. & The prescribed product can differ from the mean of individual products even when
+computed exactly.\\
+\midrule
+
+zkFedLoRA & The server sees individual factors. A recipient checks two bounds on a digest-bound
+adapter. & Any candidate satisfying the same authorized inequalities is admissible.\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\textbf{Calibration and evaluation.} SVD-LLM~\cite{svdllm} uses whitening to connect
+truncation to output error. Our real-valued rank analysis specializes two-criterion
+dimensionality reduction~\cite{multi} to two views of one reference. The proof checks
+the final quantized candidate. To isolate its cost, we compare circuits for the same
+inputs, predicates, curve and proof system. Timings for training verification, masked
+aggregation and release verification cover different operations and trust
+assumptions.
+
+\section{What the Recipient Accepts}
+\label{sec:accept}
+
+\subsection{Reference and Two Error Bounds}
+\label{sec:target}
+
+For one projection let client $i$ supply factors $B_i\in\mathbb R^{d\times r_i}$ and
+$A_i\in\mathbb R^{r_i\times m}$. The symbols denote decoded fixed-point values. For
+$n$ equally weighted clients and proposed factors $B,A$, define
+\begin{equation}
+\label{eq:reference}
+T=\frac{1}{n}\sum_{i=1}^{n} B_i A_i,\qquad E=BA-T.
+\end{equation}
+
+The reference uses the products of the clients' quantized factors before any rank
+truncation by the server. It need not fit the release budget.
+
+\textbf{Factor averaging and rounding.} For a common inner dimension, let $\bar
+B,\bar A$ be the arithmetic means. Expanding around them gives the identity
+\begin{equation}
+\label{eq:cross}
+\begin{aligned}
+T-\bar B\bar A
+&=\frac{1}{n}\sum_i (B_i-\bar B)(A_i-\bar A)\\
+&=\frac{1}{n^2}\sum_{i<j}(B_i-B_j)(A_i-A_j).
+\end{aligned}
+\end{equation}
+
+Indeed, expanding the pairwise sum gives $n\sum_i B_i A_i-(\sum_i B_i)(\sum_i A_i)$.
+The discrepancy vanishes if either factor is shared, and it can also vanish by
+cancellation. For two opposite signed factorizations in Section~\ref{sec:intro} it
+equals the entire reference. Changing coordinates independently via $B_i
+S_i,S_i^{-1}A_i$ preserves $T$ for invertible $S_i$ in exact arithmetic. Separate
+means generally change. In the circuit, product invariance applies only if the
+decoded products remain equal. Factor digests bind the actual encodings.
+
+Rounding the two means to Q16 adds a separate effect. Write $\delta_B,\delta_A$ for
+the rounding increments. The baseline's residual is
+\begin{equation}
+\label{eq:rounded}
+E_{\mathrm{factor}}=-(T-\bar B\bar A)+\delta_B\bar A+\bar B\delta_A+\delta_B\delta_A.
+\end{equation}
+
+The factor-averaging control is designed to score the rounded product directly and
+record the pre-rounding discrepancy separately. It uses the equal-weight convention
+above. We make no inference about FLAGuard's end-to-end cost or accuracy from this
+control.
+
+\textbf{Acceptance.} Given a sketch $X\in\mathbb R^{s\times d}$ with $s=8$ and an
+isotropic tail $t\geq 0$, define
+\begin{equation}
+\label{eq:metric}
+G=\frac{d(tI+X^\top X)}{dt+\lVert X\rVert_F^2},
+\qquad dt+\lVert X\rVert_F^2>0.
+\end{equation}
+
+We fix $\epsilon=1/500$. A projection passes if and only if
+\begin{equation}
+\label{eq:bounds}
+e_p=\lVert E\rVert_F\leq \epsilon,\qquad
+e_a=\sqrt{\operatorname{tr}(E^\top G E)}\leq\epsilon.
+\end{equation}
+
+Both are absolute errors. For a random row input $x$ with second moment $\mathbb
+E[x^\top x]=G$, the mean squared output change at that projection is $\mathbb
+E[\lVert xE\rVert_2^2]=e_a^2$. This identity holds for the specified second moment
+and the same input on both sides. A downstream layer may receive different inputs
+once several projections change.
+
+In the training study we run the uncompressed reference on calibration windows,
+normalize the empirical input second moment to trace $d$, and retain its top eight
+eigendirections. We set $t$ to the mean of the remaining eigenvalues. A retained
+eigenpair $(\lambda_j,q_j)$ contributes a row $\sqrt{\max(\lambda_j-t,0)}q_j^\top$ to
+$X$. We round $X$ and $t$ and normalize again through the displayed formula. The
+proof binds this final metric. Calibration quality remains an external assumption.
+
+\subsection{When Do the Tests Differ?}
+\label{sec:shift}
+
+The metric is positive semidefinite with trace $d$. For $G=I$ the two tests coincide.
+Otherwise some eigenvalue exceeds one and another is below one. For a residual $E=a q
+v^\top$ with unit eigenvector $q$ and unit $v$, the two errors are $|a|$ and
+$|a|\sqrt{\lambda_q}$. Along the first direction, choosing $|a|=\epsilon$ passes the
+parameter test and fails the activation test. Along the second, choosing $|a|$ just
+above $\epsilon$ reverses the outcome. This establishes non-implication in the real
+residual space. Fig.~\ref{fig:motivation}(a) gives an instance among quantized
+candidates.
+
+\begin{mypro}[Input second moments]
+\label{prop:shift}
+Write $\ell_H(E)=\operatorname{tr}(E^\top H E)$ and $M_w=(1-w)I+wG$. A release passes
+exactly when $\ell_{M_w}(E)\leq\epsilon^2$ for every $w\in[0,1]$. If a deployment
+second moment $H$ satisfies $\lVert H-M_w\rVert_2\leq\eta$ for some such $w$
+(spectral norm), the same release obeys $\ell_H(E)\leq(1+\eta)\epsilon^2$.
+\end{mypro}
+
+\begin{proof}
+The squared error on the segment is $(1-w)e_p^2+w e_a^2$. Its maximum is at an
+endpoint. For the perturbation, sum $u^\top(H-M_w)u\leq\eta\lVert u\rVert_2^2$ over
+columns $u$ of $E$. The extra term is at most $\eta e_p^2$.
+\end{proof}
+
+This is a conditional bound on one layer at a common input scale. The proof supplies
+no estimate of $\eta$ for future data.
+
+\subsection{Statement, Witness, and Trust}
+\label{sec:trust}
+
+An untrusted aggregation server sees the client factors and may choose any release. A
+recipient trusts the circuit specification and its verification key. It also obtains
+an authenticated round record and an approved metric commitment independently of the
+server's proof. The record identifies the round state, ordered client identifiers,
+unit weights, client factor digests, candidate digest, and residual threshold. A
+recipient recomputes the candidate digest from the delivered factors using the agreed
+capacity encoding. Without that check, the proof concerns a digest with no
+established connection to the downloaded adapter.
+
+The two public field elements are the authorization digest and the metric commitment.
+The witness contains the client and candidate factors, the authorization fields, the
+sketch, its tail, and a nonzero salt. The circuit recomputes the factor digests, the
+authorization digest, and the salted metric commitment using domain-separated
+Poseidon2 hashing~\cite{poseidon}. It checks the unit weights, the fixed threshold,
+the encoding ranges, the positive normalizer, and both inequalities. The verification
+key determines the circuit dimensions and implementation.
+
+Our single-machine experiments simulate authorization and run circuit-specific setup
+locally. A deployment needs a trusted key distribution and setup process, a policy
+for participation, and a way to approve the metric. The proof leaves client training,
+the origin of calibration examples, and the server's access to individual updates
+outside its scope. Public digests and metadata can reveal repeated values and
+participation. The protocol provides no secure aggregation service for hiding factors
+from the server.
+
+\section{Constructing and Proving a Release}
+\label{sec:method}
+
+\subsection{Search Outside the Circuit}
+\label{sec:search}
+
+We search independently for the two projections. A failed search at a given rank can
+reflect the rank budget, the choice of candidates or their encoding. To distinguish
+these possibilities, we first ask what could be attained over all real matrices.
+Write $a(Y)=\ell_I(Y-T)$ and $b(Y)=\ell_G(Y-T)$. For $0\leq w\leq1$, take $L_w^\top
+L_w=M_w$ and let $\sigma_j$ denote descending singular values.
+
+\begin{mypro}[Continuous rank feasibility]
+\label{prop:rank}
+For integer $1\leq r\leq\min(d,m)$, the smallest attainable maximum squared error is
+\begin{equation}
+\label{eq:minimax}
+\begin{aligned}
+\min_{\operatorname{rank}(Y)\leq r}\max\{a(Y),b(Y)\}
+  &=\max_{0\leq w\leq 1}\phi_r(w),\\
+\phi_r(w)&=\sum_{j>r}\sigma_j(L_w T)^2.
+\end{aligned}
+\end{equation}
+\end{mypro}
+
+\begin{proof}
+Let $\Pi$ project orthogonally onto an $r$-dimensional subspace containing the rows
+of $Y$. In $Y-T=(Y-T\Pi)-T(I-\Pi)$ the two terms have orthogonal row spaces, even
+after any common left multiplication. Replacing $Y$ by $T\Pi$ can only decrease both
+errors. For each $w$, minimizing the weighted sum $(1-w)a+w b$ over these projectors
+retains the top $r$ right singular directions of $L_wT$ and gives $\phi_r(w)$. This
+proves the lower bound.
+
+For equality, take a maximizer $w_*$ of the continuous concave lower envelope
+$\phi_r$. Each projector contributes an affine function of slope
+$\Delta=b(T\Pi)-a(T\Pi)$. Among minimizing projectors at $w_*$ the smallest slope
+gives the right derivative and the largest gives the left derivative, wherever
+defined. To see the first statement, an active line bounds the right difference
+quotient from above. A minimizer at $w_*+h$ bounds it from below by its slope.
+Compactness gives an active limit point as $h$ tends to zero. Reversing the direction
+gives the other statement.
+
+At an interior maximum the active slopes therefore bracket zero. All minimizing
+projectors include the eigenspaces of $T^\top M_{w_*}T$ above the cutoff and choose
+the remaining directions within the tied eigenspace. One choice of a
+fixed-dimensional subspace there can be rotated continuously into any other.
+Continuity of the slope gives a minimizer with $a=b$. At $w_*=0$ choose a nonpositive
+slope, so $a\geq b$. At $w_*=1$ choose a nonnegative slope, so $b\geq a$. In each
+case the larger error equals $\phi_r(w_*)$.
+\end{proof}
+
+This two-criterion projection argument is related to~\cite{multi}. Any exact value
+$\phi_r(w)>\epsilon^2$ rules out rank $r$ even before quantization. Conversely, a
+feasible real solution need not survive Q16 rounding. At a singular-value tie, an
+arbitrary choice of singular vectors can also miss a balanced solution. Our
+implementation certifies only the candidate it finds. We have no rank-eight
+infeasibility certificate for the round that used rank nine.
+
+For example, take $T=\operatorname{diag}(3,2)$, $G=\operatorname{diag}(1/2,3/2)$ and
+$r=1$. The tail energy is $\min\{9-9w/2,4+2w\}$, maximized at the tie $w=10/13$.
+Retaining a coordinate axis gives a worst squared error of either 6 or 9. Discarding
+the direction $u=(2,3)^\top/\sqrt{13}$ instead gives $Y=T(I-uu^\top)$ with
+$a(Y)=b(Y)=72/13$. A search that always picks a coordinate axis in a tie misses this
+optimum.
+
+\textbf{Search used in the experiments.} For each weight we choose the leading $r$
+right singular vectors $V_r$ of $L_wT$ and set $Y_w=T V_r V_r^\top$. The
+implementation uses Cholesky for positive definite metrics. The proposition also
+covers singular metrics via a square root. Slopes of active lines of the concave
+envelope are nonincreasing with $w$, which motivates bisection on
+$\Delta(Y_w)=b(Y_w)-a(Y_w)$.
+
+We evaluate the two endpoints and 15 midpoints by bisection. When $\Delta(Y_w)>0$,
+the search increases the lower weight bound. Otherwise it decreases the upper bound.
+We split each $Y_w$ into two factors using the square roots of its singular values,
+round to Q16, discard duplicate encodings, and recompute the errors. The search can
+return fewer than 17 distinct candidates.
+
+The parameter and activation rules minimize $e_p$ and $e_a$ on this common set. The
+joint rule minimizes $\max(e_p,e_a)$. With equal tolerances, the minimum of that
+score is at most $\epsilon$ exactly when some candidate in the set passes. Thus the
+informative empirical question is how often the set contains a passing compromise
+even though both single-objective choices fail. We use integer comparisons for the
+final decision.
+
+Each round starts its search at rank eight. Only a failing projection retries at
+higher ranks, up to twelve in the numerical study. If no candidate passes, the round
+stops. The proof replay supports capacity nine, sufficient for the observed
+candidates. A larger candidate would require a different authorized circuit. Search
+failure leaves open whether another candidate of the same rank could have passed.
+
+Algorithm~\ref{alg:rank} specifies the search for one projection.
+The server runs it separately for each projection before preparing proofs.
+
+\begin{algorithm}[t]
+\caption{Rank search for one projection}
+\label{alg:rank}
+\footnotesize
+\Input{Product mean $T$, approved metric $G$, maximum rank $r_{\max}$, tolerance $\epsilon=1/500$}
+\Output{A passing pair of Q16 factors or failure}
+\For{$r\gets 8$ \KwTo $r_{\max}$}{
+  $\mathcal C\gets\varnothing$, $(\ell,h)\gets(0,1)$\;
+  \For{$j\gets 0$ \KwTo $16$}{
+    \eIf{$j<2$}{$w\gets j$\;}{$w\gets(\ell+h)/2$\;}
+    Compute $Y_w=T V_r V_r^\top$ using the top $r$ right singular vectors of $L_wT$\;
+    \If{$j\geq2$}{
+      \eIf{$b(Y_w)>a(Y_w)$}{$\ell\gets w$\;}{$h\gets w$\;}
+    }
+    Add the rounded SVD factors of $Y_w$ to $\mathcal C$\;
+  }
+  Choose $(B,A)\in\mathcal C$ minimizing $\max(e_p,e_a)$ after rounding\;
+  \If{both integer tests in~\eqref{eq:integer} pass}{\Return{$(B,A)$}\;}
+}
+\Return{failure}\;
+\end{algorithm}
+
+\subsection{Integer Acceptance}
+\label{sec:integer}
+
+Write hats for stored integers. The two factors have 16 fractional bits each, the
+sketch has 24, and the tail has 48. Choose the residual sign used by the
+implementation and set
+\begin{equation}
+\label{eq:residual}
+\begin{aligned}
+R&=\sum_i\widehat B_i\widehat A_i-n\widehat B\widehat A,\qquad D=(n\,2^{32})^2,\\
+P&=\lVert R\rVert_F^2,\qquad Q=\lVert\widehat X R\rVert_F^2.
+\end{aligned}
+\end{equation}
+
+\begin{mylem}[Integer comparison]
+\label{lem:integer}
+Let $L=d\widehat t+\lVert\widehat X\rVert_F^2>0$. The two bounds on decoded factors
+hold exactly when
+\begin{equation}
+\label{eq:integer}
+500^2 P\leq D,\qquad 500^2 d(\widehat tP+Q)\leq DL.
+\end{equation}
+\end{mylem}
+
+\begin{proof}
+Each factor product has 32 fractional bits, so $E=-R/(n\,2^{32})$. The factor
+$2^{-48}$ is common to the numerator and denominator of the normalized metric.
+Substitution gives $e_p^2=P/D$ and $e_a^2=d(\widehat tP+Q)/(DL)$. Both denominators
+are positive. Squaring the bounds and clearing the denominators yields the
+comparisons.
+\end{proof}
+
+No floating-point error estimate enters the circuit. The integers capture the effects
+of rounding on the proposed adapter and use the rounded client products as the
+reference. Appendix~\ref{app:ranges} gives bounds for the field comparisons.
+
+\subsection{Two Circuits for the Same Quantities}
+\label{sec:circuits}
+
+Let $k$ be the sum of all represented client ranks and the candidate rank. With a
+common padded capacity $c$, $k=(n+1)c$. Form
+\begin{equation}
+\label{eq:stack}
+\begin{aligned}
+U&=[\widehat B_1,\ldots,\widehat B_n,-n\widehat B],\\
+V&=[\widehat A_1^\top,\ldots,\widehat A_n^\top,\widehat A^\top]^\top.
+\end{aligned}
+\end{equation}
+
+The \textbf{Dense} circuit forms $R=UV$ of shape $d\times m$, then $\widehat X R$ of
+shape $s\times m$, and sums their squared entries. The \textbf{shared Gram} circuit
+first computes $Z=\widehat X U$ and reuses the right Gram matrix $H=VV^\top$.
+
+\begin{mylem}[Shared computation]
+\label{lem:gram}
+The shared circuit can compute both quantities without materializing $R$.
+\begin{equation}
+\label{eq:shared}
+P=\langle U^\top U,H\rangle_F,\qquad
+Q=\langle Z^\top Z,H\rangle_F.
+\end{equation}
+\end{mylem}
+
+\begin{proof}
+For any conformable $W$,
+\begin{equation}
+\label{eq:trace}
+\begin{aligned}
+\lVert WV\rVert_F^2
+ &=\operatorname{tr}(V^\top W^\top WV)\\
+ &=\operatorname{tr}(W^\top W VV^\top)\\
+ &=\langle W^\top W,H\rangle_F.
+\end{aligned}
+\end{equation}
+
+Take $W=U$ and $W=Z$. Symmetry lets us evaluate each upper-triangular entry of $H$
+once, doubling its contribution off the diagonal.
+\end{proof}
+
+Counting scalar multiplications in these two norm computations gives
+\begin{equation}
+\label{eq:counts}
+\begin{aligned}
+C_{\mathrm{Dense}}&=dmk+sdm+dm+sm,\\
+C_{\mathrm{Gram}}&=sdk+(d+m+s+2)\frac{k(k+1)}{2}.
+\end{aligned}
+\end{equation}
+
+The first term of $C_{\mathrm{Gram}}$ forms $Z$. Each triangular position then needs
+dot products of lengths $d,m,s$ and two products with the shared entry. These counts
+exclude constant multipliers, factor preparation, commitments and comparisons.
+
+\textbf{Arithmetic crossover.} Put $\alpha=(d+m+s+2)/2$, $\beta=\alpha+sd-dm$ and
+$\gamma=(s+1)dm+sm$. The difference $C_{\mathrm{Gram}}-C_{\mathrm{Dense}}=\alpha
+k^2+\beta k-\gamma$ has exactly one positive root because $\alpha,\gamma>0$. Shared
+Gram uses fewer multiplications exactly when
+\begin{equation}
+\label{eq:threshold}
+0<k<k_*=\frac{-\beta+\sqrt{\beta^2+4\alpha\gamma}}{2\alpha}.
+\end{equation}
+
+For square width $d$ and fixed sketch height, $k_*/d\to1$ as $d$ grows, by dividing
+the quadratic at $k=xd$ by $d^3$. With $s=8$ and $d=m=64$, $k_*\approx59.97$. At
+capacity eight the arithmetic count thus favors Gram through six clients and Dense
+from seven. The observed medians are still close at ten clients
+(Section~\ref{sec:grid}). The formula predicts a change in scalar work. R1CS
+overhead, FFT domain sizes and execution costs determine where elapsed times cross.
+
+\subsection{From a Proof to a Round Update}
+\label{sec:round}
+
+For each seed the host maintains a sequence of projection records. A state digest
+links the round and projection metadata, the preceding record, the verification-key
+fingerprint, and the metric commitment. The host processes the output projection
+followed by the value projection. The prover produces a BN254 Groth16
+proof~\cite{groth} for each. After serialization, a separate verifier process checks
+both proofs and their expected public statements. The host installs the pair only
+after both succeed. The sequence is linked by the host, with no recursive proof of
+execution.
+
+\begin{mythm}[Conditional acceptance]
+\label{thm:accept}
+Fix the approved record, metric commitment, factor encoding, circuit shape, and
+trusted verification key. Assume a correct setup, knowledge soundness of the proof
+system, binding of the digest encodings, and correct operation of the arithmetic and
+range gadgets. If the recipient matches the release digest and accepts the proof,
+then, except with negligible probability under these assumptions, the released
+product satisfies both bounds for the authorized inputs.
+\end{mythm}
+
+\begin{proof}
+Knowledge soundness gives a witness satisfying the circuit for the two public inputs.
+Digest binding and the recipient's checks tie the ordered factors, candidate, and
+metric to the approved values. Range constraints give their signed integer
+interpretation and enforce a positive denominator. Lemma~\ref{lem:gram} identifies
+the same $P,Q$ for either circuit. The comparisons of Appendix~\ref{app:ranges} and
+Lemma~\ref{lem:integer} imply both decoded bounds. Conversely, correctly encoded
+openings satisfying the bounds yield a satisfying witness for either circuit, so
+completeness applies with its matching key.
+\end{proof}
+
+Zero knowledge concerns the witness relative to the public statement. It cannot hide
+the released adapter, client metadata supplied separately, or facts implied by
+acceptance. The host enforces the actual rank and padding policy. The proof concerns
+the capacity-sized factors and certifies neither minimal rank nor correct execution
+of the search.
+
+\section{Evaluation Protocol}
+\label{sec:eval}
+
+We use single-machine federated simulations and distinguish four units of
+observation. Table~\ref{tab:design} links each question to its records. The first two
+studies share all training rounds.
+
+\begin{table*}[t]
+\caption{Experimental design with both error limits fixed at $1/500$}
+\label{tab:design}
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{@{}lYYY@{}}
+\toprule
+\textbf{Study} & \textbf{Inputs} & \textbf{Unit of comparison} & \textbf{Recorded evidence}\\
+\midrule
+Matched choices & TinyStories-1M, width 64, with 4, 11, 4 and 11 clients in successive rounds
+& 12 seeds $\times$ 4 rounds, four rules per round & Rounded errors and held-out effects\\
+Proof replay & Same rounds, capacity nine & 48 rounds $\times$ 2 projections & Public proofs, keys, states and timings\\
+Width study & Four models, two clients, rank two & 4 models $\times$ 3 seeds $\times$ 2 rounds $\times$ 2 projections & 48 matched pairs of public proofs\\
+Shape grid & Three widths, three ranks and four client counts & 36 configurations plus supplemental probes & Circuit scans and timing records, with historical sources marked\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\textbf{Matched choices.} We freeze TinyStories-1M and adapt the output and value
+projections of its final attention layer. The study uses TinyStories text~\cite{tiny}
+and 12 consecutive initialization seeds, 33201--33212, with no feasibility screening
+or replacement. Training stories are disjoint across seeds. All seeds share 64
+calibration windows and 64 separate test windows. Each window supplies eight
+next-token targets. Participating clients run two local steps. Only the accepted
+adaptive pair advances training. We also evaluate failed candidates offline against
+the exact product mean on the same round's updates.
+
+For each candidate pair we measure the mean next-token KL divergence from the
+reference distribution to the candidate and the absolute difference in mean negative
+log-likelihood (NLL). We average over four rounds within each seed and apply
+two-sided paired sign tests to the 12 seed means. Holm correction covers two metrics
+and two fixed-rank comparisons. The tests concern prediction effects, conditional on
+the shared evaluation windows.
+
+\textbf{Timing.} The proof workers use gnark on BN254 with Go 1.26.8 and four logical
+Go processors for the training replay and width experiments. We time proof generation
+and the first correct verification separately. Compilation, setup, training,
+serialization, communication, repeated verification, and negative controls are
+outside those timers. A second process uses the same library. Historical runs span
+execution environments, so we restrict circuit comparisons to matched inputs within
+comparable batches. We report generation speedup for the model study and explicitly
+label the inverse time ratio in the shape grid.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{How Often Does a Different Candidate Suffice?}
+\label{sec:choices}
+
+Table~\ref{tab:decisions} compares four selection rules. At rank eight the joint rule passed 47 rounds, compared with 42 for the parameter
+rule and 43 for the activation rule. A passing round requires both projections to
+satisfy both inequalities. A single-objective rule may minimize its own error and
+still exceed its own limit.
+
+\begin{table}[t]
+\centering
+\caption{Matched decisions and held-out effects over 48 rounds}
+\label{tab:decisions}
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.14}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\toprule
+& \multicolumn{4}{c}{Rounds passing} & \multicolumn{2}{c}{Mean effect}\\
+\cmidrule(lr){2-5}\cmidrule(l){6-7}
+Selection & Both & P only & A only & Neither & KL & $|\Delta\mathrm{NLL}|$\\
+\midrule
+Parameter, 8 & 42 & 5 & 0 & 1 & $1.572\cdot10^{-5}$ & 0.0004081\\
+Activation, 8 & 43 & 0 & 5 & 0 & $\mathbf{2.875\cdot10^{-6}}$ & \textbf{0.0001099}\\
+Joint, 8 & 47 & 0 & 0 & 1 & $5.720\cdot10^{-6}$ & 0.0002472\\
+Joint, adaptive & \textbf{48} & 0 & 0 & 0 & $5.603\cdot10^{-6}$ & 0.0002496\\
+\bottomrule
+\end{tabular*}
+\par\smallskip
+\parbox{\columnwidth}{P and A denote the parameter and activation limits.
+Each must hold for both projections. The first three rows use rank eight.
+Smaller effects indicate closer agreement with the uncompressed reference.}
+\end{table}
+
+A post hoc match by seed and round shows what the aggregate counts conceal. At least
+one single-objective rule passed in 44 rounds. In the other four, both rules failed
+on the same projection. The joint rule found a passing rank-eight candidate in three
+of those four cases. These were the output projection in seed 33201, round 1, and the
+value projection in seed 33203, round 1, and seed 33209, round 2.
+
+The remaining case was the value projection in the first round of seed 33209. Raising
+its rank from eight to nine reduced $(e_p,e_a)$ from $(0.00204628,0.00204500)$ to
+$(0.00102674,0.00080034)$. The next round returned to rank eight. Across all 96
+projection decisions the initial searches took about 10.00 seconds in total. The
+additional rank-nine search took 0.089 seconds. This single recovery establishes
+feasibility for that update. It gives little information about the prevalence of
+recoverable failures.
+
+\textbf{Predictive agreement.} Relative to parameter selection, fixed-rank joint
+selection reduced KL for 12 of 12 seeds and the absolute NLL gap for 10 of 12
+(adjusted $p=0.00195$ and $0.03857$). Activation selection beat fixed-rank joint
+selection on both metrics for every seed (both adjusted $p=0.00195$). The extra
+parameter bound therefore changes the release decision even when the predictive
+comparison favors the activation rule. We cannot infer the final quality of four
+independently trained policies from these one-step comparisons.
+
+\subsection{Can the Accepted Updates Be Verified Across Rounds?}
+\label{sec:replay}
+
+The replay regenerated the client updates and candidates along all 12 trajectories.
+Each trajectory contains eight projection proofs. All 96 proofs verified, including
+the transition to rank nine and back. The other 94 transitions stayed at rank eight.
+Both circuits used capacity nine throughout.
+
+\begin{table}[t]
+\centering
+\caption{Replay cost per projection, with mean times}
+\label{tab:replay}
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.13}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}rlrrrrr@{}}
+\toprule
+$n$ & Circuit & Proofs & \makecell[r]{R1CS\\constraints} & \makecell[r]{FFT\\domain} &
+\makecell[r]{Prove\\(s)} & \makecell[r]{Verify\\(ms)}\\
+\midrule
+4 & Shared Gram & 48 & 373,689 & $2^{19}$ & 5.001 & 3.423\\
+11 & Dense & 48 & 954,769 & $2^{20}$ & 11.436 & 3.277\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:replay} describes the deployed schedule.
+The client count $n$ and circuit change together, so these rows cannot
+isolate a backend effect.
+
+Compilation and setup of the two resident circuits cost 6.785 and 224.317 seconds,
+respectively. Generation took 789.008 seconds in total. The first successful
+verifications took 0.322 seconds combined, averaging 3.350 ms per proof. Each
+serialized proof occupied 196 bytes and its serialized public input occupied 76
+bytes. These sizes exclude verification keys, authorization records, and transport
+encoding.
+
+The archived checks rejected four substitutions for every proof. The substitutions
+changed the round state, metric commitment, or verification key, or exchanged the
+candidate digest with the other projection from the same round. Each control yielded
+96 rejections. These tests check consistency of this implementation with the intended
+statement. The conditional argument in Section~\ref{sec:round} supplies the separate
+basis for interpreting acceptance.
+
+\subsection{What Changes as the Layer Widens?}
+\label{sec:width}
+
+We fixed two clients and rank two, then proved each projection with both circuits
+using the same factors, candidate, and metric commitment. We varied the execution
+order across seeds, projections, and rounds. Each model contributed 12 pairs. All 96
+proofs verified, and the shared implementation generated the proof faster in each of
+the 48 pairs.
+
+\begin{table}[t]
+\centering
+\caption{Matched proof generation at rank two}
+\label{tab:width}
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Base model & Width & Parameters & \makecell[r]{Dense\\(s/seed)} &
+\makecell[r]{Gram\\(s/seed)} & Speedup\\
+\midrule
+TinyStories-1M & 64 & 3,745,984 & 11.68 & 6.04 & $1.96\times$\\
+Byte Transformer & 64 & 830,592 & 12.93 & 8.48 & $1.54\times$\\
+Byte Transformer & 128 & 3,234,048 & 29.69 & 12.76 & $2.33\times$\\
+Byte Transformer & 256 & 12,759,552 & 95.59 & 22.21 & $4.27\times$\\
+\bottomrule
+\end{tabular*}
+\par\smallskip
+\parbox{\columnwidth}{Times average three seed totals, four proofs each.
+Speedup is the geometric mean of the three within-seed Dense-to-Gram time ratios.}
+\end{table}
+
+The width comparison in Table~\ref{tab:width} uses only the three 16-layer byte
+models. We trained one base per width for 256 steps on a fresh partition of
+TinyStories text. The three seeds vary the adapter initialization. Each seed ran two
+federated rounds with two local steps per client. A numerical pilot included the
+first seed at width 64 for each model family. All formal seeds were retained. These
+experiments measure proof cost under real gradient updates at small scale.
+
+At width 256 the R1CS constraint count fell from 1,151,111 to 189,047, and the FFT
+domain shrank from $2^{21}$ to $2^{18}$. The three seed speedups were $5.16\times$,
+$3.39\times$, and $4.46\times$. Mean verification time was 4.90 ms for Dense and 5.43
+ms for shared Gram. Generation dominated the measured online proof cost, but a
+verifier alone saw no corresponding speedup. The maximum observed errors in this
+study were below 0.000018 and 0.000063, respectively. These workloads say little
+about the need to increase rank near the limits.
+
+\subsection{Where Does the Shared Circuit Lose Its Advantage?}
+\label{sec:grid}
+
+The grid in Fig.~\ref{fig:boundary} covers widths 64, 128, and 256, ranks 2, 4, and
+8, and client counts 2, 4, 8, and 16. Both circuits compiled and solved for all 36
+configurations. We have two-sided timings for 35, comprising 27 new measurements and
+8 reused configurations. The latter include three byte-model configurations from
+Section~\ref{sec:width}. One pair of timings spans hosts and is excluded. The other
+incomplete configuration has only a shared-Gram timing.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/boundary.pdf}
+\caption{Relative proof generation time by shape.
+Each entry is $\rho=\operatorname{median}(t_{\mathrm{Gram}})/
+\operatorname{median}(t_{\mathrm{Dense}})$, so lower values favor shared Gram.
+The 0.95--1.05 band is descriptive. Timings at $128\times8\times16$ span hosts.
+At $256\times8\times16$, the Dense run exceeded available memory. We leave both cells unscored.}
+\label{fig:boundary}
+\end{figure*}
+
+Among 34 comparable configurations, 31 fell below 0.95, two lay within the 5\% band,
+and one exceeded 1.05. The synthetic generator draws small signed Q16 integers
+between -32 and 32 so that both paths see feasible inputs. Small configurations
+alternate execution order. Larger ones run the circuits in separate processes, which
+can introduce order effects. Historical records retain their original repetitions.
+Counting cells describes the grid and gives no workload-weighted probability of a
+speedup.
+
+\begin{table}[t]
+\centering
+\caption{Local crossover at width 64 and rank eight}
+\label{tab:local}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.14}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}rrrrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{Median (s)} & & & \multicolumn{2}{c}{$\log_2$ FFT size}\\
+\cmidrule(lr){2-3}\cmidrule(l){6-7}
+Clients & Dense & Gram & $\rho$ & Gram wins & Dense & Gram\\
+\midrule
+2 & 3.155 & 2.496 & 0.791 & 4/4 & 18 & 18\\
+4 & 5.175 & 4.632 & 0.895 & 4/4 & 19 & 19\\
+10 & 8.865 & 8.855 & 0.999 & 1/4 & 20 & 20\\
+11 & 10.235 & 13.077 & 1.278 & 0/4 & 20 & 21\\
+16 & 13.322 & 15.024 & 1.128 & 0/4 & 21 & 21\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:local} isolates the alternating runs in Fig.~\ref{fig:motivation}(b)
+after one warm-up per circuit. The probes with ten and eleven clients supplement
+the main grid.
+
+At ten clients, $k=88$. The formulas in Section~\ref{sec:circuits} give 397,824
+multiplications for Dense and 585,464 for shared Gram. Despite this difference the
+median generation times were about 10 ms apart, and shared Gram won just one of four
+pairs. Increasing the client count to eleven raised the shared circuit from 977,743
+to 1,118,081 constraints, crossing a power-of-two domain boundary. Dense stayed in
+the smaller domain. At sixteen clients both domains were equal and Dense still won
+every pair. The domain change helps locate a useful region to benchmark. It cannot
+explain the entire timing difference or establish a universal client-count threshold.
+
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+\textbf{What should a recipient demand?} The choice of metric and tolerance is a
+policy decision. Trace normalization makes the two scales comparable when input
+energy is isotropic. A calibration sample can still misrepresent later traffic. The
+unweighted bound limits the total residual under such a mismatch, while the
+calibrated bound refers to the agreed metric. Neither directly bounds a sequence
+loss, and the numerical value 1/500 should be reassessed for other layer scales.
+
+\textbf{What should the server prepare?} Under a common capacity, the proving cost
+follows the padded dimensions even when the selected rank falls. A resident menu of
+circuits pays compilation and setup once per deployed shape. Its total cost also
+depends on how many requests each circuit serves. The replay shows why separating
+startup from online time matters. The supplementary capacity studies in
+Appendix~\ref{app:evidence} show that adding a circuit can increase lifetime cost.
+
+\textbf{What remains uncertain?} The calibration and training procedures run on a
+trusted experimental host. The measured trajectories cover two projections and four
+rounds, and the width comparison uses one base model per width. Longer training,
+independent pretraining runs, multiple domains, and larger client populations could
+change both candidate feasibility and the timing boundary. The incomplete grid leaves
+two large configurations unresolved. We draw no speed comparison for either one.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+A recipient can verify the approximation made by a federated LoRA server while
+leaving the server free to search for a suitable adapter. In the observed training
+rounds, changing the candidate at fixed rank accounted for most of the additional
+acceptances, and our search raised the rank of one projection. Sharing a Gram matrix
+reduced generation cost most clearly for wide layers with small concatenated rank. As
+the number of contributing factors grew, the direct circuit became competitive and
+sometimes faster. Both paths enforce the same decision about the released update.
+
+\appendices
+
+\section{Arithmetic Ranges for the Evaluated Shapes}
+\label{app:ranges}
+
+The committed sketch, factor encoding, authorization, and comparison circuit specify
+the following integer interpretation. We restrict this argument to
+$d=m\in\{64,128,256\}$, $s=8$, $2\leq n\leq16$, unit weights, and a common capacity
+$c\leq16$. The largest measured capacity in Sections~\ref{sec:eval}
+and~\ref{sec:results} was nine.
+
+\begin{table}[t]
+\centering
+\caption{Integer encodings for the evaluated shapes}
+\label{tab:ranges}
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\columnwidth}{@{}llY@{}}
+\toprule
+Input & Range & Digest encoding\\
+\midrule
+Factor & $[-2^{31},2^{31})$ & Bias $2^{31}$, at most seven 32-bit digits per field element\\
+Sketch & $[-2^{28},2^{28})$ & Bias $2^{28}$, eight 29-bit digits per field element\\
+Tail & $[0,2^{49})$ & One field element\\
+Salt & Nonzero field element & Included with the shape-specific metric domain\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The largest packed strings in Table~\ref{tab:ranges} have 224 and 232 bits. Shapes
+fix the digit counts. Both fit below the BN254 scalar field modulus, which exceeds
+$2^{253}$. The same range-checked entries feed the digest and the norm calculations.
+
+A factor product entry has magnitude at most $c\,2^{62}$. Consequently each residual
+entry has magnitude at most $2nc\,2^{62}\leq 2^{71}$. The following conservative
+bounds include all rows and columns.
+\begin{equation}
+\label{eq:ranges}
+\begin{aligned}
+P &\leq 2^{16}2^{142}=2^{158},\\
+|(\widehat X R)_{ij}| &\leq 2^8 2^{28}2^{71}=2^{107},\\
+Q &\leq 2^{11}2^{214}=2^{225},\\
+F=\widehat tP+Q &<2^{226},\qquad 0<L<2^{68},\qquad D\leq2^{72}.
+\end{aligned}
+\end{equation}
+
+The trace is a sum of nonnegative terms and the circuit excludes zero. The Gram
+identities are polynomial identities over the field as well as over the integers. The
+bounds on the final integer quantities therefore suffice to interpret the outputs of
+either arithmetic path.
+
+\textbf{Parameter check.} Since $P$ is an integer, the threshold is $\lfloor
+D/500^2\rfloor$. The circuit decomposes the threshold minus $P$ into 178--190 bits
+for this range of shapes. A nonnegative difference fits. A negative difference has
+magnitude at most $2^{158}$, so its residue is too large to fit.
+
+% Balance the two appendix columns in the journal layout.
+\newpage
+\textbf{Activation check.} Each evaluated width divides $D$ exactly. The usual branch
+decomposes $(D/d)L-500^2F$ into 248 bits. A nonnegative value is below $2^{140}$ and
+a negative value has magnitude below $2^{244}$. For $d=64$, $n=4$, and $c\leq8$, the
+retained branch decomposes $DL-64\cdot500^2F$ into 240 bits. Its positive part is
+below $2^{140}$ and its negative magnitude below $2^{250}$. In both branches a
+negative difference reduces to a residue larger than the permitted range. This
+argument concerns the specified encodings and assumes correct enforcement of the
+range and bit-decomposition constraints.
+
+\section{Reproduction and Ancillary Evidence}
+\label{app:evidence}
+
+\textbf{Evidence snapshot.} The archived records distinguish numerical decisions from
+cryptographic proofs. The replay instructions and width-study instructions describe
+verification from serialized proofs without loading the language models. A verifier
+must pin the expected keys and reference records from a trusted source. With the
+training assets, the replay code can additionally reconstruct the ordered, padded
+factor digests locally. Public verification alone cannot establish training
+provenance. The repository omits the original model files and optimizer caches.
+
+The timing grid contains results of verification during measurement. The standalone
+benchmarks retain timings and omit the proof bytes. The interruption log documents
+the two unresolved comparisons. The figure scripts read only archived tables.
+
+\textbf{Capacity costs.} A separate historical analysis repeated the request mix of a
+12-round block twenty times in a cost projection. On an SVD trajectory, capacities 9
+and 10 saved an estimated 5.22\% relative to capacity 10 alone. On a different
+dual-error trajectory, capacities 8 and 9 increased estimated cost by 7.51\% relative
+to capacity 9. These are extrapolations from different workloads. They cannot rank
+the candidate algorithms.
+
+\textbf{Load variation.} In a synthetic routing study, mean and maximum regret were
+0.61\% and 7.16\% for the robust policy. Only 4,106 of 5,000 stratified paired
+resamples met both the 3\% mean and 10\% maximum targets. The resulting 82.12\% fell
+short of the prespecified 95\% criterion. This sensitivity to timing variation limits
+the case for a fixed routing rule.
+
+\clearpage
+\bibliographystyle{IEEEtran}
+\IEEEtriggeratref{8}
+\bibliography{references}
+
+\end{document}

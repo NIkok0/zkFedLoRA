@@ -1,6 +1,6 @@
 # zkFedLoRA 写作梳理
 
-[章节大纲](outline.md) · [实验依据与限制](evidence.md) · [英文正文](../zkFedLoRA.md) · [实验导航](../../experiments/README.md)
+[章节大纲](outline.md) · [实验依据与限制](evidence.md) · [英文主稿](../main.tex) · [PDF](../zkFedLoRA.pdf) · [实验导航](../../experiments/README.md)
 
 **英文题目**　zkFedLoRA: Verifiable Federated LoRA Aggregation with Dual Error Bounds
 

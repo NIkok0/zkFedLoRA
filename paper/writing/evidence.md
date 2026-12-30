@@ -117,7 +117,7 @@ TinyStories-1M 的 12 个未筛选种子 33201–33212 各 4 轮，客户端数�
 
 ## 6. 交稿前的核对项
 
-- [x] [英文正文](../zkFedLoRA.md)表 1 引用聚合、压缩与验证论文，按研究对象区分比较范围。
+- [x] [英文主稿](../main.tex)表 1 引用聚合、压缩与验证论文，按研究对象区分比较范围。
 - [x] §3–4 和附录 A 对照[授权](../../proof/aggregation_error.go)、[校准承诺](../../proof/activation_commit.go)与[双误差电路](../../proof/activation.go)给出已测形状的整数范围和条件性正确性论证。
 - [ ] 对照[闭环代码](../../experiments/utility/verified/loop.py)，在独立环境复建训练与证明依赖，记录机器、执行顺序、峰值内存和复验过程。
 - [ ] 补齐两组同机数据后，检查新的批次来源与排除条件，更新图 2、正文 §6.4 和写作梳理。当前[实验日志](../../experiments/results/utility/boundary/LOG.md)保留中断记录。

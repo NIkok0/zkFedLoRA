@@ -1,6 +1,6 @@
 # zkFedLoRA 论文大纲
 
-[英文正文](../zkFedLoRA.md) · [中文摘要与动机](README.md) · [逐项证据](evidence.md) · [原始写作计划](https://github.com/NIkok0/zkFedLoRA/blob/b98637e45e898f3e86e6c4a7eb44ab8785259f6b/paper/writing/outline.md)
+[英文主稿](../main.tex) · [PDF](../zkFedLoRA.pdf) · [中文摘要与动机](README.md) · [逐项证据](evidence.md) · [原始写作计划](https://github.com/NIkok0/zkFedLoRA/blob/b98637e45e898f3e86e6c4a7eb44ab8785259f6b/paper/writing/outline.md)
 
 **论文要回答的问题**　客户端提交低秩更新，服务器将其压缩成一份适配器。接收方怎样验证这份适配器与约定的聚合结果足够接近？检查同一条件时，保留因子结构能节省多少证明成本？
 

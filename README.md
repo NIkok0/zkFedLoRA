@@ -4,6 +4,8 @@ zkFedLoRA 研究联邦 LoRA 微调的零知识验证，涵盖 Q16 训练、Dense
 
 **[后续工作与换机续跑](TODO.md)** · [实验导航与复现指南](experiments/README.md) · [分层联邦证明](experiments/hierarchical_proofs/panels/) · [在线调度](experiments/scheduler/ONLINE.md) · [递归验证](experiments/recursive_tree/)
 
+[论文 PDF](paper/zkFedLoRA.pdf) · [LaTeX 主稿](paper/main.tex) · [编译与图表更新](paper/README.md)
+
 ## 联邦 LoRA 聚合验证
 
 | 研究问题 | 实验与复现 | 结果 |

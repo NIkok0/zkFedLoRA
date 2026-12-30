@@ -1,6 +1,6 @@
 # zkFedLoRA 后续工作
 
-分支 `p335-boundary` · [换机日志](experiments/results/utility/boundary/LOG.md) · [论文](paper/zkFedLoRA.md) · [实验依据](paper/writing/evidence.md)
+分支 `p335-boundary` · [换机日志](experiments/results/utility/boundary/LOG.md) · [论文 PDF](paper/zkFedLoRA.pdf) · [LaTeX 主稿](paper/main.tex) · [实验依据](paper/writing/evidence.md)
 
 **归档快照**　以下计数来自已提交的记录，换机复测由实验端继续。以 [7903964](https://github.com/NIkok0/zkFedLoRA/tree/7903964e47659a762cd856a5e7d42b4a9d14ab11) 为基线，P3.3.5 已求解 36/36 组，35 组有双路径计时，34 组可同机比较。参数误差和激活误差上限始终各为 **1/500**。所有实验串行执行，保留失败和超限记录。
 

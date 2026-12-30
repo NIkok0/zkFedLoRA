@@ -1,6 +1,6 @@
 # zkFedLoRA: Verifiable Federated LoRA Aggregation with Dual Error Bounds
 
-*Research draft · [Evidence and data sources](writing/evidence.md) · [Outline in Chinese](writing/outline.md)*
+*Markdown snapshot · [Current LaTeX manuscript](main.tex) · [PDF](zkFedLoRA.pdf) · [Evidence and data sources](writing/evidence.md) · [Outline in Chinese](writing/outline.md)*
 
 ## Abstract
 
