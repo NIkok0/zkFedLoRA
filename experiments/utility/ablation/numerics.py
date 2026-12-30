@@ -27,17 +27,47 @@ def factors(a):
 def integer(a):
     b,v=factors(a)
     return np.asarray(b,dtype=object)@np.asarray(v,dtype=object)
-def errors(e,n,t,x):
-    p=int(np.sum(e*e))
-    q=x.astype(object)@e
-    q=int(np.sum(q*q))
-    trace=64*t+int(np.sum(x.astype(object)**2))
-    den=(n*2**32)**2
-    z=64*(p*t+q)
-    assert trace>0
-    return dict(p=(p/den)**.5,a=(z/(den*trace))**.5,
-                pass_p=p*250000<=den,pass_a=z*250000<=den*trace)
-def candidates(target,total,n,metric,r):
+
+
+def integer_scores(e, n, t, x):
+    """Squared-error numerators K_p, K_a and their common denominator D L."""
+    e = np.asarray(e, dtype=object)
+    x = np.asarray(x, dtype=object)
+    n, t = int(n), int(t)
+    p = int(np.sum(e * e))
+    projected = x @ e
+    q = int(np.sum(projected * projected))
+    d = e.shape[0]
+    trace = d * t + int(np.sum(x * x))
+    if n <= 0 or t < 0 or trace <= 0:
+        raise ValueError("invalid client count or metric")
+    return p * trace, d * (p * t + q), (n * 2**32)**2 * trace
+
+
+def _report(kp, ka, denominator):
+    # Keep the historical output schema. Only integer comparisons decide acceptance.
+    return dict(p=(kp / denominator)**.5, a=(ka / denominator)**.5,
+                pass_p=kp * 250000 <= denominator, pass_a=ka * 250000 <= denominator)
+
+
+def errors(e, n, t, x):
+    return _report(*integer_scores(e, n, t, x))
+
+
+def _select(options, ranking):
+    """Choose within one fixed projection and metric. Exact ties retain the first item."""
+    def key(item, arm):
+        _, report, kp, ka = item
+        p, a = (kp, ka) if ranking == "integer" else (report["p"], report["a"])
+        return p if arm == "param" else a if arm == "act" else max(p, a)
+
+    return {arm: min(options, key=lambda item: key(item, arm))[:2] for arm in ARMS[:3]}
+
+
+def candidates(target, total, n, metric, r, *, ranking="legacy"):
+    """Keep archived replay order by default. Opt in to exact post-rounding ranking."""
+    if ranking not in ("legacy", "integer"):
+        raise ValueError("ranking must be 'legacy' or 'integer'")
     t,x=metric
     g=np.eye(64)*(t/2**48)+(x/2**24).T@(x/2**24)
     g*=64/np.trace(g)
@@ -58,10 +88,10 @@ def candidates(target,total,n,metric,r):
         digest=sha(raw)
         if digest in options:continue
         a=adapter_from_json(raw,rank=r)
-        z=errors(n*integer(a)-total,n,t,x)
-        options[digest]=(a,dict(**z,rank=r,hash=digest))
-    def score(item,k):
-        z=item[1]
-        return (z['p'] if k=='param' else z['a'] if k=='act' else max(z['p'],z['a']))
-    return {k:min(options.values(),key=lambda item:score(item,k)) for k in ARMS[:3]}
+        kp, ka, den = integer_scores(n * integer(a) - total, n, t, x)
+        z = _report(kp, ka, den)
+        options[digest] = (a, dict(**z, rank=r, hash=digest), kp, ka)
+    return _select(options.values(), ranking)
+
+
 def passes(z):return z['pass_p'] and z['pass_a']

@@ -22,6 +22,8 @@ TinyStories-1M 的 12 个未筛选种子 33201–33212 各 4 轮，客户端数�
 - **模型效用。** KL 方向为精确参照分布到候选分布。失败候选也纳入评价。先按种子平均四轮，再做双侧配对符号检验并对四项预设比较做 Holm 校正。固定秩联合选择相对参数优先的 KL 和绝对 NLL 差分别在 12/12、10/12 个种子更低，校正后 $p$ 为 0.00195、0.03857。相对激活优先，两项均为 0/12 个种子更低。检验只针对效用。
 - **限制。** 只有自适应候选推进训练，其余结果是相同输入上的单步反事实。各种子共用 64 个校准窗口及另外 64 个测试窗口。不能据此比较四种策略各自训练到收敛的表现。
 
+**排序口径。** 同一候选池按两项误差最大值精确择优，自然会保留池内已有的合格解。表中的通过数只作描述。历史脚本用浮点数排序，整数判定通过，尚未做完整轨迹的两种排序对照。[新增单元测试](../../experiments/utility/ablation/test_study.py)仅用于检查数值边界。
+
 ### 同轮交叉核对
 
 图 1a 固定种子 33201 的第一轮。图 1b 使用全部 192 行记录，每轮保留 4 条规则。对每条规则定义 $s=\max(\text{max\_p},\text{max\_a})$，其中两列已经分别对两个投影取最大值。每轮绘制一个点，横轴取 $\min(s_{\mathrm{param}},s_{\mathrm{act}})$，纵轴取 $s_{\mathrm{dual}}$，两轴都除以 1/500。此处取较小值只用于事后比较，不在两个投影上拼接不同的单项规则。自适应结果有 47 轮与联合选择重合，剩余一轮用箭头和方块标出。判定仍以逐投影整数检查为准。
@@ -103,6 +105,19 @@ TinyStories-1M 的 12 个未筛选种子 33201–33212 各 4 轮，客户端数�
 
 10 客户端时两组中位数只差约 10 ms，逐对比较却只有一次 Gram 更快。11 客户端时，Gram 域由 $2^{20}$ 升至 $2^{21}$，Dense 仍为 $2^{20}$。16 客户端时二者同为 $2^{21}$，Dense 仍更快。可将 10 到 11 描述为这组补测从近似持平到 Dense 领先的变化，不能推断普适的整数切换点或单一成因。
 
+### 共享右侧 Gram 单独节省了什么
+
+[原始计时](../../experiments/results/utility/joint_scale.csv) · [历史汇总](../../experiments/results/utility/joint_scale_summary.csv) · [电路开关与顺序](../../proof/activation_scale_test.go)
+
+宽度 64、容量 4、客户端 2 的历史点在相同因子打包方式下，同时保留 `separate` 与 `shared`。去掉每臂 `trial=0`，分别取 4 次正式计时的中位数。该点与网格复用的历史配置重合，不能增加网格计数。
+
+| Gram 算法 | R1CS 约束 | FFT 域 | 生成中位数（ms） | 验证中位数（ms） |
+|---|---:|---:|---:|---:|
+| 分别构建 | 91,453 | 131,072 | 567.07 | 1.46 |
+| 共享右侧 | 86,461 | 131,072 | 562.51 | 1.42 |
+
+这里 $k=12$，去掉的乘法数为 $64\times12\times13/2=4{,}992$，与实测约束差一致。两臂生成中位数相差 4.55 ms（用原始精度计算），不能将 Dense 对共享 Gram 的整体加速归因于这一步。多配置配对对照见 [TODO E](../../TODO.md)。
+
 ### 待补齐的两处
 
 - [128 × 8 × 16](../../experiments/results/utility/boundary/README.md) 已有双路径计时，来自不同执行环境，仅作覆盖记录。
@@ -120,8 +135,8 @@ TinyStories-1M 的 12 个未筛选种子 33201–33212 各 4 轮，客户端数�
 ## 6. 交稿前的核对项
 
 - [x] [英文主稿](../main.tex)表 1 引用聚合、压缩与验证论文，按研究对象区分比较范围。
-- [x] §3–4 和附录 A 对照[授权](../../proof/aggregation_error.go)、[校准承诺](../../proof/activation_commit.go)与[双误差电路](../../proof/activation.go)给出已测形状的整数范围和条件性正确性论证。
+- [x] §III–V 和附录 A 对照[授权](../../proof/aggregation_error.go)、[校准承诺](../../proof/activation_commit.go)与[双误差电路](../../proof/activation.go)给出已测形状的整数范围和条件性正确性论证。
 - [ ] 对照[闭环代码](../../experiments/utility/verified/loop.py)，在独立环境复建训练与证明依赖，记录机器、执行顺序、峰值内存和复验过程。
-- [ ] 补齐两组同机数据后，检查新的批次来源与排除条件，更新图 2、正文 §6.4 和写作梳理。当前[实验日志](../../experiments/results/utility/boundary/LOG.md)保留中断记录。
+- [ ] 补齐两组同机数据后，检查新的批次来源与排除条件，更新图 2、正文 §VII-D 和写作梳理。当前[实验日志](../../experiments/results/utility/boundary/LOG.md)保留中断记录。
 
 [图 1](figures/motivation.py) 和 [图 2](figures/boundary.py) 可从仓库根目录分别执行 `python paper/writing/figures/motivation.py` 和 `python paper/writing/figures/boundary.py` 重建。两者通过 Matplotlib 直接导出 SVG、PDF，只读取已有 CSV。详见[编译和制图说明](../README.md)。
