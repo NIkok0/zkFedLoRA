@@ -191,6 +191,7 @@ def fresh():
             z = json.loads((R/f"fresh/{seed}-{steps}.json").read_text())
             assert z["checksum"]==sha(z["rows"]) and z["split"]==split and z["seed"]==seed and z["steps"]==steps
             assert len(z["rows"])==4 or not z["rows"][-1]["accepted"]
+            input_rank = 8
             for j,r in enumerate(z["rows"],1):
                 assert r["round"]==j and (j==len(z["rows"]) or r["accepted"])
                 assert r["n"]==(4,11,4,11)[j-1] and set(r["layers"])==set(LAYERS)
@@ -213,7 +214,9 @@ def fresh():
                      retry_layers=sum(len(x["tries"])>1 for x in ls),
                      retry_success=sum(len(x["tries"])>1 and x["tries"][-1]["pass_p"] and
                                        x["tries"][-1]["pass_a"] for x in ls),
+                     input_max_rank=input_rank,
                      max_rank=max(x["tries"][-1]["rank"] for x in ls)))
+                input_rank = details[-1]["max_rank"]
             paired.append(sum(int(r["dual"])-int(r["param"]) for r in details if r["seed"]==seed
                               and r["steps"]==steps)/len(z["rows"]))
         sub = [r for r in details if r["steps"]==steps]
@@ -223,7 +226,10 @@ def fresh():
         summary.append(dict(steps=steps,seeds=12,completed=completed,ci_low=interval.low,ci_high=interval.high,
            rounds=len(sub),**{k:sum(r[k] for r in sub) for k in ("param","act","dual","adaptive","retry_layers","retry_success")},
            same_rank_rescue=sum(r["dual"] and not (r["param"] or r["act"]) for r in sub),
-           max_rank=max(r["max_rank"] for r in sub),paired_joint_minus_param=st.mean(paired),
+           max_rank=max(r["max_rank"] for r in sub),
+           output_above_nine=sum(r["max_rank"]>9 for r in sub),
+           input_only_above_nine=sum(r["input_max_rank"]>9>=r["max_rank"] for r in sub),
+           paired_joint_minus_param=st.mean(paired),
            percentile_low=np.quantile(boot,.025),percentile_high=np.quantile(boot,.975)))
     save("fresh_summary",summary)
     save("fresh_rounds",details)

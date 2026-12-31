@@ -1,3 +1,3 @@
-steps,seeds,completed,ci_low,ci_high,rounds,param,act,dual,adaptive,retry_layers,retry_success,same_rank_rescue,max_rank,paired_joint_minus_param,percentile_low,percentile_high
-2,12,12,0.7353515306029488,1.0,48,33,34,37,48,11,11,2,9,0.08333333333333333,0.0,0.1875
-4,12,12,0.7353515306029488,1.0,48,0,0,0,48,59,59,0,12,0.0,0.0,0.0
+steps,seeds,completed,ci_low,ci_high,rounds,param,act,dual,adaptive,retry_layers,retry_success,same_rank_rescue,max_rank,output_above_nine,input_only_above_nine,paired_joint_minus_param,percentile_low,percentile_high
+2,12,12,0.7353515306029488,1.0,48,33,34,37,48,11,11,2,9,0,0,0.08333333333333333,0.0,0.1875
+4,12,12,0.7353515306029488,1.0,48,0,0,0,48,59,59,0,12,22,4,0.0,0.0,0.0

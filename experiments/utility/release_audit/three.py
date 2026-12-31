@@ -93,13 +93,22 @@ def run(shape):
 
 
 if __name__=="__main__":
-    if not __debug__ or os.environ.get("GOMAXPROCS")!="4":
+    if sys.argv[1:] not in ([],["--report-only"]):
+        raise SystemExit("usage: three.py [--report-only]")
+    report_only = bool(sys.argv[1:])
+    if not __debug__ or (not report_only and os.environ.get("GOMAXPROCS")!="4"):
         raise RuntimeError("requires assertions and GOMAXPROCS=4")
+    if report_only:
+        missing = [shape for shape in SHAPES if not (OUT/("%s-%s-%s.json"%shape)).is_file()]
+        if missing:
+            raise SystemExit(f"incomplete shapes {missing}, will not start a benchmark")
     OUT.mkdir(exist_ok=True,parents=True)
     result = []
     for shape in SHAPES:
         print("shape",shape,flush=True)
         result.extend(run(shape))
+        if report_only and shape!=SHAPES[-1]:
+            continue
         tmp = OUT/"summary.tmp"
         with tmp.open("w") as f:
             writer = csv.DictWriter(f,fieldnames=result[0],lineterminator="\n")

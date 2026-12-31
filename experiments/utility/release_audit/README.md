@@ -37,7 +37,18 @@ python "$D/public.py" "$B/source" "$B/bin" "$B/log"
 
 Linux x86-64，AMD EPYC 9V74，约 9.7 GiB，Go 1.26.8，Python 3.12.16，NumPy 2.3.5，CPU PyTorch 2.10.0、Transformers 4.57.6、PyArrow 25.0.1、SciPy 1.17.0 和 SymPy 1.14.0。运行时启用 Python 断言。模型与语料按[原清单](../../results/tinystories_alignment_long_horizon/environment.json)校验，WikiText 从[固定版本](https://huggingface.co/datasets/Salesforce/wikitext/blob/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1/test-00000-of-00001.parquet)获取，文件名改为 `wiki.parquet`。资源根目录还需 `tiny-stories-1m/` 和用于 H 的 `pythia/`，后者放上面固定版本的配置、分词器、模型权重。所有权重和优化器状态均留在工作机。
 
-[实验结果与判读](../../results/utility/release_audit/README.md)收录分组结论。公开重建汇总只需下方的 `report.py` 和 `three.py`（已存四个完整计时文件时只复算）。从头重放建议使用独立检出，将该副本的 `experiments/results/utility/release_audit/` 改指向空目录。先运行上面的公开复验步骤获取 `$B/bin/worker`。每项完成后再启动下一项，示例如下。
+[实验结果与判读](../../results/utility/release_audit/README.md)收录分组结论。仅复算公开记录时，从仓库根目录依次执行以下命令。前三步需要 Python、NumPy 和 SciPy，无需模型，不会触发新计时。最后一步以本地 Go 环境重编译验真器，复验大模型单投影，要求安装已固定的模块。
+
+```bash
+set -e
+D=experiments/utility/release_audit
+python "$D/check.py"
+python "$D/report.py"
+python "$D/three.py" --report-only
+python "$D/wide.py" check
+```
+
+从头重放建议使用独立检出，将该副本的 `experiments/results/utility/release_audit/` 改指向空目录。先运行上面的公开复验步骤获取 `$B/bin/worker`。每项完成后再启动下一项，示例如下。
 
 ```bash
 set -e
