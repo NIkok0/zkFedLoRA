@@ -53,6 +53,32 @@ def summarize_controls(records, baseline):
     return out
 
 
+def numerical_controls(records, baseline, prefix):
+    """One row per method and projection pair, with paired movement checks."""
+    rows = []
+    for key,items in group(records,["model","seed","round"]):
+        by_arm = {}
+        for arm,pair in group(items,["arm"]):
+            assert len(pair)==2 and len({r["layer"] for r in pair})==2
+            for r in pair:
+                assert r["pass_p"]==(r["kp"]*250000<=r["denominator"])
+                assert r["pass_a"]==(r["ka"]*250000<=r["denominator"])
+                assert r["passed"]==(r["pass_a"] and r["pass_p"])
+            by_arm[arm["arm"]] = pair
+        ref = by_arm[baseline]
+        reference = {r["layer"]:r["passed"] for r in ref}
+        for arm in ["previous","zero",baseline]:
+            pair = by_arm[arm]
+            flags = [(r["passed"],reference[r["layer"]]) for r in pair]
+            rows.append(dict(**key,arm=arm,passed=int(all(a for a,b in flags)),
+                both=flags.count((True,True)),control_only=flags.count((True,False)),
+                ref_only=flags.count((False,True)),neither=flags.count((False,False)),
+                undefined_target=sum(r["target_norm"]==0 for r in pair),
+                undefined_step=sum(r["step_norm"]==0 for r in pair),
+                p_max=max(r["p"] for r in pair),a_max=max(r["a"] for r in pair)))
+    save(prefix+"_movement",rows)
+
+
 def controls():
     split = sha(json.loads((R/"windows.json").read_text()))
     deliveries, metrics, domains, layer_scores, depths, trials = [], [], [], [], [], []
@@ -91,7 +117,19 @@ def controls():
                             bound_fraction=q/layer["bound"] if ok else None))
     assert len(metrics)==96*9 and len(domains)==3*48*9
     save("matched",summarize_controls(metrics,"adaptive"))
+    numerical_controls(metrics,"adaptive","original")
     save("delivery",deliveries)
+    contrasts = []
+    for key,rows in group(domains,["domain","seed","round"]):
+        arm = {x["arm"]:x for x in rows}
+        assert len(arm)==9
+        if not all(x["pass_p"] for x in metrics if x["seed"]==key["seed"] and
+                       x["round"]==key["round"] and x["arm"]=="act"):
+            a,b = arm["act"],arm["dual"]
+            contrasts.append(dict(**key,act_kl=a["kl"],joint_kl=b["kl"],
+                act_abs_nll=a["abs_nll"],joint_abs_nll=b["abs_nll"],
+                lower_kl=int(a["kl"]<b["kl"]),lower_abs_nll=int(a["abs_nll"]<b["abs_nll"])))
+    save("activation_overruns",contrasts)
     ranked = []
     for key,rows in group(depths,["arm","depth"]):
         assert len(rows)==96
@@ -117,14 +155,17 @@ def controls():
                     worst_kl=max(r["kl"] for r in rows),mean_abs_nll=st.mean(r["abs_nll"] for r in rows),
                     worst_abs_nll=max(r["abs_nll"] for r in rows)))
         save(filename,output)
-    output = []
-    for key,rows in group(layer_scores,["domain","arm","layer"]):
-        accepted = [x["bound_fraction"] for x in rows if x["passed"]]
-        output.append(dict(**key,rounds=len(rows),mean_rms=st.mean(r["rms"] for r in rows),
-          worst_rms=max(r["rms"] for r in rows),mean_eta=st.mean(r["eta_upper"] for r in rows),
-          worst_eta=max(r["eta_upper"] for r in rows),checked=len(accepted),
-          worst_bound_fraction=max(accepted,default=None)))
-    save("shift",output)
+    def shift(keys):
+        output = []
+        for key,rows in group(layer_scores,keys):
+            accepted = [x["bound_fraction"] for x in rows if x["passed"]]
+            output.append(dict(**key,rounds=len(rows),mean_rms=st.mean(r["rms"] for r in rows),
+              worst_rms=max(r["rms"] for r in rows),mean_eta=st.mean(r["eta_upper"] for r in rows),
+              worst_eta=max(r["eta_upper"] for r in rows),checked=len(accepted),
+              worst_bound_fraction=max(accepted,default=None)))
+        return output
+    save("shift",shift(["domain","arm","layer"]))
+    save("shift_seeds",shift(["domain","arm","layer","seed"]))
     print("delivery mean",st.mean(r["total_ms"] for r in deliveries),"max",max(r["total_ms"] for r in deliveries))
 
 
@@ -136,6 +177,7 @@ def transfer():
             assert d["checksum"]==sha(d["data"]) and len(d["data"])==12
             rows.extend(d["data"])
     save("transfer_controls",summarize_controls(rows,"accepted"))
+    numerical_controls(rows,"accepted","transfer")
 
 
 def fresh():

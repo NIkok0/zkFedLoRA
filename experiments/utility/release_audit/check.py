@@ -78,6 +78,22 @@ def validate(partial=False):
                     if sub["depth"]==15:
                         assert sub["legacy_hash"]==scores[sub["arm"]]["hash"]
             count+=1
+    if not partial:
+        check = json.loads((R/"rank_recheck.json").read_text())
+        source = json.loads((ROOT/"ablation/33209.json").read_text())["rows"][0]
+        row = json.loads((R/"controls/33209-1.json").read_text())["body"]
+        cert = row["search"]["v_proj"]["certificate"]
+        assert check["checked"] and check["certificate"]==cert
+        assert check["binding"]==source["binding"] and check["metric"]==source["metrics"]["v_proj"]
+        assert len(cert["upper_checks"])==len(check["sign_variations"])==cert["rank"]==8
+        assert all(i==x["index"] and x["above"]==v<i for i,(x,v) in enumerate(
+                   zip(cert["upper_checks"],check["sign_variations"]),1))
+        lower = cert["trace"]-sum(x["upper"] for x in cert["upper_checks"])
+        assert lower==cert["tail_lower_numerator"] and cert["excludes_rank"]
+        assert lower*250000-cert["denominator"]==cert["margin_integer"]>0
+        winner = row["layers"]["v_proj"]["adaptive"]
+        assert winner["rank"]==9 and winner["passed"]
+        print("rank record matched (run verify_rank.py with model assets to rederive the matrix)")
     print("checked all",count,"rounds, factor digests, integer decisions, utility and linked heads")
 
 

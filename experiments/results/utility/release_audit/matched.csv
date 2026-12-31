@@ -1,0 +1,10 @@
+model,arm,rounds,passed,layers_passed,only_p,only_a,neither,both_methods,only_this,only_reference,neither_method
+P332,act,48,43,91,0,5,0,43,0,5,0
+P332,adaptive,48,48,96,0,0,0,48,0,0,0
+P332,dual,48,47,95,0,0,1,47,0,1,0
+P332,factor,48,0,1,28,0,20,0,0,48,0
+P332,param,48,42,90,5,0,1,42,0,6,0
+P332,previous,48,0,0,0,0,48,0,0,48,0
+P332,svd,48,42,90,5,0,1,42,0,6,0
+P332,weighted,48,43,91,0,5,0,43,0,5,0
+P332,zero,48,0,0,0,0,48,0,0,48,0
