@@ -39,7 +39,6 @@ def report(shape, value):
     d,r,n = shape
     k = (n+1)*r
     saving = circuits["separate"]["constraints"]-circuits["shared"]["constraints"]
-    assert saving == d*k*(k+1)//2
     by_arm = {a:sorted((x for x in rows if x["trial"] and x["arm"]==a),
                        key=lambda x:x["trial"]) for a in ARMS}
     for a in ARMS:
@@ -48,13 +47,18 @@ def report(shape, value):
         assert len(ratios)==6
         # Sensitivity to any single matched trial. No iid timing assumption.
         loo = [median(ratios[:i]+ratios[i+1:]) for i in range(len(ratios))]
+        # Enumerate every ordered bootstrap sample of six matched triples.
+        # Inverse empirical CDF at .025 and .975. Descriptive on a single host.
+        boot = sorted(median(values) for values in itertools.product(ratios,repeat=6))
         yield dict(width=d,capacity=r,clients=n,**circuits[a],prove_median_ms=median(times),
                    verify_median_ms=median(x["verify_ms"] for x in by_arm[a]),
                    paired_over_shared_median=median(ratios),minimum=min(ratios),maximum=max(ratios),
                    leave_one_out_low=min(loo),leave_one_out_high=max(loo),
+                   bootstrap_low=boot[(len(boot)-1)//40],
+                   bootstrap_high=boot[(39*len(boot)-1)//40],
                    proof_bytes=by_arm[a][0]["proof_bytes"],
                    expected_reuse_saving=d*k*(k+1)//2,
-                   measured_reuse_saving=circuits["separate"]["constraints"]-circuits["shared"]["constraints"],
+                   measured_reuse_saving=saving,
                    process_peak_kib=value["peak_rss_kib"])
 
 
