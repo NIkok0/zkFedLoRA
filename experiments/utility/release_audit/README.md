@@ -25,7 +25,7 @@ python "$D/public.py" "$B/source" "$B/bin" "$B/log"
 - B/C 在 P3.3.2 原 48 轮上核对客户端、校准、原有各规则及推进状态。以原样下发、零矩阵、直接 SVD、加权端点、因子平均为新增对照。对原 96 个投影比较 0、3、7、15、31 个中点加两个端点，区分候选池与端点、浮点与整数排序。分母固定，零分母记缺失。针对 33209 第一轮价值投影，用整数惯性计数校验秩 8 尾能量下界；若界不够则标明未决。
 - D 固定候选与原校准。原定每组 64 篇，运行前按一级标题清点发现 WikiText-2 raw 的 test 只有 62 篇，其中 0 起编号的第 28 篇正文只有 72 个字符，无法提供规定的 token 窗口。在任何效用计量前排除该短文，匹配 61 个新 TinyStories 故事与 61 篇测试文章，使用相同分词器、每篇第 33 至 41 个 token。新故事排除原窗口清单的故事及摘要，异域按文章去重。统一以 33500 洗牌。报告归一化共同输入下的误差及端到端 KL、绝对 NLL 差，所有失败候选保留。距离上界在 101 个等间隔混合权重中取最小谱范数，不能据此概括全部分布。
 - G 另抽 12 个未筛选种子 33501–33512，使用与 B–D 互斥的新训练故事和独立的 64 个校准窗口。每种子 4 轮，4/11/4/11 客户端，先复用原方案每客户端两步，另设四步压力组，前两步共用相同输入。两组都从同一初始化开始，轨迹分开。按整数分子选择，秩 8 起逐投影尝试至 12，任一仍失败就停该种子，不替换。每条轨迹仅自适应更新参与推进。主指标为完成率、同秩折中与重试次数，分组给出按种子配对的统计。此项只验证数值可行性，不生成新证明。
-- E 预设三臂同见证计时。形状按宽度、容量、客户端数排列，选择 64×4×2、128×2×2、64×8×10 和 64×8×11。各臂预热一次，6 个正式样本采用三臂的全部 6 种排列，按固定种子 33500 打乱，单进程串行处理。若内存不足，按臂分进程的结果另列。汇总中位数、配对时间比、样本范围与约束差，保留逆向结果。
+- E 预设三臂同见证计时。形状按宽度、容量、客户端数排列，选择 64×4×2、128×2×2、64×8×10 和 64×8×11。各臂预热一次，6 个正式样本采用三臂的全部 6 种排列，按固定种子 33500 打乱，单进程串行处理。若内存不足，按臂分进程的结果另列。汇总中位数、配对时间比、样本范围与约束差，保留逆向结果。另列逐一剔除一个配对测量后的中位数范围，描述单次测量的影响。
 
 ## H · Pythia-1B 单投影预检
 
@@ -37,7 +37,7 @@ python "$D/public.py" "$B/source" "$B/bin" "$B/log"
 
 Linux x86-64，AMD EPYC 9V74，约 9.7 GiB，Go 1.26.8，Python 3.12.16，NumPy 2.3.5，CPU PyTorch 2.10.0、Transformers 4.57.6、PyArrow 25.0.1、SciPy 1.17.0 和 SymPy 1.14.0。运行时启用 Python 断言。模型与语料按[原清单](../../results/tinystories_alignment_long_horizon/environment.json)校验，WikiText 从[固定版本](https://huggingface.co/datasets/Salesforce/wikitext/blob/b08601e04326c79dfdd32d625aee71d232d685c3/wikitext-2-raw-v1/test-00000-of-00001.parquet)获取，文件名改为 `wiki.parquet`。资源根目录还需 `tiny-stories-1m/` 和用于 H 的 `pythia/`，后者放上面固定版本的配置、分词器、模型权重。所有权重和优化器状态均留在工作机。
 
-公开重建汇总只需下方的 `report.py` 和 `three.py`（已存四个完整计时文件时只复算）。从头重放建议使用独立检出，将该副本的 `experiments/results/utility/release_audit/` 改指向空目录。先运行上面的公开复验步骤获取 `$B/bin/worker`。每项完成后再启动下一项，示例如下。
+[实验结果与判读](../../results/utility/release_audit/README.md)收录分组结论。公开重建汇总只需下方的 `report.py` 和 `three.py`（已存四个完整计时文件时只复算）。从头重放建议使用独立检出，将该副本的 `experiments/results/utility/release_audit/` 改指向空目录。先运行上面的公开复验步骤获取 `$B/bin/worker`。每项完成后再启动下一项，示例如下。
 
 ```bash
 set -e
@@ -50,6 +50,7 @@ python -u "$D/controls.py" "$B/bin/worker"
 python "$D/verify_rank.py"
 python -u "$D/transfer_controls.py"
 python -u "$D/fresh.py"
+python "$D/check.py"
 python "$D/report.py"
 python -u "$D/three.py"
 python -u "$D/wide.py"
