@@ -193,7 +193,20 @@ def fresh():
             assert len(z["rows"])==4 or not z["rows"][-1]["accepted"]
             for j,r in enumerate(z["rows"],1):
                 assert r["round"]==j and (j==len(z["rows"]) or r["accepted"])
+                assert r["n"]==(4,11,4,11)[j-1] and set(r["layers"])==set(LAYERS)
                 ls = list(r["layers"].values())
+                for item in ls:
+                    attempts = item["tries"]
+                    assert 1<=len(attempts)<=5 and attempts[0]==item["fixed"]["dual"]
+                    assert [a["rank"] for a in attempts]==list(range(8,8+len(attempts)))
+                    assert all(not(a["pass_p"] and a["pass_a"]) for a in attempts[:-1])
+                    assert len(attempts)==5 or (attempts[-1]["pass_p"] and attempts[-1]["pass_a"])
+                    for a in list(item["fixed"].values())+attempts:
+                        for k in ("p","a"):
+                            assert a[k]>=0 and math.isfinite(a[k])
+                            if a[k]!=.002:
+                                assert (a[k]<.002)==a["pass_"+k]
+                assert r["accepted"]==all(x["tries"][-1]["pass_p"] and x["tries"][-1]["pass_a"] for x in ls)
                 fixed = {arm:all(x["fixed"][arm]["pass_p"] and x["fixed"][arm]["pass_a"] for x in ls)
                          for arm in ("param","act","dual")}
                 details.append(dict(steps=steps,seed=seed,round=j,**fixed,adaptive=r["accepted"],
