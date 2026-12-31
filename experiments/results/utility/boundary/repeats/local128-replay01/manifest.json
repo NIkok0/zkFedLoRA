@@ -1,0 +1,22 @@
+{
+  "binary_sha256": "a8346b889ff5441d57ca09b731e586e6c60b13bb5fbd645abecc16d29518a344",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "gc": "100",
+  "go": "go version go1.26.8 linux/amd64",
+  "heap_target": "6000MiB",
+  "host": "a0e557cc5b853b4cea8c",
+  "limits": [
+    "1/500",
+    "1/500"
+  ],
+  "order": [
+    "dense",
+    "shared"
+  ],
+  "shape": [
+    128,
+    8,
+    16
+  ],
+  "threads": "4"
+}
