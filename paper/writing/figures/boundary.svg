@@ -218,7 +218,7 @@ L 252.743484 111.217681
 L 252.743484 125.735746
 L 203.683681 125.735746
 z
-" clip-path="url(#p2c0762a083)" style="fill: #ffffff; stroke: #bfc9ce; stroke-width: 0.55; stroke-linejoin: miter"/>
+" clip-path="url(#p2c0762a083)" style="fill: #b9dcea"/>
    </g>
    <g id="patch_26">
     <path d="M 53.50061 129.633831
@@ -434,7 +434,7 @@ z
     <text style="font-size: 6.75px; font-family: 'Liberation Sans', 'Arial', 'Helvetica', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #17232d" x="178.152559" y="120.222221" transform="rotate(-0 178.152559 120.222221)">0.670  S</text>
    </g>
    <g id="text_40">
-    <text style="font-size: 6px; font-family: 'Liberation Sans', 'Arial', 'Helvetica', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #516371" x="228.213583" y="120.028276" transform="rotate(-0 228.213583 120.028276)">Cross-host</text>
+    <text style="font-size: 6.75px; font-family: 'Liberation Sans', 'Arial', 'Helvetica', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #17232d" x="228.213583" y="120.222221" transform="rotate(-0 228.213583 120.222221)">0.888  S</text>
    </g>
    <g id="text_41">
     <text style="font-weight: 700; font-size: 7px; font-family: 'Liberation Sans', 'Arial', 'Helvetica', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #17232d" x="13.952402" y="154.049811" transform="rotate(-0 13.952402 154.049811)">256</text>

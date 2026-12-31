@@ -39,4 +39,4 @@ python writing/figures/boundary.py
 
 [印刷检查记录](writing/figures/print-checks.json)以每张 PDF 的 SHA-256 标识版本，保存字号、面板对齐和文字碰撞检查结果。重绘后需重新检查，旧报告仅对应原文件。
 
-表格数值和文中的统计量需按[证据表](writing/evidence.md)核对后手动更新，再重新编译。当前快照中 P3.3.5 的 36 组配置有 34 组可同机比较，跨机和缺测各 1 组。
+表格数值和文中的统计量需按[证据表](writing/evidence.md)核对后手动更新，再重新编译。当前快照中 P3.3.5 的 36 组配置有 35 组可同机比较，剩余 256 × 8 × 16 缺 Dense 计时。另见[补实验索引](../experiments/results/utility/release_audit/README.md)。

@@ -59,14 +59,19 @@ bounds relative to the mean of the committed quantized client products. One limi
 the matrix residual. The other limits the output change under an approved input
 second moment. We characterize rank feasibility over the reals, bound the effect of
 rounding, and enforce both tests with integer arithmetic. In 48 TinyStories-1M
-rounds, both single-objective choices failed in four rounds. A joint search found a
-passing alternative at rank eight in three of them and at rank nine for one
-projection in the fourth. Both limits remained $1/500$. All 96 Groth16 proofs
-verified on replay, averaging 3.35 ms per first verification. With two clients and
-rank two, a circuit sharing a Gram matrix across tests generated proofs
-$1.54\times$ to $4.27\times$ faster than direct evaluation across three byte-model
-widths. At width 64 and rank eight, direct evaluation was faster with 11 and 16
-clients. The guarantees concern layerwise approximation. We measure prediction
+rounds, both single-objective choices failed in four cases. A joint search
+found a passing rank-eight alternative in three. In the fourth, an exact
+lower bound ruled out rank eight for one projection, and rank nine met
+both limits of $1/500$. All 96 Groth16 proofs verified, averaging 3.35 ms
+per first verification. With 12 new initializations, doubling local
+training from two to four steps reduced rank-eight acceptance from 37 of
+48 rounds to zero. Adaptive search passed every round in both numerical
+studies. With two clients and rank two, sharing a Gram matrix across
+tests gave $1.54\times$ to $4.27\times$ generation speedups over direct
+evaluation on three byte models. Direct evaluation was faster at width
+64 and rank eight with 11 and 16 clients. A shared Gram proof for one
+$2048\times2048$ attention projection of Pythia-1B took 10.23 s.
+The guarantees concern layerwise approximation. We measure prediction
 quality separately.
 \end{abstract}
 
@@ -167,13 +172,14 @@ and calibrated input second moments.
 \item \textbf{Feasibility at a fixed rank.} We relate a real-valued rank optimum to a
 finite search and give sufficient error margins for rounding the factors. In three
 of the four rounds where both single-objective choices failed, changing the
-candidate at rank eight sufficed. One projection passed after a retry at rank nine.
+candidate at rank eight sufficed. In the fourth, we certify offline that
+one projection required at least rank nine and exhibit a passing adapter at that rank.
 All 96 projection proofs verified on replay.
 
 \item \textbf{The cost of checking both bounds.} We derive when a shared Gram
 matrix reduces arithmetic work and compare two Groth16~\cite{groth} circuits on
 matched inputs. Shared Gram reduced proof generation time at all three byte-model
-widths with two clients and rank two. Dense won all eight paired synthetic trials
+widths with two clients and rank two. In the original grid and its probes, Dense won all eight paired trials
 at width 64 and rank eight with 11 or 16 clients.
 
 \end{enumerate}
@@ -309,8 +315,8 @@ the rounding increments. The baseline's residual is
 E_{\mathrm{factor}}=-(T-\bar B\bar A)+\delta_B\bar A+\bar B\delta_A+\delta_B\delta_A.
 \end{equation}
 
-The factor-averaging control is designed to score the rounded product directly and
-record the pre-rounding discrepancy separately. It uses the equal-weight convention
+The factor-averaging control scores the rounded product directly and
+records the pre-rounding discrepancy separately. It uses the equal-weight convention
 above. We make no inference about FLAGuard's end-to-end cost or accuracy from this
 control.
 
@@ -531,8 +537,9 @@ the leading right singular vectors $V_r$ of $L_wT$. The implementation uses
 Cholesky for positive definite metrics. The analysis permits singular metrics
 via a square root. With $h=15$ the exact value bound is $J/2^{16}$.
 The implementation uses floating-point linear algebra without certified
-rounding of the tail energies or slope signs. We have no rank-eight
-infeasibility certificate for the round that used rank nine.
+rounding of the tail energies or slope signs. For the one rank increase in
+the original replay we separately check a lower bound in integer arithmetic
+(Section~\ref{sec:choices}).
 
 We evaluate the two endpoints and 15 midpoints by bisection. When $\Delta_w>0$,
 the search increases the lower weight bound. Otherwise it decreases the upper bound.
@@ -551,8 +558,8 @@ $w=1$.
 
 Each round starts its search at rank eight. Only a failing projection retries at
 higher ranks, up to twelve in the numerical study. If no candidate passes, the round
-stops. The proof replay supports capacity nine, sufficient for the observed
-candidates. A larger candidate would require a different authorized circuit. Search
+stops. The original proof replay supports capacity nine, sufficient for
+all candidates it accepted. A larger candidate would require a different authorized circuit. Search
 failure leaves open whether another candidate of the same rank could have passed.
 
 Algorithm~\ref{alg:rank} specifies the search for one projection.
@@ -796,9 +803,9 @@ network.
 \section{Evaluation Protocol}
 \label{sec:eval}
 
-We use single-machine federated simulations and distinguish four units of
-observation. Table~\ref{tab:design} links each question to its records. The first two
-studies share all training rounds.
+We use single-machine federated simulations. Table~\ref{tab:design}
+distinguishes the observational units. Selection and proof replay use
+the same training rounds.
 
 \begin{table*}[t]
 \centering
@@ -815,6 +822,10 @@ Selection & TinyStories-1M, width 64. Successive rounds use 4, 11, 4 and 11 clie
 Proof replay & Same inputs, capacity nine & 48 rounds $\times$ 2 projections & Proofs, keys, states and timings\\
 Width study & Four models, two clients, rank two & 3 seeds $\times$ 2 rounds $\times$ 2 projections per model & 48 pairs of public proofs and timings\\
 Shape grid & 3 widths $\times$ 3 ranks $\times$ 4 client counts & 36 shapes plus off-grid probes & Circuit sizes, timings and run provenance\\
+\midrule
+New seeds & Two or four local steps per client & 12 seeds $\times$ 4 rounds per cohort & Numerical decisions and rank retries\\
+Large projection & Pythia-1B, two clients, rank two & One $2048\times2048$ layer map & Integer checks and one shared Gram proof\\
+Gram reuse & Three circuits per shape & 4 shapes $\times$ 6 matched triples & Sizes, balanced timings and verification\\
 \bottomrule
 \end{tabularx}
 \end{table*}
@@ -835,6 +846,24 @@ two-sided paired sign tests to the 12 seed means. Holm correction covers two met
 and two fixed-rank comparisons. The tests concern prediction effects, conditional on
 the shared evaluation windows.
 
+\textbf{Follow-up controls.} We replay the same inputs, requiring the archived
+digests of client factors, metrics and original decisions to match. We compare
+the previous product, zero, equal-weight factor averaging, and the two single
+SVD solutions at $w=0,1$. The latter two use one proposal each. The original
+single-objective rules search the full pool. We also compare the integer
+and floating-point orderings on nested pools with 0, 3, 7, 15 and 31 bisection
+steps beyond the two endpoints.
+
+For a shift check we freeze all candidates and the approved metric. We draw one
+window each from 61 unused TinyStories documents and 61 WikiText-2~\cite{wikitext} test articles
+using the same tokenizer and positions 33--41. One of the 62 articles lacked
+the required tokens and was excluded before scoring. We estimate $H$ on
+common inputs from the reference model, normalized to trace 64. The smallest
+spectral distance over 101 equally spaced weights gives an upper bound on the
+distance to the segment in Proposition~\ref{prop:shift}. End-to-end prediction
+metrics instead use each model's own activations. These follow-ups are descriptive
+and separate from the original four tests.
+
 \textbf{Timing.} The proof workers use gnark on BN254 with Go 1.26.8 and four logical
 Go processors for the training replay and width experiments. We time proof generation
 and the first correct verification separately. Compilation, setup, training,
@@ -850,7 +879,7 @@ label the inverse time ratio in the shape grid.
 \subsection{How Often Does a Different Candidate Suffice?}
 \label{sec:choices}
 
-Table~\ref{tab:decisions} compares four selection rules. At rank eight the joint rule passed 47 rounds, compared with 42 for the parameter
+Table~\ref{tab:decisions} compares four selection rules and a matched factor-averaging control. At rank eight the joint rule passed 47 rounds, compared with 42 for the parameter
 rule and 43 for the activation rule. A passing round requires both projections to
 satisfy both inequalities. Because the joint score directly implements the
 two-limit decision, its pass count on a common pool is descriptive. The informative
@@ -868,6 +897,7 @@ cases are those in which both single-objective rules fail.
 Rule & Both & P only & A only & Neither & \makecell[r]{KL\\($10^{-6}$)} &
 \makecell[r]{$|\Delta\mathrm{NLL}|$\\($10^{-4}$)}\\
 \midrule
+Factor mean & 0 & 28 & 0 & 20 & 1504.067 & 61.008\\
 Parameter & 42 & 5 & 0 & 1 & 15.716 & 4.081\\
 Activation & 43 & 0 & 5 & 0 & \textbf{2.875} & \textbf{1.099}\\
 Joint & 47 & 0 & 0 & 1 & 5.720 & 2.472\\
@@ -876,8 +906,28 @@ Joint, adaptive & \textbf{48} & 0 & 0 & 0 & 5.603 & 2.496\\
 \bottomrule
 \end{tabular*}
 \tableNote{P and A denote the parameter and activation limits across both projections.
-The first three rules use rank eight. Bold marks the most passes and smallest gaps.}
+The factor mean keeps the client rank (nine for one projection) and tests the
+operation order in FLAGuard~\cite{flaguard} with equal weights. The next three
+rules fix rank eight. Bold marks the most passes and smallest gaps.}
 \end{table}
+
+\textbf{Factor averaging.} We regenerated the same client updates and calibration
+metrics, checked their digests and separately averaged the two factors. Only one
+of 96 projections passed. Every value projection exceeded the activation limit.
+Rounding the means to Q16 changed none of the 192 individual pass decisions.
+This follow-up isolates the operation order on the original trajectory. It
+does not reproduce the masking protocol or a separate training trajectory.
+
+Reissuing the previous product or returning zero failed on every projection.
+Rounding only the ordinary SVD endpoint passed 42 rounds and rounding only the
+calibrated endpoint passed 43. Selecting per projection between those two
+endpoints passed 44. Adding three bisection steps raised this count to 47.
+Increasing the depth to 7, 15 or 31 added no passes. Across all five depths
+and three objectives, integer and floating-point ordering selected identical
+encodings in all 1,440 comparisons. At depth 15, Lemma~\ref{lem:rounding}
+gave a sufficient margin for 1,524 of 1,632 proposals. In total 1,605
+passed after rounding. No proposal changed pass status. The counts include
+duplicate encodings.
 
 A post hoc comparison pairs the rules by seed and round (Fig.~\ref{fig:motivation}(b)). At least
 one single-objective rule passed in 44 rounds. In the other four, both rules failed
@@ -889,9 +939,23 @@ The remaining case was the value projection in the first round of seed 33209. Ra
 its rank from eight to nine reduced $(e_p,e_a)$ from $(0.00204628,0.00204500)$ to
 $(0.00102674,0.00080034)$. The next round returned to rank eight. Across all 96
 projection decisions the initial searches took about 10.00 seconds in total. The
-additional rank-nine search took 0.089 seconds. This single recovery establishes
-feasibility for that update. It gives little information about the prevalence of
-recoverable failures.
+additional rank-nine search took 0.089 seconds.
+
+\textbf{Was rank nine necessary?} For this projection we fixed
+$w=2969655/134217728$ and wrote $T^\top M_w T=C/q$, with $C$ integral and
+$q$ a positive integer. For each $j=1,\ldots,8$ we proposed an integer upper
+endpoint $b_j$ for the $j$th largest eigenvalue of $C$. Exact elimination
+on $C-b_j I$ counted at most $j-1$ positive eigenvalues. An independent
+reconstruction gave the same counts by sign variations in
+$\det((x+b_j)I-C)$. The polynomial has only real roots. Thus
+\begin{equation}
+\phi_8(w)\ \geq\ \frac{\operatorname{tr}C-\sum_{j=1}^8 b_j}{q}
+\ >\ 4.18594\times10^{-6}\ >\ \epsilon^2 .
+\end{equation}
+Even a real rank-eight product cannot pass. Together with the accepted Q16
+product this establishes a minimum rank of nine for this instance. The
+calculation uses the reconstructed updates offline. The Groth16 statement
+certifies the released product alone.
 
 \textbf{Predictive agreement.} Relative to parameter selection, fixed-rank joint
 selection reduced KL for 12 of 12 seeds and the absolute NLL gap for 10 of 12
@@ -901,10 +965,70 @@ parameter bound therefore changes the release decision even when the predictive
 comparison favors the activation rule. We cannot infer the final quality of four
 independently trained policies from these one-step comparisons.
 
+\textbf{Changing the evaluation distribution.} On new stories and on
+WikiText-2, respectively, activation selection achieved mean KL of
+$2.76$ and $3.20$ in units of $10^{-6}$. Fixed-rank joint selection gave
+$5.71$ and $5.18$, and parameter selection gave $15.56$ and $14.62$.
+Activation selection also gave the lowest mean absolute NLL gap among
+these three rules on both sets. Of the five rounds in which it violated
+the parameter limit, it improved both prediction metrics over joint
+selection in one round on the new stories and two on WikiText-2.
+
+For the adaptive releases the largest $\sqrt{\ell_H(E)}$ was 0.002073 on
+new stories and 0.002006 on WikiText-2. Both exceed the original
+calibration limit. The squared errors reached at most 33.4\% and 6.85\%
+of the respective bounds from Proposition~\ref{prop:shift} using the
+grid distance. The bound covers a change in the layer input distribution
+but can be loose. We observed no advantage in predictive agreement over
+activation selection from adding the parameter constraint on these sets.
+
+\textbf{Independent initializations and longer local training.} We used
+12 further seeds (33501--33512), new training stories and a disjoint
+64-window calibration set. For each seed we initialized both four-round trajectories identically
+and retained the original schedule of client counts.
+Clients took either two steps or four, using matching windows for the first
+two. The trajectories advanced separately with the adaptive product.
+We compared the fixed-rank rules on each trajectory's current inputs,
+retained every seed and stopped a trajectory if either projection failed
+through rank twelve. These are numerical tests.
+
+\begin{table}[t]
+\centering
+\caption{Numerical replication on 12 new initializations}
+\label{tab:fresh}
+\paperTable
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}rrrrrrr@{}}
+\toprule
+& \multicolumn{4}{c}{\textbf{Passing rounds out of 48}} &
+\multicolumn{2}{c}{\textbf{Rank increases}}\\
+\cmidrule(lr){2-5}\cmidrule(l){6-7}
+Steps & Param. & Act. & Joint & Adaptive & Layers / 96 & Peak rank\\
+\midrule
+2 & 33 & 34 & 37 & 48 & 11 & 9\\
+4 & 0 & 0 & 0 & 48 & 59 & 12\\
+\bottomrule
+\end{tabular*}
+\tableNote{The first three rules fix rank eight. An increase counts a
+projection that needed a retry in the finite search, once per round.}
+\end{table}
+
+Table~\ref{tab:fresh} shows that the original retry frequency did not
+generalize. With two steps, three seeds accounted for all 11 increases.
+In two rounds a joint choice passed at rank eight when both single-objective
+choices failed. The gain over parameter selection was 8.3 percentage
+points (descriptive 95\% percentile interval 0--18.75 from 10,000
+paired seed resamples). With four steps, 22 rounds produced at least one
+rank above nine and another four started above nine. The original proof
+capacity cannot cover those 26 rounds. All twelve trajectories finished
+in each cohort, with a two-sided exact 95\% binomial interval of
+73.5--100\% per cohort conditional on the shared base and calibration.
+These counts characterize the search policy. We did not certify rank
+minimality on the new seeds.
+
 \subsection{Can the Accepted Updates Be Verified Across Rounds?}
 \label{sec:replay}
 
-The replay regenerated the client updates and candidates along all 12 trajectories.
+The proof replay regenerated the updates and candidates for the original seeds 33201--33212.
 Each trajectory contains eight projection proofs. All 96 proofs verified, including
 the transition to rank nine and back. The other 94 transitions stayed at rank eight.
 Both circuits used capacity nine throughout.
@@ -943,6 +1067,17 @@ changed the round state, metric commitment, or verification key, or exchanged th
 candidate digest with the other projection from the same round. Each control yielded
 96 rejections. These tests check consistency of this implementation with the intended
 statement. Theorem~\ref{thm:accept} states the assumptions needed to interpret acceptance.
+
+\textbf{Checking the delivered file.} A separate process read 9,240 bytes
+per round containing the two padded Q16 adapters and their headers. It
+recomputed both candidate digests, checked the authorizations and verified
+the two archived proofs before advancing its local state. All 48 files
+reproduced the archived states. Removing a projection, using a stale round,
+corrupting padding or changing a factor led to 192 rejections with no state
+changes. Local acceptance averaged 36.88 ms per round, including 20.79 ms
+for digest calls and 15.89 ms for verification calls. These calls include
+process communication, placeholder client hashing and built-in negative
+controls. We exclude network transfer and the four separate file tests.
 
 \subsection{What Changes as the Layer Widens?}
 \label{sec:width}
@@ -990,6 +1125,19 @@ verifier alone saw no corresponding speedup. The maximum observed errors in this
 study were below 0.000018 and 0.000063, respectively. These workloads say little
 about the need to increase rank near the limits.
 
+\textbf{A full projection from a larger model.} In a separate pilot we
+froze Pythia-1B~\cite{pythia} and trained 8,192 rank-two adapter parameters
+on its final attention output projection. Each of two clients took two
+local steps. The original zero product failed both checks. The selected
+product had errors 0.0000372 and 0.0001307. We checked both squared sums
+against direct integer accumulation over all $2048\times2048$ entries.
+
+A dedicated shared Gram build for this shape used 1,474,564 constraints
+and a $2^{21}$ FFT domain. Compilation and setup took 5.84 and 132.71 s.
+Generation took 10.23 s. The 196-byte proof verified in 2.00 ms and again
+in 1.42 ms in a separate process. This one-round observation covers a
+single full projection. We have no matching Dense timing at this width.
+
 \subsection{Where Does the Shared Circuit Lose Its Advantage?}
 \label{sec:grid}
 
@@ -997,8 +1145,10 @@ The grid in Fig.~\ref{fig:boundary} covers widths 64, 128, and 256, ranks 2, 4, 
 8, and client counts 2, 4, 8, and 16. Both circuits compiled and solved for all 36
 configurations. We have two-sided timings for 35, comprising 27 new measurements and
 8 reused configurations. The latter include three byte-model configurations from
-Section~\ref{sec:width}. One pair of timings spans hosts and is excluded. The other
-incomplete configuration has only a shared-Gram timing.
+Section~\ref{sec:width}. For $128\times8\times16$ we discarded a cross-host
+comparison and repeated both paths on the same host. Median generation times were
+19.050 s for Dense and 16.910 s for shared Gram. Only $256\times8\times16$
+lacks a Dense timing.
 
 \begin{figure*}[t]
 \centering
@@ -1008,8 +1158,7 @@ incomplete configuration has only a shared-Gram timing.
 \operatorname{median}(t_{\mathrm{Dense}})$ for alternating runs (A), separate
 processes (S) or historical results (H). Ratios below one favor shared Gram.
 Each comparison uses four pairs except the three rank-two, two-client cells
-(12 each) and $64\times4\times8$ (six). Cross-host timings and a missing Dense
-run remain unscored.
+(12 each) and $64\times4\times8$ (six). The blank cell lacks a Dense timing.
 \textbf{b}, Circles show the four paired ratios after one warm-up per circuit.
 Lines span their observed range. Diamonds show $\rho$, with blue for $\rho<0.95$,
 orange for $\rho>1.05$ and black inside the descriptive 5\% band. The 10- and
@@ -1017,7 +1166,7 @@ orange for $\rho>1.05$ and black inside the descriptive 5\% band. The 10- and
 \label{fig:boundary}
 \end{figure*}
 
-Of 34 comparable shapes, 31 had $\rho<0.95$, two fell within the 5\% band and
+Of 35 comparable shapes, 32 had $\rho<0.95$, two fell within the 5\% band and
 one had $\rho>1.05$. These counts give each shape equal weight regardless of
 workload frequency. Synthetic inputs use Q16 integers from $-32$ to $32$ for
 feasibility. Small runs alternate circuit order. Separate processes for larger
@@ -1053,14 +1202,50 @@ At sixteen clients the domains were equal and Dense still won every pair.
 The domain change suggests where to benchmark but cannot explain the full
 difference or establish a universal threshold.
 
-\textbf{How much does sharing alone save?} An archived control at width 64,
-capacity four and two clients compared two Gram implementations with the same
-factor packing. Here $k=12$, so~\eqref{eq:reuse} predicts 4,992 fewer products.
-The measured constraint count fell by exactly 4,992, from 91,453 to 86,461.
-Both FFT domains were $2^{17}$. After warm-up the median of four generation
-times fell from 567.07 to 562.51 ms. This one comparison isolates a reduction
-in constraints. It gives little evidence of a timing gain from sharing alone.
-The larger speedups in Table~\ref{tab:width} compare the full circuits.
+\textbf{How much does sharing alone save?} We repeated four shapes
+in a separate experiment. Each process held all three circuits with
+identical factor packing. Within a trial the same synthetic witness and
+public input went to Dense, two independently computed Gram matrices
+and shared Gram. After one warm-up per circuit, the six trials used all
+six circuit orders in a seeded permutation. Each proof was serialized,
+read back, verified and checked against a mismatched key. The new
+measurements do not enter the grid.
+
+\begin{table}[t]
+\centering
+\caption{Isolating reuse of the right Gram matrix}
+\label{tab:three}
+\paperTable
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{\textbf{Median generation (s)}} & \textbf{Constraints}\\
+\cmidrule(lr){2-4}
+$d,c,n$ & Dense & Separate & Shared & Saved\\
+\midrule
+64, 4, 2 & 1.143 & 0.702 & 0.712 & 4,992\\
+128, 2, 2 & 2.147 & 0.881 & 0.811 & 2,688\\
+64, 8, 10 & 4.846 & 6.480 & 4.817 & 250,624\\
+64, 8, 11 & 5.169 & 7.088 & 6.685 & 297,984\\
+\bottomrule
+\end{tabular*}
+\tableNote{Six matched triples per row. Savings compare separate and
+shared Gram. Width, capacity and client count are $d,c,n$.}
+\end{table}
+
+In Table~\ref{tab:three}, the reduction in constraints agreed with
+\eqref{eq:reuse} for each shape. At the two smaller concatenated ranks
+the FFT domain stayed fixed. The median paired separate-to-shared
+time ratios were 0.985 and 1.087. Descriptive 95\% bootstrap intervals
+over the six matched triples included one in both cases.
+At ten clients, sharing reduced the FFT domain from $2^{21}$ to $2^{20}$.
+The median paired ratio was 1.351 (1.315--1.387). Dense and shared Gram
+were close, with a paired ratio of 1.005 (0.990--1.052).
+At eleven clients both Gram implementations required $2^{21}$.
+Sharing still saved time in six of six trials, with a median paired
+ratio of 1.066 (1.027--1.092). Dense used $2^{20}$ and beat shared
+Gram in every trial, with a ratio of 0.773 (0.749--0.794).
+These intervals enumerate all $6^6$ ordered resamples of the six trials.
+They describe within-batch variation on one host.
 
 \section{Discussion and Limitations}
 \label{sec:discussion}
@@ -1086,6 +1271,13 @@ accepted product $Y$, the triangle inequality gives
 The policy forces movement only when the reference step exceeds the tolerance.
 Even then, movement in this norm need not improve prediction quality.
 
+This distinction affected the width study. Replaying its 48 distinct
+projections, we found six for which the previous product passed. Both
+projections passed together in one of 24 rounds (width 128, seed 33401,
+round 2). Their maximum parameter and activation errors were 0.0002773
+and 0.0009665. Zero passed no complete round. Thus the matched timing
+results include a case in which the policy permits an unchanged adapter.
+
 \textbf{What should the server prepare?} Under a common capacity, the proving cost
 follows the padded dimensions even when the selected rank falls. A resident menu of
 circuits pays compilation and setup once per deployed shape. Its total cost also
@@ -1095,13 +1287,11 @@ Appendix~\ref{app:evidence} show that adding a circuit can increase lifetime cos
 
 \textbf{What remains uncertain?} The calibration and training procedures run on a
 trusted experimental host. The sign example in Section~\ref{sec:intro}
-shows that separate factor averaging can discard an update. We have not measured
-how often that rule or reissuing the previous adapter would pass on these same
-rounds. The TinyStories-1M replay covers two projections and four rounds per seed,
-and the width comparison uses one base model per width. Longer training,
+shows that separate factor averaging can discard an update. The matched factor control shows the discrepancy on this trajectory.
+Its frequency can depend on the alignment of the client factors. The TinyStories-1M replay covers two projections and four rounds per seed,
+and the width comparison uses one base model per width. The larger-model pilot covers one projection. Longer training,
 independent pretraining runs, multiple domains, and larger client populations could
-change both candidate feasibility and the timing boundary. The incomplete grid leaves
-two large configurations unresolved. We draw no speed comparison for either one.
+change both candidate feasibility and the timing boundary. One large shape still lacks a comparable pair of timings.
 
 \section{Conclusion}
 \label{sec:conclusion}
@@ -1110,7 +1300,8 @@ zkFedLoRA lets a recipient check two properties of the adapter it installs
 while leaving the compression procedure to the server. The distinction matters
 in both directions. A different candidate at the same rank met both limits in
 three of four rounds where both single-objective choices failed. The remaining
-retry established feasibility at rank nine without ruling out rank eight.
+projection required rank nine, as shown by an exact lower bound at rank
+eight and a verified rank-nine release.
 Preserving the factorization reduced proving time most clearly for wide layers
 with small concatenated rank. As that rank grew, Dense became competitive and
 sometimes faster. Either circuit leaves the recipient with the same guarantee
@@ -1122,10 +1313,9 @@ about the released product under the authorized metric.
 \label{app:ranges}
 
 The committed sketch, factor encoding, authorization, and comparison circuit specify
-the following integer interpretation. We restrict this argument to
+the following integer interpretation. We first consider
 $d=m\in\{64,128,256\}$, $s=8$, $2\leq n\leq16$, unit weights, and a common capacity
-$c\leq16$. The largest measured capacity in Sections~\ref{sec:eval}
-and~\ref{sec:results} was nine.
+$c\leq16$. The largest capacity used for proof generation here was nine.
 
 \begin{table}[!ht]
 \centering
@@ -1180,6 +1370,15 @@ negative difference reduces to a residue larger than the permitted range. This
 argument concerns the specified encodings and assumes correct enforcement of the
 range and bit-decomposition constraints.
 
+\textbf{Width-2048 pilot.} The isolated build fixes two clients, equal
+weights, rank two and shared Gram. Then $D=2^{66}$, $|R_{ij}|\leq 2^{65}$
+and $P\leq 2^{152}$. Each projected entry has magnitude at most $2^{104}$,
+so $Q\leq 2^{222}$ and $F<2^{223}$. With $0<L<2^{71}$, the activation
+difference is below $2^{126}$ if nonnegative and has magnitude below
+$2^{241}$ otherwise. The parameter and activation decompositions use 188
+and 248 bits. Each admits the intended nonnegative differences and
+excludes residues of negative ones.
+
 \section{Reproduction and Ancillary Evidence}
 \label{app:evidence}
 
@@ -1191,9 +1390,15 @@ training assets, the replay code can additionally reconstruct the ordered, padde
 factor digests locally. Public verification alone cannot establish training
 provenance. The repository omits the original model files and optimizer caches.
 
+In a clean checkout of the pinned public records we verified all 96 replay
+proofs and all 96 width-study proofs again. Mean verification times were
+1.32 and 1.42 ms, respectively, on an AMD EPYC 9V74 with four Go processors.
+All 384 substitutions of state or metric commitment were rejected. These are
+additional checks of the same proofs. The original timers remain in the tables.
+
 The timing grid contains results of verification during measurement. The standalone
 benchmarks retain timings and omit the proof bytes. The interruption log documents
-the two unresolved comparisons. The figure scripts read only archived tables.
+the missing Dense measurement and the earlier cross-host run. The figure scripts read only archived tables.
 
 \textbf{Capacity costs.} A separate historical analysis repeated the request mix of a
 12-round block twenty times in a cost projection. On an SVD trajectory, capacities 9
@@ -1210,7 +1415,7 @@ the case for a fixed routing rule.
 
 \clearpage
 \bibliographystyle{IEEEtran}
-\IEEEtriggeratref{9}
+\IEEEtriggeratref{10}
 \bibliography{references}
 
 \end{document}
