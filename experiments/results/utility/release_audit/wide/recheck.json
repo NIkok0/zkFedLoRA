@@ -1,0 +1,1 @@
+{"checksum": "f749fe2ac7060bc9dfacdfe81bf3cea89685b83f322601addef5d1cf8beac8af", "data": {"binary": "92d9c0c6479a2a5df3b511cef054197db30f2be0a7e0e5bd9f29b0e4a524e6cd", "children_highwater_kib": 6369844, "go": "go version go1.26.8 linux/amd64", "proof_bytes": 196, "verify_ms": 1.41843, "wrong_metric_rejected": true, "wrong_state_rejected": true}}
