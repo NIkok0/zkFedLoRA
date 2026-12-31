@@ -50,10 +50,10 @@ def extra(s, path):
             picks.append([label,i,key])
             yield ids
     same, shift = pool(stories,"stories"), pool(articles,"wiki")
-    domains = dict(new=s.torch.tensor([next(same) for _ in range(62)]),
-                   wiki=s.torch.tensor([next(shift) for _ in range(62)]))
+    domains = dict(new=s.torch.tensor([next(same) for _ in range(61)]),
+                   wiki=s.torch.tensor([next(shift) for _ in range(61)]))
     calibration = s.torch.tensor([next(same) for _ in range(64)])
     fresh = {seed:{client:[next(same) for _ in range(16)] for client in s.IDS}
              for seed in range(33501,33513)}
-    assert len(picks)==62*2+64+12*11*16
+    assert len(picks)==61*2+64+12*11*16
     return domains, calibration, fresh, picks

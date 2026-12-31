@@ -1,6 +1,6 @@
 # 因子平均对照
 
-使用 [P3.3.2](../ablation/README.md) 的同一批客户端更新，检查单独平均两个因子得到的适配器满足双误差上限的频率。对应[论文 §2–3](../../../paper/zkFedLoRA.md#2-background-and-related-work)。本目录提供运行与汇总代码，不包含新测结果。
+使用 [P3.3.2](../ablation/README.md) 的同一批客户端更新，检查单独平均两个因子得到的适配器满足双误差上限的频率。对应[论文 §2–3](../../../paper/zkFedLoRA.md#2-background-and-related-work)。[本次重放](../../results/utility/factor_mean/summary.csv)已完成全部 48 轮。因子平均双通过 0 轮，28 轮仅激活超限，20 轮两项超限。[逐投影](../../results/utility/factor_mean/layers.csv)中仅一个输出投影通过，两项判定均未因最终舍入而翻转。数值结果只对应本批输入和权重，不代表其他聚合规则。
 
 **论文表注**　因子平均只对照 [FLAGuard](https://doi.org/10.1109/TMC.2025.3641570) 图 2 与算法 3 中先分别聚合因子、再相乘的顺序。这里按 P3.3.2 取等权，因子均值舍入到 Q16。FLAGuard §V 采用样本数加权。该对照不涉及掩蔽、IGSCC、哈希交换或协议计时。
 
