@@ -1,0 +1,25 @@
+{
+  "source": "2dfa50644d0e761c9b35c0b34572df8308c9397e",
+  "python": "3.12.16",
+  "go": "go version go1.26.8 linux/amd64",
+  "threads": 4,
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "binary_sha256": {
+    "worker": "f231e29aabd10c304b67d64e75a7341dc164b3cefe291a590ab0071fd48d13f0",
+    "w64": "981936ce2cf9166df79d101e1703cfa2e1ae7997b8514199d5cc0970d61623d3",
+    "w128": "60ebd437969ae81eb601765d2ec4468bc83ad531e10694ea3df422e3589ef824",
+    "w256": "b88126fc34b3dced7b656e599a492cf71b6ec8270809ac40aa08a07b1a595514"
+  },
+  "verified": {
+    "verified": 96,
+    "mean_ms": 1.3175085833333333,
+    "median_ms": 1.26532,
+    "rejected_per_control": 96
+  },
+  "transfer": {
+    "verified": 96,
+    "mean_ms": 1.4175318125,
+    "median_ms": 1.3437815,
+    "rejected_per_control": 96
+  }
+}
